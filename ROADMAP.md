@@ -118,8 +118,8 @@ Done:
 - Release tooling: package metadata, Changesets versioning, release workflow with npm trusted
   publishing (see CONTRIBUTING.md).
 - **Docs site** (`apps/docs`, VitePress) with the **playground** (Tauler Studio, browser-only) at
-  `/playground/`, built by `pnpm build:site` and deployed by the Site workflow to GitHub Pages at
-  [tauler.josepaudenis.com](https://tauler.josepaudenis.com) (DNS on Cloudflare).
+  `/playground/`, built by `pnpm build:site` and deployed by Cloudflare Pages at
+  [tauler.josepaudenis.com](https://tauler.josepaudenis.com).
 - **Gateway Docker image** (`docker/gateway.Dockerfile`): non-root, read-only config mount,
   health check; CI builds it and checks health, auth and the user.
 - **Benchmarks**: `pnpm bench` times the in-memory transforms on 100k rows.
