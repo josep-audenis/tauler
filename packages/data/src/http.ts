@@ -1,6 +1,6 @@
 import { type DashboardDocument, issue, type TaulerIssue } from "@tauler/core";
 import type { SourceDescription } from "./adapter.js";
-import type { DatasetProvider, DatasetResult } from "./engine.js";
+import type { DatasetProvider, DatasetResult, RunOptions } from "./engine.js";
 
 export interface HttpProviderOptions {
   /** Gateway base URL, e.g. "https://data.example.com". */
@@ -58,8 +58,11 @@ export function createHttpProvider(options: HttpProviderOptions): Required<Datas
   }
 
   return {
-    runDataset(document: DashboardDocument, datasetId: string, opts = {}) {
-      return post<DatasetResult>("/v1/datasets/run", { document, datasetId }, opts.signal);
+    runDataset(document: DashboardDocument, datasetId: string, opts: RunOptions = {}) {
+      const body = opts.variables
+        ? { document, datasetId, variables: opts.variables }
+        : { document, datasetId };
+      return post<DatasetResult>("/v1/datasets/run", body, opts.signal);
     },
     describeSource(document: DashboardDocument, sourceId: string, opts = {}) {
       return post<{ ok: true; description: SourceDescription }>(

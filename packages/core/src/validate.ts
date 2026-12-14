@@ -1,7 +1,31 @@
 import { fromZodError, issue, pointer, type Result, type TaulerIssue } from "./issues.js";
 import { migrate } from "./migrate.js";
 import { type DashboardDocument, DashboardDocumentSchema } from "./schema.js";
-import { builtinWidgets, validateWidgetConfig, type WidgetRegistry } from "./widgets.js";
+import { pageOf, variableRefs, variableValueProblem } from "./variables.js";
+import {
+  builtinWidgets,
+  optionsJsonSchema,
+  validateWidgetConfig,
+  type WidgetDefinition,
+  type WidgetRegistry,
+} from "./widgets.js";
+
+const variableOptionCache = new WeakMap<WidgetDefinition, string[]>();
+/** Option keys whose schema says they hold a variable id (`control: "variable"`, e.g. slicers). */
+function variableOptions(def: WidgetDefinition): string[] {
+  let keys = variableOptionCache.get(def);
+  if (!keys) {
+    const properties = (optionsJsonSchema(def).properties ?? {}) as Record<
+      string,
+      { control?: unknown }
+    >;
+    keys = Object.entries(properties)
+      .filter(([, schema]) => schema.control === "variable")
+      .map(([key]) => key);
+    variableOptionCache.set(def, keys);
+  }
+  return keys;
+}
 
 /**
  * Integrity checks the schema alone cannot express: references between sections, layout
@@ -28,7 +52,55 @@ export function validateReferences(
     }
   }
 
+  const variableIds = Object.keys(doc.variables ?? {});
+  const checkVariable = (variable: string, path: string, owner: string) => {
+    if (!variableIds.includes(variable)) {
+      issues.push(
+        issue("UNKNOWN_VARIABLE", `${owner} references unknown variable "${variable}".`, path, {
+          availableVariables: variableIds,
+        }),
+      );
+    }
+  };
+  for (const [id, variable] of Object.entries(doc.variables ?? {})) {
+    const problem = variableValueProblem(variable, variable.default);
+    if (problem)
+      issues.push(
+        issue(
+          "INVALID_VARIABLE_VALUE",
+          `Default of variable "${id}": ${problem}.`,
+          `${pointer("variables", id)}/default`,
+        ),
+      );
+  }
+  for (const [id, dataset] of Object.entries(doc.datasets)) {
+    for (const variable of variableRefs([dataset.query ?? null, dataset.transforms ?? []]))
+      checkVariable(variable, pointer("datasets", id), `Dataset "${id}"`);
+  }
+
   for (const [id, widget] of Object.entries(doc.widgets)) {
+    const click = widget.interactions?.click;
+    if (click) {
+      const path = `${pointer("widgets", id)}/interactions/click`;
+      checkVariable(click.variable, `${path}/variable`, `Widget "${id}"`);
+      if (widget.type !== "table" && !widget.encoding?.[click.channel]) {
+        issues.push(
+          issue(
+            "UNBOUND_INTERACTION_CHANNEL",
+            `Widget "${id}" sets "${click.variable}" from channel "${click.channel}", which has no field.`,
+            `${path}/channel`,
+            undefined,
+            "warning",
+          ),
+        );
+      }
+    }
+    const def = registry.get(widget.type);
+    for (const key of def ? variableOptions(def) : []) {
+      const value = widget.options?.[key];
+      if (typeof value === "string")
+        checkVariable(value, `${pointer("widgets", id)}/options/${key}`, `Widget "${id}"`);
+    }
     if (widget.dataset !== undefined && !(widget.dataset in doc.datasets)) {
       issues.push(
         issue(
@@ -41,6 +113,18 @@ export function validateReferences(
     }
     issues.push(...validateWidgetConfig(id, widget, registry));
   }
+
+  const pageIds = (doc.pages ?? []).map((p) => p.id);
+  pageIds.forEach((id, index) => {
+    if (pageIds.indexOf(id) !== index)
+      issues.push(
+        issue(
+          "DUPLICATE_PAGE",
+          `Page "${id}" is defined more than once.`,
+          pointer("pages", index, "id"),
+        ),
+      );
+  });
 
   const { columns, items } = doc.layout;
   const placed = new Set<string>();
@@ -65,6 +149,18 @@ export function validateReferences(
       );
     }
     placed.add(item.widgetId);
+    if (item.page !== undefined && !pageIds.includes(item.page)) {
+      issues.push(
+        issue(
+          "UNKNOWN_PAGE",
+          `Widget "${item.widgetId}" is on unknown page "${item.page}".`,
+          `${path}/page`,
+          {
+            availablePages: pageIds,
+          },
+        ),
+      );
+    }
     if (item.x + item.w > columns) {
       issues.push(
         issue(
@@ -77,7 +173,8 @@ export function validateReferences(
     }
     for (let j = 0; j < index; j++) {
       const other = items[j];
-      if (other && overlaps(item, other)) {
+      // Widgets only collide with widgets on the same page.
+      if (other && pageOf(doc, other) === pageOf(doc, item) && overlaps(item, other)) {
         issues.push(
           issue(
             "LAYOUT_OVERLAP",

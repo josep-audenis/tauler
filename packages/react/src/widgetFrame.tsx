@@ -1,8 +1,10 @@
 import {
   builtinWidgets,
+  type JsonValue,
   type LayoutItem,
   missingChannels,
   type TaulerIssue,
+  type VariableValues,
   validateWidgetFields,
   type Widget,
   type WidgetRegistry,
@@ -61,6 +63,8 @@ export interface WidgetContentProps {
   theme: ResolvedTheme;
   /** Widget definitions, to tell incomplete visuals apart. Default: built-ins. */
   widgets?: WidgetRegistry;
+  variables?: VariableValues;
+  setVariable?: ((id: string, value: JsonValue) => void) | undefined;
 }
 
 /** Loading, data errors, missing fields, unknown types, renderer crashes: all contained here. */
@@ -71,7 +75,16 @@ export function WidgetContent({
   renderers,
   theme,
   widgets = builtinWidgets,
+  variables,
+  setVariable,
 }: WidgetContentProps) {
+  const shared = {
+    id,
+    widget,
+    theme,
+    ...(variables ? { variables } : {}),
+    ...(setVariable ? { setVariable } : {}),
+  };
   const Renderer = renderers[widget.type];
   const def = widgets.get(widget.type);
   const missing = missingChannels(widget, widgets);
@@ -99,7 +112,7 @@ export function WidgetContent({
       />
     );
   } else if (!widget.dataset) {
-    body = <Renderer id={id} widget={widget} frame={undefined} theme={theme} />;
+    body = <Renderer {...shared} frame={undefined} />;
   } else if (!state || state.status === "loading") {
     body = (
       <div className="tauler-loading" aria-busy="true">
@@ -118,7 +131,7 @@ export function WidgetContent({
       fieldIssues.length > 0 ? (
         <Problem title="Invalid field" issues={fieldIssues} />
       ) : (
-        <Renderer id={id} widget={widget} frame={state.frame} theme={theme} />
+        <Renderer {...shared} frame={state.frame} />
       );
   }
   return <WidgetBoundary key={JSON.stringify(widget)}>{body}</WidgetBoundary>;

@@ -113,7 +113,12 @@ const STATUS: Record<string, number> = {
 };
 const statusOf = (errors: TaulerIssue[]) => STATUS[errors[0]?.code ?? ""] ?? 422;
 
-const RunBody = z.strictObject({ document: z.unknown(), datasetId: z.string().min(1) });
+const RunBody = z.strictObject({
+  document: z.unknown(),
+  datasetId: z.string().min(1),
+  /** Report variable values; checked against the document's definitions by the engine. */
+  variables: z.record(z.string(), z.json()).optional(),
+});
 const DescribeBody = z.strictObject({ document: z.unknown(), sourceId: z.string().min(1) });
 
 /**
@@ -316,6 +321,7 @@ export async function createGateway(options: GatewayOptions): Promise<FastifyIns
     if (!(await allowed(request, reply, action))) return reply;
     const result = await engine.runDataset(found.doc, body.data.datasetId, {
       signal: lifetime(reply),
+      ...(body.data.variables ? { variables: body.data.variables } : {}),
     });
     return result.ok ? result : fail(reply, result.errors);
   });

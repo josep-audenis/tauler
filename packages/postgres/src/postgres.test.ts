@@ -138,6 +138,31 @@ describe.skipIf(!url)("postgres (integration, TAULER_PG_URL)", () => {
     });
   });
 
+  it("takes report variables as parameters, with null meaning no filter", async () => {
+    const engine = createDataEngine({ adapters: [postgresAdapter], connections: () => config });
+    const d = createDashboard({ title: "t" });
+    d.transaction([
+      { type: "source.add", payload: { id: "db", adapter: "postgres", connectionRef: "db" } },
+      { type: "variable.add", payload: { id: "ids", type: "number", multiple: true } },
+      {
+        type: "dataset.add",
+        payload: {
+          id: "k",
+          source: "db",
+          query: {
+            sql: `select i from ${schema}.kinds where ($1::int[] is null or i = any($1)) order by i`,
+            params: [{ $var: "ids" }],
+          },
+        },
+      },
+    ]);
+    const all = await engine.runDataset(d.document, "k");
+    const one = await engine.runDataset(d.document, "k", { variables: { ids: [2] } });
+    expect(one).toMatchObject({ ok: true });
+    expect([all.ok && all.frame.columns.i, one.ok && one.frame.columns.i]).toEqual([[1, 2], [2]]);
+    await engine.dispose();
+  });
+
   it("reports truncation through the engine", async () => {
     const engine = createDataEngine({
       adapters: [postgresAdapter],

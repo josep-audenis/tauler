@@ -176,3 +176,109 @@
 .tauler-table[data-gridlines="off"] td {
   border-bottom-color: transparent;
 }
+
+/* Report pages: tabs above the grid. Outside .tauler-dashboard, so colours carry fallbacks. */
+.tauler-report {
+  display: flex;
+  flex-direction: column;
+}
+
+.tauler-pages {
+  display: flex;
+  gap: 2px;
+  padding: 6px 12px 0;
+  border-bottom: 1px solid var(--tauler-border, #e2e4e9);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+}
+
+.tauler-page-tab {
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.tauler-page-tab[aria-selected="true"] {
+  border-color: var(--tauler-border, #e2e4e9);
+  background: var(--tauler-surface, #ffffff);
+  opacity: 1;
+  font-weight: 600;
+  margin-bottom: -1px;
+}
+
+/* Slicers */
+.tauler-slicer {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  height: 100%;
+}
+
+.tauler-slicer button {
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tauler-slicer button:hover {
+  border-color: var(--tauler-border);
+}
+
+.tauler-slicer button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tauler-accent, #3b6fd8) 16%, transparent);
+  border-color: var(--tauler-accent, #3b6fd8);
+}
+
+.tauler-slicer-buttons {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+
+.tauler-slicer-buttons button {
+  border-color: var(--tauler-border);
+}
+
+.tauler-slicer-select,
+.tauler-slicer-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--tauler-border);
+  border-radius: 4px;
+  background: var(--tauler-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.tauler-slicer-select[multiple] {
+  height: 100%;
+}
+
+/* Click interactions */
+.tauler-chart[data-interactive] {
+  cursor: pointer;
+}
+
+.tauler-table tr.tauler-clickable {
+  cursor: pointer;
+}
+
+.tauler-table tr[aria-selected="true"] td {
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--tauler-accent, #3b6fd8) 14%, transparent);
+}

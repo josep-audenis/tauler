@@ -19,6 +19,7 @@ export { type MemoryTables, memoryAdapter } from "./adapters/memory.js";
 export { type RestConfig, type RestQuery, restAdapter, restUrl } from "./adapters/rest.js";
 export { adapterContractProblems, type ContractCase, frameProblems } from "./contract.js";
 export {
+  bindDataset,
   type ConnectionResolver,
   createDataEngine,
   type DataEngine,
@@ -27,6 +28,7 @@ export {
   type DatasetResult,
   DEFAULT_MAX_ROWS,
   DEFAULT_TIMEOUT_MS,
+  type RunOptions,
 } from "./engine.js";
 export {
   type DataFrame,

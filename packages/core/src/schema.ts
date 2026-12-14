@@ -101,6 +101,37 @@ export const EncodingChannelSchema = z.strictObject({
   title: z.string().max(200).optional(),
 });
 
+/**
+ * A report-level value users pick at view time (slicers, chart clicks). Datasets use it with
+ * `{ "$var": "<id>" }` in their query or filter transforms; the document only holds the definition
+ * and an optional default. Unset (null, or [] when multiple) means "no filter".
+ */
+export const VariableSchema = z.strictObject({
+  type: z.enum(["string", "number", "boolean", "date"]),
+  /** Holds a list of values (multi-select slicers, `in` filters). */
+  multiple: z.boolean().optional(),
+  title: z.string().max(200).optional(),
+  default: z.json().optional(),
+});
+
+/** Report pages (tabs), in display order. Layout items name their page; none means the first. */
+export const PageSchema = z.strictObject({
+  id: IdSchema,
+  title: z.string().min(1).max(200),
+});
+
+/** What happens when a user clicks a data point: set a variable to the clicked value of a channel. */
+export const InteractionsSchema = z.strictObject({
+  click: z
+    .strictObject({
+      /** Variable to set; clicking the selected value again clears it. */
+      variable: IdSchema,
+      /** Encoding channel whose field value is taken (x, category, series, …; any column for tables). */
+      channel: z.string().min(1),
+    })
+    .optional(),
+});
+
 export const WidgetSchema = z.strictObject({
   type: z.string().min(1).max(100),
   title: z.string().max(200).optional(),
@@ -110,6 +141,7 @@ export const WidgetSchema = z.strictObject({
   options: z.record(z.string(), z.json()).optional(),
   /** Container formatting shared by all widget types. */
   style: WidgetStyleSchema.optional(),
+  interactions: InteractionsSchema.optional(),
 });
 
 /** Grid layout limits: keep documents sane without constraining real dashboards. */
@@ -121,6 +153,8 @@ export const LayoutItemSchema = z.strictObject({
   y: z.int().min(0),
   w: z.int().min(1),
   h: z.int().min(1),
+  /** Page id; omitted means the first page (or the only one when there are no pages). */
+  page: IdSchema.optional(),
 });
 
 export const LayoutSchema = z.strictObject({
@@ -139,6 +173,8 @@ export const DashboardDocumentSchema = z.strictObject({
   datasets: z.record(IdSchema, DatasetSchema).default({}),
   widgets: z.record(IdSchema, WidgetSchema).default({}),
   layout: LayoutSchema.default({ type: "grid", columns: 12, rowHeight: 80, items: [] }),
+  pages: z.array(PageSchema).max(100).optional(),
+  variables: z.record(IdSchema, VariableSchema).optional(),
   theme: ThemeSchema.optional(),
 });
 
@@ -152,6 +188,9 @@ export type EncodingType = z.output<typeof EncodingTypeSchema>;
 export type EncodingChannel = z.output<typeof EncodingChannelSchema>;
 export type Widget = z.output<typeof WidgetSchema>;
 export type LayoutItem = z.output<typeof LayoutItemSchema>;
+export type Variable = z.output<typeof VariableSchema>;
+export type Page = z.output<typeof PageSchema>;
+export type Interactions = z.output<typeof InteractionsSchema>;
 export type Layout = z.output<typeof LayoutSchema>;
 /** A parsed, defaults-filled dashboard document. */
 export type DashboardDocument = z.output<typeof DashboardDocumentSchema>;

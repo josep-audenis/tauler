@@ -1,6 +1,6 @@
 import type { Command, Dashboard, DashboardDocument, WidgetRegistry } from "@tauler/core";
 import type { DatasetProvider, SourceDescription } from "@tauler/data";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
 import { friendlyId, suggestEncoding } from "./suggest.js";
 
@@ -17,6 +17,8 @@ export interface DataPanelProps {
   run: (label: string, command: Command | Command[]) => boolean;
   setStatus: (message: string, error?: boolean) => void;
   can: { addWidgets: boolean; editData: boolean };
+  /** Page new visuals go on. */
+  page?: string | undefined;
 }
 
 /** Left panel: visuals to add, then the data model (sources → datasets), like a fields pane. */
@@ -27,7 +29,8 @@ export function DataPanel(props: DataPanelProps) {
     const def = widgets.get(type);
     if (!def) return;
     const selectedDataset = selected ? doc.widgets[selected]?.dataset : undefined;
-    const dataset = def.requiresDataset
+    const usesData = def.requiresDataset || Object.keys(def.channels).length > 0;
+    const dataset = usesData
       ? (selectedDataset ?? props.activeDataset ?? Object.keys(doc.datasets)[0])
       : undefined;
     const state = dataset ? datasets[dataset] : undefined;
@@ -41,6 +44,7 @@ export function DataPanel(props: DataPanelProps) {
         ...(dataset ? { dataset } : {}),
         ...(Object.keys(encoding).length ? { encoding } : {}),
         ...(type === "text" ? { options: { content: "Text" } } : {}),
+        ...(props.page ? { page: props.page } : {}),
       },
     });
     if (ok) onSelect(Object.keys(dashboard.document.widgets).find((id) => !before.has(id)) ?? null);
@@ -109,6 +113,7 @@ export function DataPanel(props: DataPanelProps) {
           })}
         </ul>
       </section>
+      <Variables {...props} />
       <section>
         <h3 className="tauler-panel-title">Sources</h3>
         {Object.keys(doc.sources).length === 0 && <p className="tauler-muted">No sources.</p>}
@@ -197,5 +202,109 @@ function SourceRow({
         </ul>
       )}
     </li>
+  );
+}
+
+const VARIABLE_TYPES = ["string", "number", "date", "boolean"] as const;
+
+/** Report variables: what slicers and click interactions set, and datasets filter on. */
+function Variables({ doc, run, can }: DataPanelProps) {
+  const uid = useId();
+  const [adding, setAdding] = useState(false);
+  const [id, setId] = useState("");
+  const [type, setType] = useState<(typeof VARIABLE_TYPES)[number]>("string");
+  const [multiple, setMultiple] = useState(false);
+  const entries = Object.entries(doc.variables ?? {});
+  function add() {
+    if (
+      run("Added variable", {
+        type: "variable.add",
+        payload: { id, type, ...(multiple ? { multiple } : {}) },
+      })
+    ) {
+      setAdding(false);
+      setId("");
+    }
+  }
+  return (
+    <section>
+      <h3 className="tauler-panel-title">Variables</h3>
+      {entries.length === 0 && !adding && (
+        <p className="tauler-muted">
+          Variables filter datasets: use {'{ "$var": "name" }'} in a query or filter, then set it
+          with a slicer or a click.
+        </p>
+      )}
+      <ul className="tauler-list">
+        {entries.map(([name, v]) => (
+          <li key={name}>
+            <span className="tauler-list-main">
+              <span>{name}</span>
+              <span className="tauler-muted">
+                {v.type}
+                {v.multiple ? " list" : ""}
+              </span>
+            </span>
+            {can.editData && (
+              <button
+                type="button"
+                className="tauler-link"
+                aria-label={`Remove variable ${name}`}
+                onClick={() =>
+                  run("Removed variable", { type: "variable.remove", payload: { id: name } })
+                }
+              >
+                ×
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {can.editData &&
+        (adding ? (
+          <form
+            className="tauler-variable-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add();
+            }}
+          >
+            <input
+              aria-label="Variable name"
+              placeholder="name"
+              value={id}
+              onChange={(e) => setId(e.target.value)}
+            />
+            <select
+              aria-label="Variable type"
+              value={type}
+              onChange={(e) => setType(e.target.value as (typeof VARIABLE_TYPES)[number])}
+            >
+              {VARIABLE_TYPES.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+            <label htmlFor={`${uid}-multi`}>
+              <input
+                id={`${uid}-multi`}
+                type="checkbox"
+                checked={multiple}
+                onChange={(e) => setMultiple(e.target.checked)}
+              />{" "}
+              Multiple
+            </label>
+            <button type="submit" disabled={id === ""}>
+              Add
+            </button>
+            <button type="button" className="tauler-link" onClick={() => setAdding(false)}>
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <button type="button" className="tauler-link" onClick={() => setAdding(true)}>
+            + Variable
+          </button>
+        ))}
+    </section>
   );
 }

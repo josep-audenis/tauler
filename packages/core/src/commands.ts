@@ -7,10 +7,13 @@ import {
   EncodingChannelSchema,
   IdSchema,
   MetadataSchema,
+  PageSchema,
   SourceSchema,
+  VariableSchema,
   WidgetSchema,
 } from "./schema.js";
 import { overlaps } from "./validate.js";
+import { pageOf } from "./variables.js";
 import type { WidgetRegistry } from "./widgets.js";
 
 export interface CommandContext {
@@ -79,8 +82,28 @@ function requireAbsent(
   if (id in record) fail("ALREADY_EXISTS", `${kind} "${id}" already exists.`, pointer(section, id));
 }
 
-function bottom(doc: DashboardDocument): number {
-  return doc.layout.items.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+/** Layout items on a page (live references, so callers can move them). */
+function itemsOn(doc: DashboardDocument, page: string | undefined) {
+  return doc.layout.items.filter((item) => pageOf(doc, item) === page);
+}
+
+function bottom(doc: DashboardDocument, page = doc.pages?.[0]?.id): number {
+  return itemsOn(doc, page).reduce((max, item) => Math.max(max, item.y + item.h), 0);
+}
+
+/** Give every item an explicit page before pages are reordered, so none changes page silently. */
+function pinPages(draft: DashboardDocument) {
+  const first = draft.pages?.[0]?.id;
+  if (first) for (const item of draft.layout.items) item.page ??= first;
+}
+
+function pageIndex(draft: DashboardDocument, id: string): number {
+  const index = (draft.pages ?? []).findIndex((p) => p.id === id);
+  if (index < 0)
+    fail("NOT_FOUND", `Page "${id}" does not exist.`, "/payload/id", {
+      availablePages: (draft.pages ?? []).map((p) => p.id),
+    });
+  return index;
 }
 
 /**
@@ -229,8 +252,13 @@ export const builtinCommands = {
     type: "widget.add",
     description:
       "Add a widget and place it. Without id one is generated; without position it goes below existing widgets at the type's default size.",
-    payload: WidgetSchema.extend({ id: IdSchema.optional(), position: Position.optional() }),
-    apply(draft, { id: requestedId, position, ...widget }, ctx) {
+    payload: WidgetSchema.extend({
+      id: IdSchema.optional(),
+      position: Position.optional(),
+      /** Page to place it on; default the first page. */
+      page: IdSchema.optional(),
+    }),
+    apply(draft, { id: requestedId, position, page, ...widget }, ctx) {
       const id = requestedId ?? generateId(widget.type, Object.keys(draft.widgets));
       requireAbsent(draft.widgets, id, "Widget", "widgets");
       draft.widgets[id] = widget;
@@ -239,9 +267,10 @@ export const builtinCommands = {
       draft.layout.items.push({
         widgetId: id,
         x: position?.x ?? 0,
-        y: position?.y ?? bottom(draft),
+        y: position?.y ?? bottom(draft, page ?? draft.pages?.[0]?.id),
         w,
         h: position?.h ?? size.h,
+        ...(page ? { page } : {}),
       });
       return { id };
     },
@@ -280,9 +309,10 @@ export const builtinCommands = {
       draft.layout.items.push({
         widgetId: copyId,
         x: item.x,
-        y: bottom(draft),
+        y: bottom(draft, pageOf(draft, item)),
         w: item.w,
         h: item.h,
+        ...(item.page ? { page: item.page } : {}),
       });
       return { id: copyId };
     },
@@ -338,16 +368,18 @@ export const builtinCommands = {
   "layout.move": defineCommand({
     type: "layout.move",
     description:
-      "Move a widget to grid cell (x, y). Fails on overlap or out of bounds once the command/transaction completes.",
+      "Move a widget to grid cell (x, y), optionally onto another page. Fails on overlap or out of bounds once the command/transaction completes.",
     payload: z.strictObject({
       widgetId: IdSchema,
       x: z.int().min(0),
       y: z.int().min(0),
+      page: IdSchema.optional(),
       collision: Collision,
     }),
-    apply(draft, { widgetId, x, y, collision }) {
-      Object.assign(layoutItem(draft, widgetId), { x, y });
-      if (collision === "push") pushOverlaps(draft.layout.items, widgetId);
+    apply(draft, { widgetId, x, y, page, collision }) {
+      const item = layoutItem(draft, widgetId);
+      Object.assign(item, { x, y }, page ? { page } : {});
+      if (collision === "push") pushOverlaps(itemsOn(draft, pageOf(draft, item)), widgetId);
     },
   }),
   "layout.resize": defineCommand({
@@ -360,8 +392,8 @@ export const builtinCommands = {
       collision: Collision,
     }),
     apply(draft, { widgetId, w, h, collision }) {
-      Object.assign(layoutItem(draft, widgetId), { w, h });
-      if (collision === "push") pushOverlaps(draft.layout.items, widgetId);
+      const item = Object.assign(layoutItem(draft, widgetId), { w, h });
+      if (collision === "push") pushOverlaps(itemsOn(draft, pageOf(draft, item)), widgetId);
     },
   }),
   "layout.update": defineCommand({
@@ -374,6 +406,113 @@ export const builtinCommands = {
     apply(draft, changes) {
       if (changes.columns !== undefined) draft.layout.columns = changes.columns;
       if (changes.rowHeight !== undefined) draft.layout.rowHeight = changes.rowHeight;
+    },
+  }),
+
+  "page.add": defineCommand({
+    type: "page.add",
+    description:
+      "Add a report page (tab). The first page added takes every existing widget. position: index in the tab order (default last).",
+    payload: z.strictObject({
+      id: IdSchema.optional(),
+      title: PageSchema.shape.title,
+      position: z.int().min(0).optional(),
+    }),
+    apply(draft, { id: requestedId, title, position }) {
+      const pages = draft.pages ?? [];
+      const id =
+        requestedId ??
+        generateId(
+          "page",
+          pages.map((p) => p.id),
+        );
+      if (pages.some((p) => p.id === id))
+        fail("ALREADY_EXISTS", `Page "${id}" already exists.`, "/payload/id");
+      if (pages.length === 0) for (const item of draft.layout.items) item.page = id;
+      else pinPages(draft);
+      pages.splice(Math.min(position ?? pages.length, pages.length), 0, { id, title });
+      draft.pages = pages;
+      return { id };
+    },
+  }),
+  "page.update": defineCommand({
+    type: "page.update",
+    description: "Rename a page.",
+    payload: z.strictObject({ id: IdSchema, title: PageSchema.shape.title }),
+    apply(draft, { id, title }) {
+      const page = draft.pages?.[pageIndex(draft, id)];
+      if (page) page.title = title;
+    },
+  }),
+  "page.move": defineCommand({
+    type: "page.move",
+    description: "Move a page to another position in the tab order.",
+    payload: z.strictObject({ id: IdSchema, position: z.int().min(0) }),
+    apply(draft, { id, position }) {
+      pinPages(draft);
+      const pages = draft.pages ?? [];
+      const [page] = pages.splice(pageIndex(draft, id), 1);
+      if (page) pages.splice(Math.min(position, pages.length), 0, page);
+    },
+  }),
+  "page.remove": defineCommand({
+    type: "page.remove",
+    description: "Remove an empty page. Fails while widgets are on it: move or remove them first.",
+    payload: z.strictObject({ id: IdSchema }),
+    apply(draft, { id }) {
+      const index = pageIndex(draft, id);
+      const widgets = itemsOn(draft, id).map((i) => i.widgetId);
+      if (widgets.length > 0)
+        fail(
+          "PAGE_NOT_EMPTY",
+          `Page "${id}" still has widgets: ${widgets.join(", ")}.`,
+          pointer("pages", index),
+          {
+            widgets,
+          },
+        );
+      pinPages(draft);
+      draft.pages?.splice(index, 1);
+      if (draft.pages?.length === 0) delete draft.pages;
+    },
+  }),
+
+  "variable.add": defineCommand({
+    type: "variable.add",
+    description:
+      'Add a report variable (what slicers and chart clicks set). Datasets use it as { "$var": id } in their query or filter values.',
+    payload: VariableSchema.extend({ id: IdSchema }),
+    apply(draft, { id, ...variable }) {
+      draft.variables ??= {};
+      const variables = draft.variables;
+      requireAbsent(variables, id, "Variable", "variables");
+      variables[id] = variable;
+      return { id };
+    },
+  }),
+  "variable.update": defineCommand({
+    type: "variable.update",
+    description: "Change a variable's definition (merge patch).",
+    payload: z.strictObject({ id: IdSchema, changes: patchOf(VariableSchema) }),
+    apply(draft, { id, changes }) {
+      draft.variables ??= {};
+      const variables = draft.variables;
+      variables[id] = mergePatch(
+        requireEntry(variables, id, "Variable", "variables"),
+        changes,
+      ) as NonNullable<DashboardDocument["variables"]>[string];
+    },
+  }),
+  "variable.remove": defineCommand({
+    type: "variable.remove",
+    description:
+      "Remove a variable. Fails (UNKNOWN_VARIABLE) while datasets or widgets still use it.",
+    payload: z.strictObject({ id: IdSchema }),
+    apply(draft, { id }) {
+      const variables = draft.variables ?? {};
+      requireEntry(variables, id, "Variable", "variables");
+      delete variables[id];
+      if (Object.keys(variables).length === 0) delete draft.variables;
     },
   }),
 
