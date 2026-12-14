@@ -1,14 +1,91 @@
-import { createDashboard } from "@tauler/core";
-import { adapterContractProblems, createDataEngine, frameProblems } from "@tauler/data";
+import { createDashboard, type Transform } from "@tauler/core";
+import {
+  adapterContractProblems,
+  applyTransforms,
+  createDataEngine,
+  frameProblems,
+} from "@tauler/data";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { limitedSql, postgresAdapter } from "./index.js";
+import { limitedSql, postgresAdapter, pushDownSql } from "./index.js";
 
 const url = process.env.TAULER_PG_URL;
+
+const CASES: Transform[][] = [
+  [
+    { type: "filter", field: "qty", operator: "gt", value: 2 },
+    { type: "sort", by: [{ field: "qty", order: "desc" }, { field: "id" }] },
+  ],
+  [
+    { type: "filter", field: "region", operator: "neq", value: "north" },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+  [
+    { type: "filter", field: "region", operator: "in", value: ["north", "south"] },
+    { type: "select", fields: ["id", "region"] },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+  [
+    { type: "filter", field: "qty", operator: "isNull" },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+  [
+    { type: "sort", by: [{ field: "qty" }, { field: "id" }] },
+    { type: "limit", count: 4 },
+  ],
+  [{ type: "sort", by: [{ field: "qty", order: "desc" }, { field: "id" }] }],
+  // Partly pushed: the calculate and everything after it runs in memory.
+  [
+    { type: "filter", field: "qty", operator: "notNull" },
+    { type: "calculate", as: "double", expression: "qty * 2" },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+];
+const ROWS = [
+  { id: 1, region: "north", qty: 5 },
+  { id: 2, region: "south", qty: null },
+  { id: 3, region: null, qty: 1 },
+  { id: 4, region: "east", qty: 3 },
+  { id: 5, region: "north", qty: 3 },
+  { id: 6, region: "south", qty: 8 },
+];
 
 it("limits rows in the database and survives trailing semicolons and comments", () => {
   expect(limitedSql("select 1; ", 0)).toBe("select * from (\nselect 1\n) as tauler_query limit $1");
   expect(limitedSql("select $1 -- note", 1)).toContain("-- note\n) as tauler_query limit $2");
+});
+
+it("pushes leading transforms into parameterized SQL and stops at the first it cannot", () => {
+  const { query, consumed } = pushDownSql({ sql: "select * from t where a = $1", params: [1] }, [
+    { type: "filter", field: 'we"ird', operator: "eq", value: "x'; drop table t; --" },
+    {
+      type: "aggregate",
+      groupBy: ["g"],
+      measures: [
+        { operation: "count", as: "n" },
+        { field: "v", operation: "sum", as: "total" },
+      ],
+    },
+    { type: "sort", by: [{ field: "n", order: "desc" }] },
+    { type: "limit", count: 5 },
+    { type: "filter", field: "n", operator: "gt", value: 1 },
+  ]);
+  expect(consumed).toBe(4);
+  expect(query.params).toEqual([1, "x'; drop table t; --", 5]);
+  expect(query.sql).toBe(
+    'select "g", count(*) as "n", sum("v") as "total" from (\nselect * from t where a = $1\n) as tauler_base\nwhere "we""ird" = $2\ngroup by "g"\norder by "n" desc\nlimit $3',
+  );
+  // first/last have no SQL equivalent with the same meaning; variable-free objects never become SQL.
+  expect(
+    pushDownSql({ sql: "select 1", params: [] }, [
+      { type: "aggregate", groupBy: [], measures: [{ field: "v", operation: "first", as: "f" }] },
+    ]).consumed,
+  ).toBe(0);
+  expect(
+    pushDownSql({ sql: "select 1", params: [] }, [
+      { type: "filter", field: "a", operator: "eq", value: { x: 1 } },
+    ]).consumed,
+  ).toBe(0);
 });
 
 describe.skipIf(!url)("postgres (integration, TAULER_PG_URL)", () => {
@@ -34,6 +111,45 @@ describe.skipIf(!url)("postgres (integration, TAULER_PG_URL)", () => {
     await postgresAdapter.disconnect?.(connection);
     await admin.query(`drop schema ${schema} cascade`);
     await admin.end();
+  });
+
+  it("gives the same rows with push-down as fully in memory", async () => {
+    await admin.query(`create table ${schema}.items (id integer, region text, qty integer)`);
+    for (const r of ROWS)
+      await admin.query(`insert into ${schema}.items values ($1, $2, $3)`, [r.id, r.region, r.qty]);
+    const base = postgresAdapter.querySchema.parse({ sql: `select * from ${schema}.items` });
+    const signal = new AbortController().signal;
+    for (const transforms of CASES) {
+      const memory = applyTransforms(
+        await postgresAdapter.query(connection, base, { signal, maxRows: 100 }),
+        transforms,
+      );
+      const pushed = pushDownSql(base, transforms);
+      expect(pushed.consumed).toBeGreaterThan(0);
+      const frame = applyTransforms(
+        await postgresAdapter.query(connection, pushed.query, { signal, maxRows: 100 }),
+        transforms.slice(pushed.consumed),
+      );
+      expect(frame.columns, JSON.stringify(transforms)).toEqual(memory.columns);
+    }
+    const agg = (q: typeof base) => postgresAdapter.query(connection, q, { signal, maxRows: 100 });
+    const groups: Transform[] = [
+      {
+        type: "aggregate",
+        groupBy: ["region"],
+        measures: [
+          { operation: "count", as: "n" },
+          { field: "qty", operation: "sum", as: "total" },
+          { field: "qty", operation: "max", as: "top" },
+        ],
+      },
+      { type: "sort", by: [{ field: "region" }] },
+    ];
+    const pushed = pushDownSql(base, groups);
+    expect(pushed.consumed).toBe(2);
+    expect((await agg(pushed.query)).columns).toEqual(
+      applyTransforms(await agg(base), groups).columns,
+    );
   });
 
   it("conforms to the adapter contract", async () => {

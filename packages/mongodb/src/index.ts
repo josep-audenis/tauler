@@ -1,3 +1,4 @@
+import type { Transform } from "@tauler/core";
 import { type DataFrame, defineAdapter, fromRows, type Row } from "@tauler/data";
 import {
   Binary,
@@ -117,6 +118,89 @@ const SAMPLE_SIZE = 100;
 const MAX_DISCOVERED_COLLECTIONS = 200;
 
 /** MongoDB: native aggregation pipelines, read-only by construction, row-limited on the server. */
+type ParsedQuery = z.output<typeof QuerySchema>;
+const isScalar = (v: unknown): v is string | number | boolean =>
+  typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+/** Plain top-level field names only: "$…" would be an operator, "a.b" a path. */
+const plainField = (name: string) =>
+  !name.startsWith("$") && !name.includes(".") && !name.includes("\0");
+
+/**
+ * Append stages for leading filter / select / sort / limit transforms: filters → $match, select
+ * → $project, one sort → $sort (nulls last, like the in-memory sort), limit → $limit. Stops at
+ * anything else, at field names that are not plain top-level names, and at non-scalar values,
+ * so a document can never inject operators through a transform.
+ */
+export function pushDownPipeline(
+  query: ParsedQuery,
+  transforms: readonly Transform[],
+): { query: ParsedQuery; consumed: number } {
+  const stages: Record<string, unknown>[] = [];
+  let phase = 0; // 0 filters, 1 after select, 2 after sort, 3 after limit
+  let consumed = 0;
+  for (const t of transforms) {
+    if (t.type === "filter" && phase === 0 && plainField(t.field)) {
+      const v = t.value;
+      const condition =
+        t.operator === "isNull" || (t.operator === "eq" && v === null)
+          ? null
+          : t.operator === "notNull" || (t.operator === "neq" && v === null)
+            ? { $ne: null }
+            : t.operator === "in" && Array.isArray(v) && v.every(isScalar)
+              ? { $in: v }
+              : ["eq", "neq", "gt", "gte", "lt", "lte"].includes(t.operator) && isScalar(v)
+                ? { [`$${t.operator === "neq" ? "ne" : t.operator}`]: v }
+                : undefined;
+      if (condition === undefined) break;
+      stages.push({ $match: { [t.field]: condition } });
+    } else if (t.type === "select" && phase === 0 && t.fields.every(plainField)) {
+      stages.push({
+        $project: {
+          ...(t.fields.includes("_id") ? {} : { _id: 0 }),
+          ...Object.fromEntries(t.fields.map((f) => [f, 1])),
+        },
+      });
+      phase = 1;
+    } else if (t.type === "sort" && phase <= 1 && t.by.every((b) => plainField(b.field))) {
+      // MongoDB sorts null/missing first ascending; helper keys put them last (first when descending).
+      const keys = t.by.map((b, i) => [`__tauler_null_${i}`, b] as const);
+      stages.push(
+        {
+          $addFields: Object.fromEntries(
+            keys.map(([k, b]) => [
+              k,
+              { $cond: [{ $eq: [{ $ifNull: [`$${b.field}`, null] }, null] }, 1, 0] },
+            ]),
+          ),
+        },
+        {
+          $sort: Object.fromEntries(
+            keys.flatMap(([k, b]) => {
+              const dir = b.order === "desc" ? -1 : 1;
+              return [
+                [k, dir],
+                [b.field, dir],
+              ];
+            }),
+          ),
+        },
+        { $unset: keys.map(([k]) => k) },
+      );
+      phase = 2;
+    } else if (t.type === "limit" && phase <= 2 && t.count > 0) {
+      stages.push({ $limit: t.count });
+      phase = 3;
+    } else break;
+    consumed++;
+  }
+  return consumed === 0
+    ? { query, consumed }
+    : {
+        query: { ...query, pipeline: [...query.pipeline, ...stages] as ParsedQuery["pipeline"] },
+        consumed,
+      };
+}
+
 export const mongodbAdapter = defineAdapter({
   id: "mongodb",
   displayName: "MongoDB",
@@ -130,6 +214,7 @@ export const mongodbAdapter = defineAdapter({
   },
   configSchema: ConfigSchema,
   querySchema: QuerySchema,
+  pushDown: pushDownPipeline,
   async connect(config: z.output<typeof ConfigSchema>) {
     // Cast: the driver's options type extends Node's TLS options, which TypeScript 7 reads as required.
     const options = {

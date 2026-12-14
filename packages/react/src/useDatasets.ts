@@ -1,6 +1,6 @@
 import {
   type DashboardDocument,
-  datasetVariables,
+  datasetInputs,
   pageOf,
   type TaulerIssue,
   type VariableValues,
@@ -15,10 +15,14 @@ export type DatasetState =
 
 /** Inputs that change a dataset's result. Layout or title edits leave it alone, so nothing refetches. */
 function datasetKey(doc: DashboardDocument, id: string, values: VariableValues): string {
-  const dataset = doc.datasets[id];
-  // Only the variables this dataset uses: a slicer change reruns just the datasets it filters.
-  const used = dataset ? datasetVariables(dataset).map((v) => [v, values[v] ?? null]) : [];
-  return JSON.stringify([dataset, dataset ? doc.sources[dataset.source] : undefined, used]);
+  // This dataset and those it joins, with their sources, plus only the variables any of them use:
+  // a slicer change reruns just the datasets it filters.
+  const inputs = datasetInputs(doc, id);
+  const definition = [id, ...inputs.datasets].map((d) => {
+    const dataset = doc.datasets[d];
+    return [dataset, dataset ? doc.sources[dataset.source] : undefined];
+  });
+  return JSON.stringify([definition, inputs.variables.map((v) => [v, values[v] ?? null])]);
 }
 
 export interface UseDatasetsOptions {

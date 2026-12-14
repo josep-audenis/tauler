@@ -2,6 +2,7 @@ import {
   bindVariables,
   type DashboardDocument,
   type Dataset,
+  ExpressionError,
   fromZodError,
   issue,
   isUnset,
@@ -14,7 +15,7 @@ import {
 } from "@tauler/core";
 import type { AnyAdapter, SourceDescription } from "./adapter.js";
 import { type DataFrame, sliceFrame } from "./frame.js";
-import { applyTransforms, TransformError } from "./transforms.js";
+import { applyTransforms, JoinTooLargeError, TransformError } from "./transforms.js";
 
 export const DEFAULT_MAX_ROWS = 100_000;
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -187,6 +188,16 @@ export function createDataEngine(options: DataEngineOptions): DataEngine {
           : issue("QUERY_CANCELLED", "Query was cancelled.", path),
       ];
     }
+    if (error instanceof ExpressionError) {
+      return [issue("INVALID_EXPRESSION", error.message, path, { position: error.position })];
+    }
+    if (error instanceof JoinTooLargeError) {
+      return [
+        issue("JOIN_TOO_LARGE", error.message, `${path}/transforms/${error.index}`, {
+          maxRows: error.maxRows,
+        }),
+      ];
+    }
     if (error instanceof TransformError) {
       return [
         issue("INVALID_FIELD_REFERENCE", error.message, `${path}/transforms/${error.index}`, {
@@ -197,34 +208,76 @@ export function createDataEngine(options: DataEngineOptions): DataEngine {
     return [issue("QUERY_FAILED", error instanceof Error ? error.message : String(error), path)];
   }
 
+  /**
+   * Run one dataset: bind variables, push what the adapter can into its query, run joined
+   * datasets (same variables and signal), apply the remaining transforms. Throws DataIssue.
+   */
+  async function run(
+    doc: DashboardDocument,
+    datasetId: string,
+    values: VariableValues,
+    signal: AbortSignal,
+    stack: readonly string[],
+  ): Promise<{ frame: DataFrame; truncated: boolean }> {
+    const path = pointer("datasets", datasetId);
+    const dataset = doc.datasets[datasetId];
+    if (!dataset)
+      throw new DataIssue([
+        issue("UNKNOWN_DATASET", `Dataset "${datasetId}" does not exist.`, path),
+      ]);
+    if (stack.includes(datasetId))
+      throw new DataIssue([
+        issue(
+          "JOIN_CYCLE",
+          `Dataset "${datasetId}" joins itself: ${[...stack, datasetId].join(" → ")}.`,
+          path,
+        ),
+      ]);
+    try {
+      const bound = bindDataset(dataset, values);
+      const { adapter, connection } = await connect(doc, dataset.source, signal);
+      const query = adapter.querySchema.safeParse(bound.query);
+      if (!query.success)
+        throw new DataIssue(fromZodError(query.error, `${path}/query`, "INVALID_QUERY"));
+      const pushed = adapter.pushDown?.(query.data, bound.transforms) ?? {
+        query: query.data,
+        consumed: 0,
+      };
+      const remaining = bound.transforms.slice(pushed.consumed);
+      signal.throwIfAborted();
+      // Ask for one row more than allowed so truncation is detectable.
+      const [raw, joined] = await Promise.all([
+        adapter.query(connection, pushed.query, {
+          signal,
+          maxRows: maxRows + 1,
+        }) as Promise<DataFrame>,
+        Promise.all(
+          [...new Set(remaining.flatMap((t) => (t.type === "join" ? [t.dataset] : [])))].map(
+            async (id) => [id, await run(doc, id, values, signal, [...stack, datasetId])] as const,
+          ),
+        ),
+      ]);
+      signal.throwIfAborted();
+      const frame = applyTransforms(sliceFrame(raw, maxRows), remaining, {
+        datasets: Object.fromEntries(joined.map(([id, r]) => [id, r.frame])),
+        maxRows,
+      });
+      return { frame, truncated: raw.rowCount > maxRows || joined.some(([, r]) => r.truncated) };
+    } catch (error) {
+      // Report problems against the dataset they happened in (joined datasets included).
+      throw new DataIssue(toIssues(error, path, signal));
+    }
+  }
+
   return {
     adapters,
     async runDataset(doc, datasetId, opts = {}) {
       const { signal, done } = scope(opts.signal);
       const path = pointer("datasets", datasetId);
       try {
-        const dataset = doc.datasets[datasetId];
-        if (!dataset)
-          return {
-            ok: false,
-            errors: [issue("UNKNOWN_DATASET", `Dataset "${datasetId}" does not exist.`, path)],
-          };
         const values = resolveVariables(doc, opts.variables);
         if (!values.ok) return { ok: false, errors: values.errors };
-        const bound = bindDataset(dataset, values.value);
-        const { adapter, connection } = await connect(doc, dataset.source, signal);
-        const query = adapter.querySchema.safeParse(bound.query);
-        if (!query.success)
-          return { ok: false, errors: fromZodError(query.error, `${path}/query`, "INVALID_QUERY") };
-        signal.throwIfAborted();
-        // Ask for one row more than allowed so truncation is detectable.
-        const raw: DataFrame = await adapter.query(connection, query.data, {
-          signal,
-          maxRows: maxRows + 1,
-        });
-        signal.throwIfAborted();
-        const truncated = raw.rowCount > maxRows;
-        const frame = applyTransforms(sliceFrame(raw, maxRows), bound.transforms);
+        const { frame, truncated } = await run(doc, datasetId, values.value, signal, []);
         return {
           ok: true,
           frame: truncated

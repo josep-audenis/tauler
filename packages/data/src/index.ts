@@ -41,4 +41,10 @@ export {
   toRows,
 } from "./frame.js";
 export { createHttpProvider, type HttpProviderOptions } from "./http.js";
-export { aggregateValues, applyTransforms, TransformError } from "./transforms.js";
+export {
+  aggregateValues,
+  applyTransforms,
+  JoinTooLargeError,
+  type TransformContext,
+  TransformError,
+} from "./transforms.js";

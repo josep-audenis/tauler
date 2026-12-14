@@ -21,6 +21,15 @@ export {
   openDashboard,
 } from "./dashboard.js";
 export {
+  EXPRESSION_FUNCTIONS,
+  type Expression,
+  ExpressionError,
+  evaluateExpression,
+  expressionFields,
+  MAX_EXPRESSION_LENGTH,
+  parseExpression,
+} from "./expression.js";
+export {
   AxisSchema,
   type ColorRule,
   ColorRuleSchema,
@@ -61,6 +70,7 @@ export {
 } from "./validate.js";
 export {
   bindVariables,
+  datasetInputs,
   datasetVariables,
   isUnset,
   isVariableRef,

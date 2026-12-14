@@ -167,8 +167,10 @@ describe("DashboardViewer", () => {
       },
     });
     const { container } = render(<DashboardViewer document={dash.document} provider={provider} />);
-    await screen.findByText("300");
-    expect(container.querySelector('[data-widget-id="trend"] svg')).toBeTruthy();
+    // ECharts draws in an effect after the data arrives: wait for the SVG itself, not the KPI.
+    await waitFor(() =>
+      expect(container.querySelector('[data-widget-id="trend"] svg')).toBeTruthy(),
+    );
   });
 });
 

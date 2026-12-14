@@ -1,4 +1,4 @@
-import { type Dashboard, datasetVariables, pageOf, validateReferences } from "@tauler/core";
+import { type Dashboard, datasetInputs, pageOf, validateReferences } from "@tauler/core";
 
 /**
  * A compact overview of a document for people and agents: what exists, what depends on what, and
@@ -17,7 +17,9 @@ export function inspectDashboard(dashboard: Dashboard) {
         id,
         {
           source: d.source,
-          variables: datasetVariables(d),
+          // Including those of joined datasets: what reruns it.
+          variables: datasetInputs(doc, id).variables,
+          joins: datasetInputs(doc, id).datasets,
           transforms: d.transforms?.length ?? 0,
           usedBy: Object.keys(doc.widgets).filter((w) => doc.widgets[w]?.dataset === id),
         },

@@ -1,10 +1,11 @@
+import type { Transform } from "@tauler/core";
 import type { z } from "zod";
 import type { DataFrame, Field } from "./frame.js";
 
 /**
  * What an adapter can do. Editors and agents adapt to these instead of assuming every source is a
  * SQL database. Only `schemaDiscovery` and `nativeQueries` drive behaviour today; the rest are
- * declared so callers can plan push-down later.
+ * informational; `pushDown` is what actually moves transforms to the source.
  */
 export interface AdapterCapabilities {
   schemaDiscovery: boolean;
@@ -47,6 +48,14 @@ export interface DataSourceAdapter<TConfig = unknown, TQuery = unknown, TConnect
   connect(config: TConfig, context: { signal: AbortSignal }): Promise<TConnection>;
   discover?(connection: TConnection, context: QueryContext): Promise<SourceDescription>;
   query(connection: TConnection, query: TQuery, context: QueryContext): Promise<DataFrame>;
+  /**
+   * Fold the leading `transforms` into the native query so the database does the work (filters,
+   * aggregation, sorting, limits). Returns the new query and how many transforms it absorbed; the
+   * engine applies the rest in memory. Must be pure and produce the same rows the in-memory
+   * transforms would (up to the database's collation and null ordering). Values must be passed
+   * as parameters, never spliced into query text.
+   */
+  pushDown?(query: TQuery, transforms: readonly Transform[]): { query: TQuery; consumed: number };
   disconnect?(connection: TConnection): Promise<void>;
 }
 

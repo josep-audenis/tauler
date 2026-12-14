@@ -1,3 +1,4 @@
+import { ExpressionError, parseExpression } from "./expression.js";
 import { fromZodError, issue, pointer, type Result, type TaulerIssue } from "./issues.js";
 import { migrate } from "./migrate.js";
 import { type DashboardDocument, DashboardDocumentSchema } from "./schema.js";
@@ -76,6 +77,41 @@ export function validateReferences(
   for (const [id, dataset] of Object.entries(doc.datasets)) {
     for (const variable of variableRefs([dataset.query ?? null, dataset.transforms ?? []]))
       checkVariable(variable, pointer("datasets", id), `Dataset "${id}"`);
+    (dataset.transforms ?? []).forEach((t, index) => {
+      const path = `${pointer("datasets", id)}/transforms/${index}`;
+      if (t.type === "calculate") {
+        try {
+          parseExpression(t.expression);
+        } catch (error) {
+          if (!(error instanceof ExpressionError)) throw error;
+          issues.push(
+            issue("INVALID_EXPRESSION", `Dataset "${id}": ${error.message}`, `${path}/expression`, {
+              position: error.position,
+            }),
+          );
+        }
+      } else if (t.type === "join" && !(t.dataset in doc.datasets)) {
+        issues.push(
+          issue(
+            "UNKNOWN_DATASET",
+            `Dataset "${id}" joins unknown dataset "${t.dataset}".`,
+            `${path}/dataset`,
+            {
+              availableDatasets: datasetIds,
+            },
+          ),
+        );
+      }
+    });
+    if (joinPath(doc, id, id)) {
+      issues.push(
+        issue(
+          "JOIN_CYCLE",
+          `Dataset "${id}" joins itself, directly or through other datasets.`,
+          pointer("datasets", id),
+        ),
+      );
+    }
   }
 
   for (const [id, widget] of Object.entries(doc.widgets)) {
@@ -194,6 +230,24 @@ export function validateReferences(
     }
   }
   return issues;
+}
+
+/** True when `from` reaches `target` through join transforms. */
+function joinPath(
+  doc: DashboardDocument,
+  from: string,
+  target: string,
+  seen = new Set<string>(),
+): boolean {
+  for (const t of doc.datasets[from]?.transforms ?? []) {
+    if (t.type !== "join") continue;
+    if (t.dataset === target) return true;
+    if (!seen.has(t.dataset)) {
+      seen.add(t.dataset);
+      if (joinPath(doc, t.dataset, target, seen)) return true;
+    }
+  }
+  return false;
 }
 
 interface Rect {

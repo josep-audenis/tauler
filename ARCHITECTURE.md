@@ -200,8 +200,10 @@ DashboardViewer ──runDataset(doc, id, {signal})──▶ DatasetProvider
   concurrent requests with its own lifetime (one cancelled request cannot break the others),
   structured errors (`QUERY_FAILED`, `QUERY_TIMEOUT`, `QUERY_CANCELLED`, `INVALID_QUERY`,
   `INVALID_FIELD_REFERENCE`, …), never echoing connection config.
-- **Transforms** run in memory, row-based. Fine for MVP-sized results; push-down to sources and
-  DuckDB are roadmap items.
+- **Transforms**: an adapter's optional `pushDown` folds the leading ones into the native query
+  (PostgreSQL, MongoDB); the rest run in memory, row-based. `calculate` evaluates a safe
+  expression (AST walker, no eval); `join` runs the other dataset and hash-joins it
+  ([ADR-0011](docs/adr/0011-analytics.md)).
 
 ### Variables at run time
 
@@ -282,3 +284,4 @@ See [docs/adr](docs/adr). Summary:
 8. Gateway serves the provider protocol; credentials stay server-side ([0008](docs/adr/0008-gateway.md)).
 9. Report variables are typed JSON values bound into native queries ([0009](docs/adr/0009-report-variables.md)).
 10. CLI and MCP server are thin wrappers; data goes through a gateway ([0010](docs/adr/0010-cli-and-mcp.md)).
+11. Calculated fields, joins and push-down without a second engine ([0011](docs/adr/0011-analytics.md)).
