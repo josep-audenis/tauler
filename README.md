@@ -28,6 +28,7 @@ through adapters that declare their capabilities. Humans and agents get the same
 | [`@tauler/react`](packages/react)                                               | `<DashboardViewer>`: CSS-grid layout, report pages, line/bar/scatter/pie charts (ECharts), KPI, gauge, table, text, slicers; variables with cross-filtering on click; Power BI-style formatting, colour scales and report themes; per-widget loading/error states. `@tauler/react/editor`: `<DashboardEditor>` with drag/resize canvas, field wells and a format pane generated from widget schemas. |
 | [`@tauler/postgres`](packages/postgres) / [`@tauler/mongodb`](packages/mongodb) | Database adapters: native SQL / aggregation pipelines, read-only, row limits pushed to the server, server-side cancellation, schema discovery.                                                                                                                                                                                                                                                       |
 | [`@tauler/gateway`](packages/gateway)                                           | Server that runs datasets for browsers so credentials never leave it: HTTP API, `tauler-gateway` CLI, token auth with per-connection hooks, error redaction, CORS allowlist.                                                                                                                                                                                                                         |
+| [`@tauler/cli`](packages/cli)                                                   | `tauler` command line (validate, inspect, apply commands, JSON Schemas, dataset previews; `--json`, stable exit codes) and an MCP server so AI agents can inspect and edit dashboards through validated, undoable commands and preview data through a gateway.                                                                                                                                       |
 | [`apps/studio`](apps/studio)                                                    | Tauler Studio: browser-only visual editor. Import CSV/JSON, build and format visuals, autosave, export.                                                                                                                                                                                                                                                                                              |
 | [`examples/gateway`](examples/gateway)                                          | A two-page report on PostgreSQL and MongoDB through the gateway, with a slicer that reaches SQL as a parameter, edited in the browser.                                                                                                                                                                                                                                                               |
 | [`examples/basic-dashboard`](examples/basic-dashboard)                          | Local JSON file → adapter → document → viewer, with SDK-driven add/undo/redo/theme/import/export.                                                                                                                                                                                                                                                                                                    |
@@ -45,6 +46,22 @@ pnpm example    # SDK + viewer example
 pnpm check      # lint + typecheck + test + build
 pnpm test:e2e   # Playwright (needs `npx playwright install chromium` once)
 ```
+
+### From the command line, or an AI agent
+
+```sh
+pnpm build
+alias tauler="node packages/cli/dist/cli.js"
+tauler inspect examples/gateway/src/dashboard.json
+echo '[{"type":"page.update","payload":{"id":"shop","title":"Shop"}}]' \
+  | tauler apply examples/gateway/src/dashboard.json - --dry-run
+tauler query examples/gateway/src/dashboard.json monthly \
+  --config examples/gateway/gateway.json --var 'region=["West"]'   # needs the example's env vars
+tauler schema commands                                             # every command as JSON Schema
+```
+
+For agents, register `tauler mcp <dashboard.json> --config <gateway.json>` as a stdio MCP server
+(add `--read-only` to allow dry runs only). See [ADR-0010](docs/adr/0010-cli-and-mcp.md).
 
 ### Live databases through the gateway
 
@@ -136,7 +153,7 @@ serve data from its own backend without using Tauler's adapters at all.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): packages, document model, commands, data protocol, security.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
-- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables).
+- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md).
 

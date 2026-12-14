@@ -22,6 +22,8 @@ structural changes and [ROADMAP.md](ROADMAP.md) for what is next.
   their own config and query and must pass `adapterContractProblems`.
 - `packages/postgres`, `packages/mongodb`, `packages/gateway`: Node only. Database adapters must
   stay read-only (tests prove it against real servers); never return or log config values.
+- `packages/cli`: Node only. Wraps the engines (`dashboard.transaction`, gateway for data); never
+  its own mutation or query logic. Exit codes and `--json` output are public API.
 - `packages/react`: rendering only. No mutation logic; the editor (`src/editor`, entry
   `@tauler/react/editor`) only issues commands, and viewer code must never import it.
 - Formatting options belong in the widget's Zod options schema with `.meta({ title, control })`;

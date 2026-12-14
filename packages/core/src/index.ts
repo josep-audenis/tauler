@@ -5,6 +5,7 @@ export {
   type CommandContext,
   type CommandDefinition,
   defineCommand,
+  describeCommands,
   generateId,
   mergePatch,
   pushOverlaps,
