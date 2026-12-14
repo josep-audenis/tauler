@@ -12,6 +12,10 @@ Status: Accepted (2026-12-14)
 - Vitest (unit, component with jsdom, property-based with fast-check). Playwright (Apache-2.0)
   drives Studio workflows end to end in Chromium (`tests/e2e`, `pnpm test:e2e`).
 - GitHub Actions runs `pnpm check` (lint, typecheck, test, build).
+- **Changesets** (`@changesets/cli`, MIT, dev only) versions and publishes the `@tauler/*`
+  packages as one fixed group, through `pnpm publish` so `workspace:` ranges and
+  `publishConfig.exports` are rewritten. `.github/workflows/release.yml` publishes from `main` with
+  npm trusted publishing (OIDC, provenance) instead of a stored token.
 - License: the repository was initialised with **MIT**, kept for now (the project brief proposed
   Apache-2.0; both are permissive and compatible with all current dependencies, Apache-2.0 adds an
   explicit patent grant). Changing it is the maintainer's call and should happen before the first

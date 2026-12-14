@@ -122,7 +122,8 @@ See the summary below. Report features left for later:
 - **8 – Analytics:** calculated fields with a safe expression language (no JS eval), transform
   push-down to adapters that declare it, DuckDB/DuckDB-WASM for joins across sources.
 - **9 – Release:** npm publishing (verify scope availability first), docs site, playground,
-  Docker image for the gateway, release automation, benchmarks.
+  Docker image for the gateway, benchmarks. Done: package metadata, Changesets versioning and the
+  release workflow (npm trusted publishing); see CONTRIBUTING.md.
 
 ## Deliberately deferred
 

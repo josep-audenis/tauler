@@ -3,6 +3,20 @@
   "version": "0.1.0",
   "description": "MongoDB adapter for Tauler: aggregation pipelines with write and JavaScript stages blocked.",
   "license": "MIT",
+  "author": "Josep Audenis",
+  "keywords": [
+    "dashboard",
+    "bi",
+    "mongodb",
+    "adapter"
+  ],
+  "homepage": "https://github.com/josep-audenis/tauler/tree/main/packages/mongodb#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git",
+    "directory": "packages/mongodb"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -26,14 +40,15 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@tauler/core": "workspace:*",
-    "@tauler/data": "workspace:*"
+    "@tauler/core": "workspace:^",
+    "@tauler/data": "workspace:^"
   },
   "devDependencies": {
     "@tauler/core": "workspace:*",
     "@tauler/data": "workspace:*"
   },
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/index.d.ts",

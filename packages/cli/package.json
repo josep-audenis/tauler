@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "description": "Tauler command line and MCP server: validate, inspect and change dashboard documents, preview datasets through a gateway.",
   "license": "MIT",
+  "author": "Josep Audenis",
+  "keywords": [
+    "dashboard",
+    "bi",
+    "cli",
+    "mcp",
+    "model-context-protocol"
+  ],
+  "homepage": "https://github.com/josep-audenis/tauler/tree/main/packages/cli#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git",
+    "directory": "packages/cli"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
   "type": "module",
   "sideEffects": false,
   "bin": {
@@ -26,15 +41,16 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@tauler/core": "workspace:*",
-    "@tauler/data": "workspace:*",
-    "@tauler/gateway": "workspace:*",
+    "@tauler/core": "workspace:^",
+    "@tauler/data": "workspace:^",
+    "@tauler/gateway": "workspace:^",
     "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=20.19"
   },
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/index.d.ts",

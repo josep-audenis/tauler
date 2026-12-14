@@ -3,6 +3,22 @@
   "version": "0.1.0",
   "description": "Tauler gateway: runs dashboard datasets on the server so credentials never reach browsers. HTTP API, auth hooks, PostgreSQL/MongoDB/REST.",
   "license": "MIT",
+  "author": "Josep Audenis",
+  "keywords": [
+    "dashboard",
+    "bi",
+    "gateway",
+    "fastify",
+    "postgresql",
+    "mongodb"
+  ],
+  "homepage": "https://github.com/josep-audenis/tauler/tree/main/packages/gateway#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git",
+    "directory": "packages/gateway"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
   "type": "module",
   "sideEffects": false,
   "bin": {
@@ -25,10 +41,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@tauler/core": "workspace:*",
-    "@tauler/data": "workspace:*",
-    "@tauler/mongodb": "workspace:*",
-    "@tauler/postgres": "workspace:*",
+    "@tauler/core": "workspace:^",
+    "@tauler/data": "workspace:^",
+    "@tauler/mongodb": "workspace:^",
+    "@tauler/postgres": "workspace:^",
     "fastify": "^5.12.9",
     "zod": "^4.6.7"
   },
@@ -36,6 +52,7 @@
     "node": ">=20.19"
   },
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/index.d.ts",
