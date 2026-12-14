@@ -1,0 +1,211 @@
+import type {
+  Command,
+  Dashboard,
+  DashboardDocument,
+  LayoutItem,
+  WidgetRegistry,
+} from "@tauler/core";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { dashboardRootProps } from "../DashboardViewer.js";
+import type { ResolvedTheme } from "../format.js";
+import type { WidgetRenderers } from "../renderers.js";
+import type { DatasetState } from "../useDatasets.js";
+import { WidgetFrame } from "../widgetFrame.js";
+
+interface Drag {
+  id: string;
+  mode: "move" | "resize";
+  startX: number;
+  startY: number;
+  origin: LayoutItem;
+  colStep: number;
+  rowStep: number;
+  current: LayoutItem;
+}
+
+export interface CanvasProps {
+  doc: DashboardDocument;
+  dashboard: Dashboard;
+  datasets: Record<string, DatasetState>;
+  theme: ResolvedTheme;
+  renderers: WidgetRenderers;
+  widgets: WidgetRegistry;
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  run: (label: string, command: Command | Command[]) => boolean;
+  editable: { layout: boolean; delete: boolean; add: boolean };
+}
+
+/** Grid metrics in pixels, read from the rendered grid so CSS stays the single source of truth. */
+function metrics(root: HTMLElement, columns: number, rowHeight: number) {
+  const css = getComputedStyle(root);
+  const gap = Number.parseFloat(css.columnGap) || 0;
+  const inner =
+    root.clientWidth -
+    (Number.parseFloat(css.paddingLeft) || 0) -
+    (Number.parseFloat(css.paddingRight) || 0);
+  const colWidth = (inner - gap * (columns - 1)) / columns;
+  return { colStep: colWidth + gap, rowStep: rowHeight + (Number.parseFloat(css.rowGap) || 0) };
+}
+
+export function Canvas({
+  doc,
+  dashboard,
+  datasets,
+  theme,
+  renderers,
+  widgets,
+  selected,
+  onSelect,
+  run,
+  editable,
+}: CanvasProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const { columns, rowHeight } = doc.layout;
+
+  useEffect(() => {
+    if (!drag) return;
+    const onMove = (e: globalThis.PointerEvent) => {
+      const dx = Math.round((e.clientX - drag.startX) / drag.colStep);
+      const dy = Math.round((e.clientY - drag.startY) / drag.rowStep);
+      const o = drag.origin;
+      const current =
+        drag.mode === "move"
+          ? { ...o, x: Math.min(Math.max(0, o.x + dx), columns - o.w), y: Math.max(0, o.y + dy) }
+          : { ...o, w: Math.min(Math.max(1, o.w + dx), columns - o.x), h: Math.max(1, o.h + dy) };
+      setDrag((d) => (d ? { ...d, current } : d));
+    };
+    const onUp = () => {
+      setDrag(null);
+      const { origin: o, current: c, id, mode } = drag;
+      if (mode === "move" && (c.x !== o.x || c.y !== o.y))
+        run("Moved", {
+          type: "layout.move",
+          payload: { widgetId: id, x: c.x, y: c.y, collision: "push" },
+        });
+      if (mode === "resize" && (c.w !== o.w || c.h !== o.h))
+        run("Resized", {
+          type: "layout.resize",
+          payload: { widgetId: id, w: c.w, h: c.h, collision: "push" },
+        });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, { once: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [drag, columns, run]);
+
+  function start(e: PointerEvent, item: LayoutItem, mode: Drag["mode"]) {
+    if (e.button !== 0 || !root.current) return;
+    onSelect(item.widgetId);
+    if (!editable.layout) return;
+    e.preventDefault(); // no text selection while dragging
+    e.stopPropagation();
+    const { colStep, rowStep } = metrics(root.current, columns, rowHeight);
+    setDrag({
+      id: item.widgetId,
+      mode,
+      startX: e.clientX,
+      startY: e.clientY,
+      origin: item,
+      colStep,
+      rowStep,
+      current: item,
+    });
+  }
+
+  function onKey(e: KeyboardEvent, item: LayoutItem) {
+    const id = item.widgetId;
+    const step: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    };
+    const delta = step[e.key];
+    if (delta && editable.layout) {
+      e.preventDefault();
+      const [dx, dy] = delta;
+      if (e.shiftKey) {
+        const w = Math.min(Math.max(1, item.w + dx), columns - item.x);
+        const h = Math.max(1, item.h + dy);
+        if (w !== item.w || h !== item.h)
+          run("Resized", {
+            type: "layout.resize",
+            payload: { widgetId: id, w, h, collision: "push" },
+          });
+      } else {
+        const x = Math.min(Math.max(0, item.x + dx), columns - item.w);
+        const y = Math.max(0, item.y + dy);
+        if (x !== item.x || y !== item.y)
+          run("Moved", { type: "layout.move", payload: { widgetId: id, x, y, collision: "push" } });
+      }
+    } else if ((e.key === "Delete" || e.key === "Backspace") && editable.delete) {
+      e.preventDefault();
+      if (run("Deleted", { type: "widget.remove", payload: { id } })) onSelect(null);
+    } else if (e.key === "d" && (e.ctrlKey || e.metaKey) && editable.add) {
+      e.preventDefault();
+      const before = new Set(Object.keys(dashboard.document.widgets));
+      if (run("Duplicated", { type: "widget.duplicate", payload: { id } })) {
+        onSelect(Object.keys(dashboard.document.widgets).find((w) => !before.has(w)) ?? id);
+      }
+    } else if (e.key === "Escape") onSelect(null);
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: clicking empty canvas clears the selection; keyboard users press Escape on a widget.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: see above.
+    <div
+      ref={root}
+      {...dashboardRootProps(doc, theme, "tauler-canvas")}
+      onClick={(e) => e.target === e.currentTarget && onSelect(null)}
+      data-dragging={drag ? drag.mode : undefined}
+    >
+      {doc.layout.items.map((stored) => {
+        const widget = doc.widgets[stored.widgetId];
+        if (!widget) return null;
+        const item = drag?.id === stored.widgetId ? drag.current : stored;
+        const isSelected = selected === stored.widgetId;
+        return (
+          <WidgetFrame
+            key={stored.widgetId}
+            item={item}
+            className={`tauler-editable${isSelected ? " tauler-selected" : ""}`}
+            content={{
+              id: stored.widgetId,
+              widget,
+              state: widget.dataset ? datasets[widget.dataset] : undefined,
+              renderers,
+              theme,
+              widgets,
+            }}
+            tabIndex={0}
+            aria-selected={isSelected}
+            onPointerDown={(e) => {
+              const target = e.target as HTMLElement;
+              if (target.closest("input, select, textarea, button, a, .tauler-resize")) return;
+              start(e, stored, "move");
+            }}
+            onFocus={() => onSelect(stored.widgetId)}
+            onKeyDown={(e) => e.target === e.currentTarget && onKey(e, stored)}
+          >
+            {isSelected && editable.layout && (
+              // Pointer-only affordance; Shift+arrows resize from the keyboard.
+              <div
+                className="tauler-resize"
+                title="Drag to resize (Shift+arrows)"
+                onPointerDown={(e) => start(e, stored, "resize")}
+              />
+            )}
+          </WidgetFrame>
+        );
+      })}
+      {doc.layout.items.length === 0 && (
+        <p className="tauler-canvas-empty">Add a visual from the left panel to start.</p>
+      )}
+    </div>
+  );
+}

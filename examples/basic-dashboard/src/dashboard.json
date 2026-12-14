@@ -1,0 +1,234 @@
+{
+  "schemaVersion": 1,
+  "id": "sales-overview",
+  "metadata": {
+    "title": "Sales overview",
+    "description": "Two years of synthetic sales by region, loaded from a local JSON file."
+  },
+  "sources": {
+    "salesFile": {
+      "adapter": "json",
+      "connectionRef": "sales-json",
+      "title": "sales.json"
+    }
+  },
+  "datasets": {
+    "sales": {
+      "source": "salesFile",
+      "query": {
+        "path": "rows"
+      }
+    },
+    "byRegion": {
+      "source": "salesFile",
+      "query": {
+        "path": "rows"
+      },
+      "transforms": [
+        {
+          "type": "aggregate",
+          "groupBy": ["region"],
+          "measures": [
+            {
+              "field": "revenue",
+              "operation": "sum",
+              "as": "revenue"
+            }
+          ]
+        },
+        {
+          "type": "sort",
+          "by": [
+            {
+              "field": "revenue",
+              "order": "desc"
+            }
+          ]
+        }
+      ]
+    },
+    "topMonths": {
+      "source": "salesFile",
+      "query": {
+        "path": "rows"
+      },
+      "transforms": [
+        {
+          "type": "sort",
+          "by": [
+            {
+              "field": "revenue",
+              "order": "desc"
+            }
+          ]
+        },
+        {
+          "type": "limit",
+          "count": 10
+        },
+        {
+          "type": "select",
+          "fields": ["month", "region", "revenue", "orders", "newCustomers"]
+        }
+      ]
+    }
+  },
+  "widgets": {
+    "revenue": {
+      "type": "kpi",
+      "title": "Revenue",
+      "dataset": "sales",
+      "encoding": {
+        "value": {
+          "field": "revenue",
+          "title": "Total, all regions"
+        }
+      },
+      "options": {
+        "value": {
+          "format": {
+            "style": "currency",
+            "currency": "EUR",
+            "decimals": 0
+          }
+        }
+      }
+    },
+    "orders": {
+      "type": "kpi",
+      "title": "Orders",
+      "dataset": "sales",
+      "encoding": {
+        "value": {
+          "field": "orders",
+          "title": "Total orders"
+        }
+      }
+    },
+    "customers": {
+      "type": "kpi",
+      "title": "New customers",
+      "dataset": "sales",
+      "encoding": {
+        "value": {
+          "field": "newCustomers",
+          "title": "Average per region-month"
+        }
+      },
+      "options": {
+        "aggregate": "avg",
+        "value": {
+          "format": {
+            "decimals": 1
+          }
+        }
+      }
+    },
+    "about": {
+      "type": "text",
+      "title": "About",
+      "options": {
+        "content": "This page is a dashboard document (src/dashboard.json) rendered by @tauler/react. Use the toolbar to change it through the SDK."
+      }
+    },
+    "trend": {
+      "type": "line-chart",
+      "title": "Monthly revenue by region",
+      "dataset": "sales",
+      "encoding": {
+        "x": {
+          "field": "month",
+          "type": "temporal"
+        },
+        "y": {
+          "field": "revenue"
+        },
+        "series": {
+          "field": "region"
+        }
+      },
+      "options": {
+        "line": {
+          "smooth": true
+        }
+      }
+    },
+    "regions": {
+      "type": "bar-chart",
+      "title": "Revenue by region",
+      "dataset": "byRegion",
+      "encoding": {
+        "x": {
+          "field": "region"
+        },
+        "y": {
+          "field": "revenue"
+        }
+      }
+    },
+    "top": {
+      "type": "table",
+      "title": "Top 10 region-months",
+      "dataset": "topMonths"
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "columns": 12,
+    "rowHeight": 72,
+    "items": [
+      {
+        "widgetId": "revenue",
+        "x": 0,
+        "y": 0,
+        "w": 3,
+        "h": 2
+      },
+      {
+        "widgetId": "orders",
+        "x": 3,
+        "y": 0,
+        "w": 3,
+        "h": 2
+      },
+      {
+        "widgetId": "customers",
+        "x": 6,
+        "y": 0,
+        "w": 3,
+        "h": 2
+      },
+      {
+        "widgetId": "about",
+        "x": 9,
+        "y": 0,
+        "w": 3,
+        "h": 2
+      },
+      {
+        "widgetId": "trend",
+        "x": 0,
+        "y": 2,
+        "w": 8,
+        "h": 5
+      },
+      {
+        "widgetId": "regions",
+        "x": 8,
+        "y": 2,
+        "w": 4,
+        "h": 5
+      },
+      {
+        "widgetId": "top",
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 5
+      }
+    ]
+  },
+  "theme": {
+    "mode": "light"
+  }
+}

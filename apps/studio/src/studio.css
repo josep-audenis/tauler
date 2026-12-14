@@ -1,0 +1,22 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.studio-brand {
+  padding-right: 8px;
+  margin-right: 2px;
+  border-right: 1px solid var(--te-border);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.studio-notice {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--te-muted);
+}

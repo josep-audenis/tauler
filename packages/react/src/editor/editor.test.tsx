@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import {
+  barChartWidget,
+  createDashboard,
+  kpiWidget,
+  lineChartWidget,
+  optionsJsonSchema,
+} from "@tauler/core";
+import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { DashboardEditor, type JsonSchema, SchemaForm, suggestEncoding } from "./index.js";
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+afterEach(cleanup);
+
+const rows = [
+  { month: "2026-01-01", region: "north", revenue: 100 },
+  { month: "2026-02-01", region: "south", revenue: 150 },
+];
+
+function setup() {
+  const dash = createDashboard({ title: "Edit me" });
+  const res = dash.transaction([
+    { type: "source.add", payload: { id: "mem", adapter: "memory", connectionRef: "main" } },
+    { type: "dataset.add", payload: { id: "sales", source: "mem", query: { table: "sales" } } },
+    {
+      type: "widget.add",
+      payload: {
+        id: "total",
+        type: "kpi",
+        title: "Total",
+        dataset: "sales",
+        encoding: { value: { field: "revenue" } },
+      },
+    },
+  ]);
+  if (!res.ok) throw new Error(JSON.stringify(res.errors));
+  const provider = createDataEngine({
+    adapters: [memoryAdapter],
+    connections: () => ({ tables: { sales: rows } }),
+  });
+  render(<DashboardEditor dashboard={dash} provider={provider} />);
+  return dash;
+}
+
+describe("SchemaForm", () => {
+  it("emits merge patches: nested values, and null to reset", () => {
+    const onChange = vi.fn();
+    const schema = optionsJsonSchema(kpiWidget) as JsonSchema;
+    const { rerender } = render(<SchemaForm schema={schema} value={{}} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText("Aggregation"), { target: { value: "avg" } });
+    expect(onChange).toHaveBeenLastCalledWith({ aggregate: "avg" });
+
+    rerender(<SchemaForm schema={schema} value={{ aggregate: "avg" }} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText("Aggregation"), { target: { value: "" } });
+    expect(onChange).toHaveBeenLastCalledWith({ aggregate: null });
+
+    fireEvent.change(screen.getByLabelText("Style"), { target: { value: "currency" } });
+    expect(onChange).toHaveBeenLastCalledWith({ value: { format: { style: "currency" } } });
+  });
+});
+
+describe("suggestEncoding", () => {
+  const frame = fromRows(rows);
+  it("puts time on x for lines and a category on x for bars", () => {
+    expect(suggestEncoding(lineChartWidget, frame)).toEqual({
+      x: { field: "month" },
+      y: { field: "revenue" },
+    });
+    expect(suggestEncoding(barChartWidget, frame)).toEqual({
+      x: { field: "region" },
+      y: { field: "revenue" },
+    });
+  });
+});
+
+describe("DashboardEditor", () => {
+  it("adds a visual with fields bound from the palette, through commands", async () => {
+    const dash = setup();
+    await screen.findByText("250");
+    fireEvent.click(screen.getByRole("button", { name: "Bar chart" }));
+    const added = dash.document.widgets["bar-chart-1"];
+    expect(added).toMatchObject({
+      type: "bar-chart",
+      dataset: "sales",
+      encoding: { x: { field: "region" }, y: { field: "revenue" } },
+    });
+    // Placed below existing content, never overlapping.
+    const kpi = dash.document.layout.items.find((i) => i.widgetId === "total");
+    expect(dash.document.layout.items.find((i) => i.widgetId === "bar-chart-1")).toMatchObject({
+      x: 0,
+      y: kpi?.h,
+    });
+  });
+
+  it("changes a visual's type from the inspector, keeping compatible bindings", async () => {
+    const dash = setup();
+    fireEvent.focus(await screen.findByRole("region", { name: "Total" }));
+    fireEvent.change(screen.getByLabelText("Visual type"), { target: { value: "table" } });
+    expect(dash.document.widgets.total).toMatchObject({ type: "table", dataset: "sales" });
+  });
+
+  it("edits formatting through the generated format pane", async () => {
+    const dash = setup();
+    fireEvent.focus(await screen.findByRole("region", { name: "Total" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Format" }));
+    fireEvent.change(screen.getByLabelText("Aggregation"), { target: { value: "max" } });
+    expect(dash.document.widgets.total?.options).toEqual({ aggregate: "max" });
+    await waitFor(() =>
+      expect(document.querySelector(".tauler-kpi-value")?.textContent).toBe("150"),
+    );
+  });
+
+  it("moves with the keyboard, deletes, and undoes with Ctrl+Z", async () => {
+    const dash = setup();
+    const frame = await screen.findByRole("region", { name: "Total" });
+    fireEvent.focus(frame);
+    fireEvent.keyDown(frame, { key: "ArrowRight" });
+    expect(dash.document.layout.items[0]).toMatchObject({ x: 1 });
+    fireEvent.keyDown(frame, { key: "Delete" });
+    expect(dash.document.widgets.total).toBeUndefined();
+    act(() => {
+      fireEvent.keyDown(screen.getByRole("main"), { key: "z", ctrlKey: true });
+    });
+    expect(dash.document.widgets.total).toBeDefined();
+    expect(dash.document.layout.items[0]).toMatchObject({ x: 1 });
+  });
+
+  it("reports a rejected command in the status bar and leaves the document unchanged", async () => {
+    const dash = setup();
+    fireEvent.focus(await screen.findByRole("region", { name: "Total" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Format" }));
+    const before = dash.revision;
+    const position = document.querySelector<HTMLElement>(".tauler-position");
+    if (!position) throw new Error("no position inputs");
+    const width = within(position).getByLabelText("Width");
+    fireEvent.change(width, { target: { value: "99" } });
+    fireEvent.blur(width);
+    expect(dash.revision).toBe(before);
+    expect(screen.getByRole("status").textContent).toMatch(/failed/);
+  });
+});

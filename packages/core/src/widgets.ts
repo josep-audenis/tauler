@@ -1,0 +1,453 @@
+import { z } from "zod";
+import {
+  AxisSchema,
+  ColorRuleSchema,
+  color,
+  DataLabelsSchema,
+  LegendSchema,
+  NumberFormatSchema,
+  SeriesColorsSchema,
+  WidgetStyleSchema,
+} from "./format.js";
+import { fromZodError, issue, pointer, type TaulerIssue } from "./issues.js";
+import { AggregateOperationSchema, type EncodingType, type Widget } from "./schema.js";
+
+export interface ChannelDefinition {
+  /** Field-well label in editors, e.g. "X-axis". */
+  label: string;
+  required: boolean;
+  description: string;
+  /** Encoding types that make sense for the channel. Omitted: any. */
+  accepts?: EncodingType[];
+}
+
+/**
+ * Headless description of a widget type: what it needs and how it is configured. Rendering lives
+ * elsewhere (e.g. @tauler/react) so the same metadata serves the editor, CLI, MCP and validation.
+ */
+export interface WidgetDefinition {
+  type: string;
+  displayName: string;
+  description: string;
+  requiresDataset: boolean;
+  channels: Record<string, ChannelDefinition>;
+  options: z.ZodType<Record<string, unknown>>;
+  defaultSize: { w: number; h: number };
+}
+
+export type WidgetRegistry = ReadonlyMap<string, WidgetDefinition>;
+
+export function createWidgetRegistry(definitions: Iterable<WidgetDefinition>): WidgetRegistry {
+  const registry = new Map<string, WidgetDefinition>();
+  for (const def of definitions) {
+    if (registry.has(def.type)) throw new Error(`Duplicate widget type "${def.type}"`);
+    registry.set(def.type, def);
+  }
+  return registry;
+}
+
+const numberFormat = NumberFormatSchema.optional();
+
+const xyChannels: Record<string, ChannelDefinition> = {
+  x: {
+    label: "X-axis",
+    required: true,
+    description: "Category or time axis field.",
+    accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+  },
+  y: {
+    label: "Y-axis",
+    required: true,
+    description: "Measured value field.",
+    accepts: ["quantitative"],
+  },
+  series: {
+    label: "Legend",
+    required: false,
+    description: "Field that splits data into one series per distinct value.",
+    accepts: ["nominal", "ordinal"],
+  },
+};
+
+/** Formatting shared by line, bar and scatter charts. */
+const cartesianFormat = {
+  legend: LegendSchema.optional(),
+  xAxis: AxisSchema("X-axis").optional(),
+  yAxis: AxisSchema("Y-axis").optional(),
+  dataLabels: DataLabelsSchema.optional(),
+  seriesColors: SeriesColorsSchema.optional(),
+  tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+};
+
+export const lineChartWidget: WidgetDefinition = {
+  type: "line-chart",
+  displayName: "Line chart",
+  description: "Trend of a measure over an ordered dimension, usually time.",
+  requiresDataset: true,
+  channels: xyChannels,
+  options: z.strictObject({
+    line: z
+      .strictObject({
+        smooth: z.boolean().optional().meta({ title: "Smooth" }),
+        width: z.int().min(1).max(8).optional().meta({ title: "Stroke width" }),
+        area: z.boolean().optional().meta({ title: "Fill area" }),
+        markers: z.enum(["auto", "always", "never"]).optional().meta({ title: "Markers" }),
+        stacked: z.boolean().optional().meta({ title: "Stack series" }),
+      })
+      .optional()
+      .meta({ title: "Lines" }),
+    ...cartesianFormat,
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+export const barChartWidget: WidgetDefinition = {
+  type: "bar-chart",
+  displayName: "Bar chart",
+  description: "Compare a measure across categories.",
+  requiresDataset: true,
+  channels: xyChannels,
+  options: z.strictObject({
+    bars: z
+      .strictObject({
+        horizontal: z.boolean().optional().meta({ title: "Horizontal" }),
+        stacked: z.boolean().optional().meta({ title: "Stack series" }),
+        radius: z.int().min(0).max(16).optional().meta({ title: "Corner radius" }),
+        maxWidth: z.int().min(4).max(200).optional().meta({ title: "Max bar width" }),
+      })
+      .optional()
+      .meta({ title: "Bars" }),
+    ...cartesianFormat,
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+export const scatterChartWidget: WidgetDefinition = {
+  type: "scatter-chart",
+  displayName: "Scatter chart",
+  description: "Relationship between two measures, one point per row.",
+  requiresDataset: true,
+  channels: {
+    x: {
+      label: "X-axis",
+      required: true,
+      description: "First measure.",
+      accepts: ["quantitative", "temporal"],
+    },
+    y: {
+      label: "Y-axis",
+      required: true,
+      description: "Second measure.",
+      accepts: ["quantitative"],
+    },
+    series: xyChannels.series as ChannelDefinition,
+    size: {
+      label: "Size",
+      required: false,
+      description: "Measure mapped to point size.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    points: z
+      .strictObject({
+        size: z.int().min(2).max(40).optional().meta({ title: "Point size" }),
+        opacity: z.number().min(0.1).max(1).optional().meta({ title: "Opacity" }),
+      })
+      .optional()
+      .meta({ title: "Points" }),
+    ...cartesianFormat,
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+export const pieChartWidget: WidgetDefinition = {
+  type: "pie-chart",
+  displayName: "Pie / doughnut",
+  description: "Share of a total across a few categories.",
+  requiresDataset: true,
+  channels: {
+    category: {
+      label: "Legend",
+      required: true,
+      description: "Slices: one per distinct value.",
+      accepts: ["nominal", "ordinal"],
+    },
+    value: {
+      label: "Values",
+      required: true,
+      description: "Measure summed per slice.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    slices: z
+      .strictObject({
+        donut: z.boolean().optional().meta({ title: "Doughnut" }),
+        innerRadius: z.int().min(10).max(90).optional().meta({ title: "Hole size (%)" }),
+        sort: z.enum(["none", "asc", "desc"]).optional().meta({ title: "Sort slices" }),
+      })
+      .optional()
+      .meta({ title: "Slices" }),
+    labels: z
+      .strictObject({
+        show: z.boolean().optional().meta({ title: "Show labels" }),
+        content: z
+          .enum(["category", "value", "percent", "category-percent"])
+          .optional()
+          .meta({ title: "Content" }),
+        position: z.enum(["outside", "inside"]).optional().meta({ title: "Position" }),
+      })
+      .optional()
+      .meta({ title: "Detail labels" }),
+    legend: LegendSchema.optional(),
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 4, h: 4 },
+};
+
+export const kpiWidget: WidgetDefinition = {
+  type: "kpi",
+  displayName: "KPI card",
+  description: "A single headline number aggregated from one field.",
+  requiresDataset: true,
+  channels: {
+    value: {
+      label: "Value",
+      required: true,
+      description: "Field to aggregate.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Defaults to sum.",
+    }),
+    value: z
+      .strictObject({
+        format: numberFormat,
+        color: color("Colour"),
+        fontSize: z.int().min(12).max(96).optional().meta({ title: "Font size" }),
+        align: z.enum(["left", "center", "right"]).optional().meta({ title: "Alignment" }),
+      })
+      .optional()
+      .meta({ title: "Callout value" }),
+    label: z
+      .strictObject({
+        show: z.boolean().optional().meta({ title: "Show label" }),
+        text: z
+          .string()
+          .max(200)
+          .optional()
+          .meta({ title: "Text", description: "Default: the aggregation and field." }),
+        color: color("Colour"),
+      })
+      .optional()
+      .meta({ title: "Category label" }),
+    conditionalColors: z.array(ColorRuleSchema).max(10).optional().meta({
+      title: "Conditional colours",
+      description: "First matching rule colours the value.",
+    }),
+  }),
+  defaultSize: { w: 3, h: 2 },
+};
+
+export const tableWidget: WidgetDefinition = {
+  type: "table",
+  displayName: "Table",
+  description: "Tabular view of a dataset.",
+  requiresDataset: true,
+  channels: {},
+  options: z.strictObject({
+    columns: z.array(z.string().min(1)).optional().meta({
+      title: "Columns",
+      description: "Fields to show, in order. Default: all.",
+      control: "fields",
+    }),
+    maxRows: z.int().min(1).max(10_000).optional().meta({ title: "Max rows" }),
+    grid: z
+      .strictObject({
+        density: z.enum(["compact", "normal", "comfortable"]).optional().meta({ title: "Density" }),
+        striped: z.boolean().optional().meta({ title: "Striped rows" }),
+        gridlines: z.boolean().optional().meta({ title: "Row lines" }),
+        fontSize: z.int().min(9).max(20).optional().meta({ title: "Font size" }),
+      })
+      .optional()
+      .meta({ title: "Grid" }),
+    header: z
+      .strictObject({
+        background: color("Background"),
+        color: color("Text colour"),
+        bold: z.boolean().optional().meta({ title: "Bold" }),
+      })
+      .optional()
+      .meta({ title: "Column headers" }),
+    numberFormat: numberFormat,
+    conditionalColors: z.record(z.string(), z.array(ColorRuleSchema).max(10)).optional().meta({
+      title: "Conditional colours",
+      description: "Rules per column name; first match colours the cell text.",
+    }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+export const textWidget: WidgetDefinition = {
+  type: "text",
+  displayName: "Text box",
+  description: "Static plain text (rendered as text, never as HTML).",
+  requiresDataset: false,
+  channels: {},
+  options: z.strictObject({
+    content: z.string().max(20_000).meta({ title: "Text", control: "textarea" }),
+    fontSize: z.int().min(9).max(72).optional().meta({ title: "Font size" }),
+    color: color("Colour"),
+    align: z.enum(["left", "center", "right"]).optional().meta({ title: "Alignment" }),
+    bold: z.boolean().optional().meta({ title: "Bold" }),
+  }),
+  defaultSize: { w: 4, h: 2 },
+};
+
+export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
+  lineChartWidget,
+  barChartWidget,
+  scatterChartWidget,
+  pieChartWidget,
+  kpiWidget,
+  tableWidget,
+  textWidget,
+]);
+
+/** Required channels with no field bound, for "choose fields" placeholders. */
+export function missingChannels(widget: Widget, registry: WidgetRegistry): string[] {
+  const def = registry.get(widget.type);
+  if (!def) return [];
+  return Object.entries(def.channels)
+    .filter(([channel, spec]) => spec.required && !widget.encoding?.[channel])
+    .map(([, spec]) => spec.label);
+}
+
+/** Check a widget's type, channels and options against its definition. */
+export function validateWidgetConfig(
+  id: string,
+  widget: Widget,
+  registry: WidgetRegistry,
+): TaulerIssue[] {
+  const base = pointer("widgets", id);
+  const def = registry.get(widget.type);
+  if (!def) {
+    return [
+      issue(
+        "UNKNOWN_WIDGET_TYPE",
+        `Widget type "${widget.type}" is not registered; it will be kept but not rendered.`,
+        `${base}/type`,
+        { availableTypes: [...registry.keys()] },
+        "warning",
+      ),
+    ];
+  }
+  const issues: TaulerIssue[] = [];
+  if (def.requiresDataset && widget.dataset === undefined) {
+    issues.push(
+      issue(
+        "MISSING_DATASET",
+        `Widget type "${def.type}" needs a dataset before it can render.`,
+        `${base}/dataset`,
+        undefined,
+        "warning",
+      ),
+    );
+  }
+  const encoding = widget.encoding ?? {};
+  for (const [channel, spec] of Object.entries(def.channels)) {
+    if (spec.required && !(channel in encoding)) {
+      issues.push(
+        issue(
+          "MISSING_CHANNEL",
+          `Widget type "${def.type}" needs a field in "${spec.label}" (${channel}) before it can render.`,
+          `${base}/encoding/${channel}`,
+          { description: spec.description },
+          // Incomplete is not invalid: editors create a visual first and bind fields after.
+          "warning",
+        ),
+      );
+    }
+  }
+  for (const [channel, value] of Object.entries(encoding)) {
+    const spec = def.channels[channel];
+    if (!spec) {
+      issues.push(
+        issue(
+          "UNKNOWN_CHANNEL",
+          `Widget type "${def.type}" has no encoding channel "${channel}".`,
+          base + pointer("encoding", channel),
+          { availableChannels: Object.keys(def.channels) },
+        ),
+      );
+    } else if (value.type && spec.accepts && !spec.accepts.includes(value.type)) {
+      issues.push(
+        issue(
+          "INVALID_ENCODING_TYPE",
+          `Channel "${channel}" does not accept type "${value.type}".`,
+          `${base + pointer("encoding", channel)}/type`,
+          { accepts: spec.accepts },
+        ),
+      );
+    }
+  }
+  const options = def.options.safeParse(widget.options ?? {});
+  if (!options.success)
+    issues.push(...fromZodError(options.error, `${base}/options`, "INVALID_OPTION"));
+  return issues;
+}
+
+/**
+ * Check that a widget's encoded fields exist in its dataset's fields. Pure: the caller supplies
+ * field names (from a query result or schema discovery), so the core needs no data access.
+ */
+export function validateWidgetFields(
+  id: string,
+  widget: Widget,
+  availableFields: readonly string[],
+): TaulerIssue[] {
+  const known = new Set(availableFields);
+  const issues: TaulerIssue[] = [];
+  for (const [channel, value] of Object.entries(widget.encoding ?? {})) {
+    if (!known.has(value.field)) {
+      issues.push(
+        issue(
+          "INVALID_FIELD_REFERENCE",
+          `Field "${value.field}" does not exist.`,
+          `${pointer("widgets", id, "encoding", channel)}/field`,
+          { availableFields: [...availableFields] },
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
+/** Machine-readable description of a widget type, including the JSON Schema of its options. */
+export function describeWidget(def: WidgetDefinition): Record<string, unknown> {
+  return {
+    type: def.type,
+    displayName: def.displayName,
+    description: def.description,
+    requiresDataset: def.requiresDataset,
+    channels: def.channels,
+    options: optionsJsonSchema(def),
+    style: styleJsonSchema(),
+    defaultSize: def.defaultSize,
+  };
+}
+
+/** JSON Schema of a widget type's options; editors render the format pane from it. */
+export function optionsJsonSchema(def: WidgetDefinition): Record<string, unknown> {
+  return z.toJSONSchema(def.options, { io: "input" }) as Record<string, unknown>;
+}
+
+/** JSON Schema of the container formatting every widget shares. */
+export function styleJsonSchema(): Record<string, unknown> {
+  return z.toJSONSchema(WidgetStyleSchema, { io: "input" }) as Record<string, unknown>;
+}

@@ -1,0 +1,73 @@
+import type { NumberFormat, Theme } from "@tauler/core";
+import type { CSSProperties } from "react";
+
+/** Format a number per a document NumberFormat. Non-numbers fall back to cell formatting. */
+export function formatNumber(value: unknown, format: NumberFormat | undefined = {}): string {
+  if (typeof value !== "number" || Number.isNaN(value)) {
+    if (value === null || value === undefined) return "—";
+    return typeof value === "object" ? JSON.stringify(value) : String(value);
+  }
+  const digits =
+    format.decimals !== undefined
+      ? { minimumFractionDigits: format.decimals, maximumFractionDigits: format.decimals }
+      : { maximumFractionDigits: 2 };
+  const options: Intl.NumberFormatOptions =
+    format.style === "percent"
+      ? { style: "percent", ...digits }
+      : format.style === "currency"
+        ? { style: "currency", currency: format.currency ?? "USD", ...digits }
+        : format.style === "compact"
+          ? { notation: "compact", ...digits }
+          : digits;
+  return `${format.prefix ?? ""}${new Intl.NumberFormat(undefined, options).format(value)}${format.suffix ?? ""}`;
+}
+
+/** Categorical palette: distinct in hue and lightness, readable on light and dark surfaces. */
+export const CATEGORICAL = [
+  "#3b6fd8",
+  "#e07b39",
+  "#2f9e77",
+  "#c2477f",
+  "#8a6fd1",
+  "#b59a2c",
+  "#4aa3c4",
+  "#7d8590",
+];
+
+export interface ResolvedTheme {
+  dark: boolean;
+  palette: string[];
+  text: string;
+  mutedText: string;
+  gridline: string;
+  fontFamily: string | undefined;
+}
+
+export function resolveTheme(theme: Theme | undefined, dark: boolean): ResolvedTheme {
+  return {
+    dark,
+    palette: theme?.palette ?? CATEGORICAL,
+    text: theme?.text ?? (dark ? "#e6e8eb" : "#1d2026"),
+    mutedText: theme?.mutedText ?? (dark ? "#9097a3" : "#6b7180"),
+    gridline: dark ? "#2a2e36" : "#e8eaee",
+    fontFamily: theme?.fontFamily,
+  };
+}
+
+/** Theme values become CSS custom properties on the dashboard root; unset ones keep CSS defaults. */
+export function themeVariables(theme: Theme | undefined): CSSProperties {
+  const vars: Record<string, string> = {};
+  const set = (name: string, value: string | number | undefined, unit = "") => {
+    if (value !== undefined) vars[name] = `${value}${unit}`;
+  };
+  set("--tauler-bg", theme?.background);
+  set("--tauler-surface", theme?.surface);
+  set("--tauler-text", theme?.text);
+  set("--tauler-muted", theme?.mutedText);
+  set("--tauler-border", theme?.border);
+  set("--tauler-radius", theme?.radius, "px");
+  set("--tauler-gap", theme?.gap, "px");
+  set("--tauler-font", theme?.fontFamily);
+  set("--tauler-font-size", theme?.fontSize, "px");
+  return vars as CSSProperties;
+}

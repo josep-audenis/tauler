@@ -1,0 +1,589 @@
+/* Tauler editor styles. Load after styles.css. Scoped to .tauler-editor; theme via custom properties. */
+.tauler-editor {
+  --te-bg: #f3f4f6;
+  --te-panel: #ffffff;
+  --te-border: #e1e4e8;
+  --te-text: #1d2026;
+  --te-muted: #6b7180;
+  --te-accent: #2f6fdc;
+  --te-accent-soft: #e8f0fd;
+  --te-danger: #b42318;
+  --te-input: #ffffff;
+  --te-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr) 24px;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  background: var(--te-bg);
+  color: var(--te-text);
+  font: 12px / 1.4 var(--te-font);
+}
+
+.tauler-editor[data-theme="dark"] {
+  --te-bg: #0d0f12;
+  --te-panel: #16191e;
+  --te-border: #272b33;
+  --te-text: #e3e5e8;
+  --te-muted: #8c93a0;
+  --te-accent: #5b8ff0;
+  --te-accent-soft: #1b2638;
+  --te-danger: #f1948a;
+  --te-input: #101317;
+  color-scheme: dark;
+}
+
+.tauler-editor button,
+.tauler-editor input,
+.tauler-editor select,
+.tauler-editor textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.tauler-editor button {
+  padding: 3px 9px;
+  border: 1px solid var(--te-border);
+  border-radius: 4px;
+  background: var(--te-panel);
+  cursor: pointer;
+}
+
+.tauler-editor button:hover:not(:disabled) {
+  border-color: var(--te-muted);
+}
+
+.tauler-editor button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tauler-editor button[aria-pressed="true"] {
+  background: var(--te-accent-soft);
+  border-color: var(--te-accent);
+}
+
+.tauler-editor :focus-visible {
+  outline: 2px solid var(--te-accent);
+  outline-offset: 1px;
+}
+
+.tauler-editor input:not([type="checkbox"]):not([type="color"]),
+.tauler-editor select,
+.tauler-editor textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--te-border);
+  border-radius: 4px;
+  background: var(--te-input);
+}
+
+.tauler-editor textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  resize: vertical;
+}
+
+/* Unset colour: a hatched swatch, not a misleading black or white. */
+.tauler-editor input[type="color"][data-empty]::-webkit-color-swatch {
+  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--te-border) 3px 5px);
+}
+
+.tauler-editor input[type="color"][data-empty]::-moz-color-swatch {
+  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--te-border) 3px 5px);
+}
+
+.tauler-editor input[type="color"] {
+  flex: none;
+  width: 26px;
+  height: 24px;
+  padding: 1px;
+  border: 1px solid var(--te-border);
+  border-radius: 4px;
+  background: var(--te-input);
+}
+
+/* Toolbar and status bar */
+.tauler-toolbar,
+.tauler-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  background: var(--te-panel);
+}
+
+.tauler-toolbar {
+  border-bottom: 1px solid var(--te-border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tauler-toolbar > *,
+.tauler-statusbar > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.tauler-toolbar > .tauler-doc-title,
+.tauler-toolbar > .tauler-spacer,
+.tauler-statusbar > .tauler-spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tauler-statusbar > :first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tauler-statusbar {
+  border-top: 1px solid var(--te-border);
+  color: var(--te-muted);
+  font-size: 11px;
+  gap: 12px;
+}
+
+.tauler-doc-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tauler-spacer {
+  flex: 1;
+}
+
+/* Three-pane body */
+.tauler-editor-body {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr) 300px;
+  min-height: 0;
+}
+
+@media (max-width: 1100px) {
+  .tauler-editor-body {
+    grid-template-columns: 180px minmax(0, 1fr) 260px;
+  }
+
+  .tauler-palette {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tauler-sidebar,
+.tauler-inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  background: var(--te-panel);
+}
+
+.tauler-sidebar {
+  border-right: 1px solid var(--te-border);
+  padding: 4px 0 12px;
+}
+
+.tauler-inspector {
+  border-left: 1px solid var(--te-border);
+  overflow-x: hidden;
+}
+
+.tauler-inspector .tauler-panel-header {
+  flex-wrap: wrap;
+}
+
+.tauler-sidebar section {
+  padding: 0 10px;
+}
+
+.tauler-panel-title {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--te-muted);
+}
+
+.tauler-palette {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.tauler-palette button {
+  text-align: left;
+  padding: 6px 8px;
+}
+
+.tauler-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tauler-list li,
+.tauler-list-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tauler-list li {
+  border-radius: 4px;
+}
+
+.tauler-list li[aria-current="true"] {
+  background: var(--te-accent-soft);
+}
+
+.tauler-list li.tauler-source {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tauler-list-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  padding: 4px 6px;
+  text-align: left;
+}
+
+.tauler-editor button.tauler-list-main,
+.tauler-editor button.tauler-link {
+  border: none;
+  background: transparent;
+}
+
+.tauler-list-main > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tauler-nested {
+  margin-left: 10px;
+  border-left: 1px solid var(--te-border);
+}
+
+.tauler-editor .tauler-link {
+  padding: 2px 4px;
+  color: var(--te-accent);
+}
+
+.tauler-editor .tauler-danger {
+  color: var(--te-danger);
+}
+
+.tauler-muted {
+  color: var(--te-muted);
+}
+
+.tauler-error {
+  color: var(--te-danger);
+}
+
+/* Canvas */
+.tauler-editor-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tauler-canvas-scroll,
+.tauler-editor-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tauler-canvas {
+  min-height: 100%;
+  box-sizing: border-box;
+  /* Faint column guides while editing. */
+  background-image: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--tauler-text) 4%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: calc((100% - 2 * var(--tauler-gap)) / var(--tauler-columns)) 100%;
+  background-position: var(--tauler-gap) 0;
+  background-origin: content-box;
+}
+
+.tauler-canvas-empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  justify-self: center;
+  color: var(--tauler-muted);
+}
+
+.tauler-editable {
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+
+.tauler-canvas[data-dragging] .tauler-editable {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.tauler-canvas[data-dragging] .tauler-selected {
+  opacity: 0.85;
+  z-index: 1;
+}
+
+.tauler-editable:hover {
+  outline: 1px solid color-mix(in srgb, var(--te-accent) 50%, transparent);
+}
+
+.tauler-editable.tauler-selected {
+  outline: 2px solid var(--te-accent);
+  outline-offset: 0;
+}
+
+.tauler-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--te-accent) 50%);
+  border-bottom-right-radius: inherit;
+}
+
+.tauler-incomplete {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border: 1px dashed var(--tauler-border);
+  border-radius: 4px;
+}
+
+/* Inspector */
+.tauler-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--te-border);
+}
+
+.tauler-panel-header select {
+  flex: 1 1 140px;
+  min-width: 120px;
+  font-weight: 600;
+}
+
+.tauler-id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.tauler-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--te-border);
+}
+
+.tauler-editor .tauler-tabs button {
+  flex: 1;
+  border: none;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding: 7px;
+  background: transparent;
+}
+
+.tauler-editor .tauler-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--te-accent);
+  font-weight: 600;
+}
+
+.tauler-panel-body {
+  padding: 8px 10px 16px;
+}
+
+.tauler-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tauler-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.tauler-row > label {
+  color: var(--te-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tauler-row-stacked {
+  grid-template-columns: 1fr;
+}
+
+.tauler-row-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tauler-editor .tauler-reset {
+  flex: none;
+  padding: 0 5px;
+  border: none;
+  background: transparent;
+  color: var(--te-muted);
+}
+
+.tauler-section {
+  border-top: 1px solid var(--te-border);
+  margin: 6px -10px 0;
+  padding: 0 10px;
+}
+
+.tauler-section > summary {
+  padding: 8px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tauler-section > .tauler-form {
+  padding-bottom: 8px;
+}
+
+.tauler-section .tauler-section {
+  margin: 4px 0 0;
+  padding: 0 0 0 8px;
+  border-top: none;
+  border-left: 2px solid var(--te-border);
+}
+
+.tauler-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--te-border);
+  border-radius: 4px;
+}
+
+.tauler-fieldset > legend {
+  padding: 0 4px;
+  color: var(--te-muted);
+}
+
+.tauler-array-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--te-border);
+}
+
+.tauler-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tauler-position {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.tauler-position label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--te-muted);
+}
+
+/* Data preview drawer */
+.tauler-preview {
+  display: flex;
+  flex-direction: column;
+  height: 38%;
+  min-height: 160px;
+  border-top: 1px solid var(--te-border);
+  background: var(--te-panel);
+}
+
+.tauler-preview .tauler-panel-header {
+  flex-wrap: wrap;
+}
+
+.tauler-fields {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tauler-chip {
+  padding: 1px 6px;
+  border: 1px solid var(--te-border);
+  border-radius: 10px;
+}
+
+.tauler-chip em {
+  color: var(--te-muted);
+  font-style: normal;
+}
+
+.tauler-preview-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  min-height: 0;
+  flex: 1;
+}
+
+.tauler-preview-table {
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 10px;
+}
+
+.tauler-preview-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border-left: 1px solid var(--te-border);
+  overflow: auto;
+}
+
+.tauler-json {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tauler-json button {
+  align-self: flex-end;
+}

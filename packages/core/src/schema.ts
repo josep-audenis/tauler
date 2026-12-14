@@ -1,0 +1,164 @@
+import { z } from "zod";
+import { ThemeSchema, WidgetStyleSchema } from "./format.js";
+
+/** Current dashboard document format version. Bump it together with a migration in migrate.ts. */
+export const SCHEMA_VERSION = 1;
+
+/** Identifier for sources, datasets and widgets: stable, URL- and JSON-Pointer-safe. */
+export const IdSchema = z
+  .string()
+  .regex(
+    /^[A-Za-z][A-Za-z0-9_-]{0,63}$/,
+    "must start with a letter and contain only A-Z, a-z, 0-9, _ or - (max 64)",
+  );
+
+export const MetadataSchema = z.strictObject({
+  title: z.string().min(1).max(200),
+  description: z.string().max(2000).optional(),
+});
+
+/**
+ * A logical data source. Holds no credentials or URLs: `connectionRef` names a connection that
+ * the host environment resolves (ADR-0004).
+ */
+export const SourceSchema = z.strictObject({
+  adapter: z.string().min(1).max(100),
+  connectionRef: z.string().min(1).max(200).optional(),
+  title: z.string().max(200).optional(),
+});
+
+export const ComparisonOperatorSchema = z.enum([
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "in",
+  "notNull",
+  "isNull",
+]);
+export const AggregateOperationSchema = z.enum([
+  "sum",
+  "avg",
+  "min",
+  "max",
+  "count",
+  "first",
+  "last",
+]);
+
+/** Declarative, serializable, source-independent transforms applied to a dataset's result. */
+export const TransformSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("select"), fields: z.array(z.string().min(1)).min(1) }),
+  z.strictObject({
+    type: z.literal("rename"),
+    fields: z.record(z.string().min(1), z.string().min(1)),
+  }),
+  z.strictObject({
+    type: z.literal("filter"),
+    field: z.string().min(1),
+    operator: ComparisonOperatorSchema,
+    value: z.json().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("sort"),
+    by: z
+      .array(
+        z.strictObject({ field: z.string().min(1), order: z.enum(["asc", "desc"]).optional() }),
+      )
+      .min(1),
+  }),
+  z.strictObject({ type: z.literal("limit"), count: z.int().min(0) }),
+  z.strictObject({
+    type: z.literal("aggregate"),
+    groupBy: z.array(z.string().min(1)),
+    measures: z
+      .array(
+        z.strictObject({
+          field: z.string().min(1).optional(),
+          operation: AggregateOperationSchema,
+          as: z.string().min(1),
+        }),
+      )
+      .min(1),
+  }),
+]);
+
+export const DatasetSchema = z.strictObject({
+  source: IdSchema,
+  /** Adapter-specific native query (SQL, pipeline, path…). Opaque to the core. */
+  query: z.json().optional(),
+  transforms: z.array(TransformSchema).optional(),
+});
+
+/** Visual-encoding semantics, independent of any chart library (Vega-Lite vocabulary). */
+export const EncodingTypeSchema = z.enum(["nominal", "ordinal", "quantitative", "temporal"]);
+
+export const EncodingChannelSchema = z.strictObject({
+  field: z.string().min(1),
+  type: EncodingTypeSchema.optional(),
+  title: z.string().max(200).optional(),
+});
+
+export const WidgetSchema = z.strictObject({
+  type: z.string().min(1).max(100),
+  title: z.string().max(200).optional(),
+  dataset: IdSchema.optional(),
+  encoding: z.record(z.string().min(1), EncodingChannelSchema).optional(),
+  /** Widget-type specific options, validated by the widget definition. */
+  options: z.record(z.string(), z.json()).optional(),
+  /** Container formatting shared by all widget types. */
+  style: WidgetStyleSchema.optional(),
+});
+
+/** Grid layout limits: keep documents sane without constraining real dashboards. */
+export const MAX_GRID_COLUMNS = 48;
+
+export const LayoutItemSchema = z.strictObject({
+  widgetId: IdSchema,
+  x: z.int().min(0),
+  y: z.int().min(0),
+  w: z.int().min(1),
+  h: z.int().min(1),
+});
+
+export const LayoutSchema = z.strictObject({
+  type: z.literal("grid"),
+  columns: z.int().min(1).max(MAX_GRID_COLUMNS).default(12),
+  /** Height of one grid row in CSS pixels. */
+  rowHeight: z.int().min(8).max(400).default(80),
+  items: z.array(LayoutItemSchema).default([]),
+});
+
+export const DashboardDocumentSchema = z.strictObject({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  id: IdSchema,
+  metadata: MetadataSchema,
+  sources: z.record(IdSchema, SourceSchema).default({}),
+  datasets: z.record(IdSchema, DatasetSchema).default({}),
+  widgets: z.record(IdSchema, WidgetSchema).default({}),
+  layout: LayoutSchema.default({ type: "grid", columns: 12, rowHeight: 80, items: [] }),
+  theme: ThemeSchema.optional(),
+});
+
+export type Metadata = z.output<typeof MetadataSchema>;
+export type Source = z.output<typeof SourceSchema>;
+export type Transform = z.output<typeof TransformSchema>;
+export type ComparisonOperator = z.output<typeof ComparisonOperatorSchema>;
+export type AggregateOperation = z.output<typeof AggregateOperationSchema>;
+export type Dataset = z.output<typeof DatasetSchema>;
+export type EncodingType = z.output<typeof EncodingTypeSchema>;
+export type EncodingChannel = z.output<typeof EncodingChannelSchema>;
+export type Widget = z.output<typeof WidgetSchema>;
+export type LayoutItem = z.output<typeof LayoutItemSchema>;
+export type Layout = z.output<typeof LayoutSchema>;
+/** A parsed, defaults-filled dashboard document. */
+export type DashboardDocument = z.output<typeof DashboardDocumentSchema>;
+/** What a hand-written or stored document may look like before defaults are applied. */
+export type DashboardDocumentInput = z.input<typeof DashboardDocumentSchema>;
+
+/** JSON Schema (draft 2020-12) of the dashboard document, for editors, other languages and agents. */
+export function dashboardJsonSchema(): Record<string, unknown> {
+  return z.toJSONSchema(DashboardDocumentSchema, { io: "input" }) as Record<string, unknown>;
+}
