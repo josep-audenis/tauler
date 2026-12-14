@@ -147,3 +147,48 @@ describe("DashboardEditor", () => {
     expect(screen.getByRole("status").textContent).toMatch(/failed/);
   });
 });
+
+describe("report features in the editor", () => {
+  it("adds pages and places new visuals on the current one", async () => {
+    const dash = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
+    expect(dash.document.pages?.map((p) => p.title)).toEqual(["Page 1", "Page 2"]);
+    expect(screen.getByRole("tab", { name: "Page 2" }).getAttribute("aria-selected")).toBe("true");
+    // The KPI stays on page 1, so page 2's canvas is empty.
+    expect(screen.queryByRole("region", { name: "Total" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Text box" }));
+    const text = dash.document.layout.items.find(
+      (i) => dash.document.widgets[i.widgetId]?.type === "text",
+    );
+    expect(text?.page).toBe("page2");
+    fireEvent.click(screen.getByRole("tab", { name: "Page 1" }));
+    expect(screen.getByRole("region", { name: "Total" })).toBeTruthy();
+  });
+
+  it("defines a variable, binds a slicer to it and sets a click filter", async () => {
+    const dash = setup();
+    fireEvent.click(screen.getByRole("button", { name: "+ Variable" }));
+    fireEvent.change(screen.getByLabelText("Variable name"), { target: { value: "region" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(dash.document.variables).toEqual({ region: { type: "string" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Slicer" }));
+    const slicerId = Object.keys(dash.document.widgets).find(
+      (id) => dash.document.widgets[id]?.type === "slicer",
+    );
+    if (!slicerId) throw new Error("no slicer");
+    fireEvent.click(screen.getByRole("tab", { name: "Format" }));
+    fireEvent.change(screen.getByLabelText("Variable"), { target: { value: "region" } });
+    expect(dash.document.widgets[slicerId]?.options).toEqual({ variable: "region" });
+
+    fireEvent.focus(screen.getByRole("region", { name: "Total" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Data" }));
+    // KPIs have no click interaction; switch to a table, which does.
+    fireEvent.change(screen.getByLabelText("Visual type"), { target: { value: "table" } });
+    await waitFor(() => expect(screen.getByLabelText("Set variable")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Set variable"), { target: { value: "region" } });
+    await waitFor(() =>
+      expect(dash.document.widgets.total?.interactions?.click?.variable).toBe("region"),
+    );
+  });
+});

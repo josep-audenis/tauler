@@ -148,6 +148,53 @@ export const ColorRuleSchema = z
 
 export type ColorRule = z.output<typeof ColorRuleSchema>;
 
+/**
+ * Gradient conditional formatting: colours interpolated between the lowest and highest value
+ * (or fixed bounds). Power BI's "colour scale".
+ */
+export const ColorScaleSchema = z
+  .strictObject({
+    min: ColorSchema.meta({ title: "Lowest colour", control: "color" }),
+    mid: ColorSchema.optional().meta({ title: "Middle colour", control: "color" }),
+    max: ColorSchema.meta({ title: "Highest colour", control: "color" }),
+    minValue: z
+      .number()
+      .optional()
+      .meta({ title: "Lowest value", description: "Default: the column minimum." }),
+    maxValue: z
+      .number()
+      .optional()
+      .meta({ title: "Highest value", description: "Default: the column maximum." }),
+  })
+  .meta({ title: "Colour scale" });
+
+export type ColorScale = z.output<typeof ColorScaleSchema>;
+
+const hexToRgb = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+const expandHex = (c: string) =>
+  c.length === 4 ? `#${[...c.slice(1)].map((ch) => ch + ch).join("")}` : c.slice(0, 7);
+
+/** Colour for `value` on `scale` given the column's range; undefined for non-numbers. */
+export function scaleColor(
+  value: unknown,
+  scale: ColorScale,
+  range: { min: number; max: number },
+): string | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const lo = scale.minValue ?? range.min;
+  const hi = scale.maxValue ?? range.max;
+  let t = hi === lo ? 0.5 : (value - lo) / (hi - lo);
+  t = Math.min(1, Math.max(0, t));
+  const stops = [scale.min, ...(scale.mid ? [scale.mid] : []), scale.max].map((c) =>
+    c === "transparent" ? [255, 255, 255] : hexToRgb(expandHex(c)),
+  );
+  const segment = Math.min(stops.length - 2, Math.floor(t * (stops.length - 1)));
+  const local = t * (stops.length - 1) - segment;
+  const [a, b] = [stops[segment] ?? [0, 0, 0], stops[segment + 1] ?? [0, 0, 0]];
+  const mix = a.map((v, i) => Math.round(v + ((b[i] ?? v) - v) * local));
+  return `#${mix.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 export function matchColorRule(
   value: unknown,
   rules: readonly ColorRule[] | undefined,

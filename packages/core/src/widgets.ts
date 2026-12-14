@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   AxisSchema,
   ColorRuleSchema,
+  ColorScaleSchema,
   color,
   DataLabelsSchema,
   LegendSchema,
@@ -289,8 +290,79 @@ export const tableWidget: WidgetDefinition = {
       title: "Conditional colours",
       description: "Rules per column name; first match colours the cell text.",
     }),
+    colorScales: z.record(z.string(), ColorScaleSchema).optional().meta({
+      title: "Colour scales",
+      description: "Per column name: cell background shaded from lowest to highest value.",
+    }),
   }),
   defaultSize: { w: 6, h: 4 },
+};
+
+export const gaugeWidget: WidgetDefinition = {
+  type: "gauge",
+  displayName: "Gauge",
+  description:
+    "One aggregated value on a dial between a minimum and a maximum, with an optional target.",
+  requiresDataset: true,
+  channels: {
+    value: {
+      label: "Value",
+      required: true,
+      description: "Field to aggregate.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Defaults to sum.",
+    }),
+    min: z.number().optional().meta({ title: "Minimum", description: "Default 0." }),
+    max: z
+      .number()
+      .optional()
+      .meta({ title: "Maximum", description: "Default: a round number above the value." }),
+    target: z.number().optional().meta({ title: "Target" }),
+    format: numberFormat,
+    color: color("Bar colour"),
+    conditionalColors: z.array(ColorRuleSchema).max(10).optional().meta({
+      title: "Conditional colours",
+      description: "First matching rule colours the bar.",
+    }),
+  }),
+  defaultSize: { w: 3, h: 3 },
+};
+
+export const slicerWidget: WidgetDefinition = {
+  type: "slicer",
+  displayName: "Slicer",
+  description:
+    "Lets viewers pick values for a report variable; every dataset using the variable is filtered.",
+  requiresDataset: false,
+  channels: {
+    field: {
+      label: "Values",
+      required: false,
+      description:
+        "Field whose distinct values are offered. Without it, the slicer offers free input.",
+    },
+  },
+  options: z.strictObject({
+    variable: z.string().optional().meta({
+      title: "Variable",
+      description: "The report variable this slicer sets.",
+      control: "variable",
+    }),
+    style: z
+      .enum(["list", "dropdown", "buttons"])
+      .optional()
+      .meta({ title: "Style", description: "Default: list." }),
+    showAll: z
+      .boolean()
+      .optional()
+      .meta({ title: 'Show "All"', description: "Offer clearing the selection. Default on." }),
+  }),
+  defaultSize: { w: 3, h: 3 },
 };
 
 export const textWidget: WidgetDefinition = {
@@ -317,6 +389,8 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   kpiWidget,
   tableWidget,
   textWidget,
+  gaugeWidget,
+  slicerWidget,
 ]);
 
 /** Required channels with no field bound, for "choose fields" placeholders. */

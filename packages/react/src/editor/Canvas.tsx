@@ -1,9 +1,12 @@
-import type {
-  Command,
-  Dashboard,
-  DashboardDocument,
-  LayoutItem,
-  WidgetRegistry,
+import {
+  type Command,
+  type Dashboard,
+  type DashboardDocument,
+  type JsonValue,
+  type LayoutItem,
+  pageOf,
+  type VariableValues,
+  type WidgetRegistry,
 } from "@tauler/core";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { dashboardRootProps } from "../DashboardViewer.js";
@@ -34,6 +37,11 @@ export interface CanvasProps {
   onSelect: (id: string | null) => void;
   run: (label: string, command: Command | Command[]) => boolean;
   editable: { layout: boolean; delete: boolean; add: boolean };
+  /** Page shown; undefined for single-page reports. */
+  page?: string | undefined;
+  /** Live variable values, so slicers and click filters work while editing. */
+  variables?: VariableValues;
+  setVariable?: (id: string, value: JsonValue) => void;
 }
 
 /** Grid metrics in pixels, read from the rendered grid so CSS stays the single source of truth. */
@@ -59,10 +67,14 @@ export function Canvas({
   onSelect,
   run,
   editable,
+  page,
+  variables,
+  setVariable,
 }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const { columns, rowHeight } = doc.layout;
+  const items = doc.layout.items.filter((item) => pageOf(doc, item) === page);
 
   useEffect(() => {
     if (!drag) return;
@@ -102,7 +114,9 @@ export function Canvas({
     if (e.button !== 0 || !root.current) return;
     onSelect(item.widgetId);
     if (!editable.layout) return;
-    e.preventDefault(); // no text selection while dragging
+    // No text selection while dragging. Charts are exempt: ECharts detects clicks (cross-filtering)
+    // from mouse events that a prevented pointerdown suppresses; CSS stops selection there instead.
+    if (!(e.target as Element).closest(".tauler-chart")) e.preventDefault();
     e.stopPropagation();
     const { colStep, rowStep } = metrics(root.current, columns, rowHeight);
     setDrag({
@@ -164,7 +178,7 @@ export function Canvas({
       onClick={(e) => e.target === e.currentTarget && onSelect(null)}
       data-dragging={drag ? drag.mode : undefined}
     >
-      {doc.layout.items.map((stored) => {
+      {items.map((stored) => {
         const widget = doc.widgets[stored.widgetId];
         if (!widget) return null;
         const item = drag?.id === stored.widgetId ? drag.current : stored;
@@ -181,6 +195,8 @@ export function Canvas({
               renderers,
               theme,
               widgets,
+              ...(variables ? { variables } : {}),
+              setVariable,
             }}
             tabIndex={0}
             aria-selected={isSelected}
@@ -203,7 +219,7 @@ export function Canvas({
           </WidgetFrame>
         );
       })}
-      {doc.layout.items.length === 0 && (
+      {items.length === 0 && (
         <p className="tauler-canvas-empty">Add a visual from the left panel to start.</p>
       )}
     </div>

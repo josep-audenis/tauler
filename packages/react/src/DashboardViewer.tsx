@@ -1,6 +1,14 @@
-import type { Dashboard, DashboardDocument } from "@tauler/core";
+import {
+  type Dashboard,
+  type DashboardDocument,
+  isUnset,
+  type JsonValue,
+  pageOf,
+  type VariableValues,
+  variableValueProblem,
+} from "@tauler/core";
 import type { DatasetProvider } from "@tauler/data";
-import { type CSSProperties, useMemo, useSyncExternalStore } from "react";
+import { type CSSProperties, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { type ResolvedTheme, resolveTheme, themeVariables } from "./format.js";
 import { builtinRenderers, type WidgetRenderers } from "./renderers.js";
 import { useDatasets } from "./useDatasets.js";
@@ -14,6 +22,101 @@ export interface DashboardViewerProps {
   /** Overrides the document's theme mode. */
   theme?: "light" | "dark" | "system";
   className?: string;
+  /** Current page id (controlled). Default: the first page, then user-chosen. */
+  page?: string;
+  onPageChange?: (page: string) => void;
+  /** Variable values (controlled), e.g. from the URL. Unset ones use the document defaults. */
+  variables?: Record<string, JsonValue>;
+  /** Initial variable values when uncontrolled. */
+  defaultVariables?: Record<string, JsonValue>;
+  /** Called with all runtime values whenever a slicer or click changes one. */
+  onVariablesChange?: (values: Record<string, JsonValue>) => void;
+}
+
+/**
+ * Current value of every variable: valid runtime values over document defaults. Unset
+ * multi-value variables become [] so widgets can tell them apart. Invalid runtime values (from a
+ * URL, say) are ignored rather than breaking the report.
+ */
+export function currentVariables(
+  doc: DashboardDocument,
+  runtime: Record<string, JsonValue> = {},
+): VariableValues {
+  const values: VariableValues = {};
+  for (const [id, def] of Object.entries(doc.variables ?? {})) {
+    const own = runtime[id];
+    const value =
+      own !== undefined && !variableValueProblem(def, own)
+        ? own
+        : ((def.default ?? null) as JsonValue);
+    values[id] = def.multiple && isUnset(value) ? [] : value;
+  }
+  return values;
+}
+
+/** Controlled-or-uncontrolled state, the usual React pattern. */
+function useControllable<T>(
+  value: T | undefined,
+  initial: T,
+  onChange?: (next: T) => void,
+): [T, (next: T) => void] {
+  const [own, setOwn] = useState(initial);
+  const current = value === undefined ? own : value;
+  const set = useCallback(
+    (next: T) => {
+      if (value === undefined) setOwn(next);
+      onChange?.(next);
+    },
+    [value, onChange],
+  );
+  return [current, set];
+}
+
+/** Variable state for a report: values, plus a setter for slicers and click interactions. */
+export function useReportVariables(
+  doc: DashboardDocument,
+  props: Pick<DashboardViewerProps, "variables" | "defaultVariables" | "onVariablesChange"> = {},
+) {
+  const [runtime, setRuntime] = useControllable(
+    props.variables,
+    props.defaultVariables ?? {},
+    props.onVariablesChange,
+  );
+  const values = useMemo(() => currentVariables(doc, runtime), [doc, runtime]);
+  const setVariable = useCallback(
+    (id: string, value: JsonValue) => setRuntime({ ...runtime, [id]: value }),
+    [runtime, setRuntime],
+  );
+  return { values, setVariable, runtime, setRuntime };
+}
+
+/** Page tabs; renders nothing for single-page reports. */
+export function PageTabs({
+  doc,
+  page,
+  onSelect,
+}: {
+  doc: DashboardDocument;
+  page: string | undefined;
+  onSelect: (page: string) => void;
+}) {
+  if (!doc.pages || doc.pages.length < 2) return null;
+  return (
+    <div className="tauler-pages" role="tablist" aria-label="Pages">
+      {doc.pages.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          role="tab"
+          aria-selected={p.id === page}
+          className="tauler-page-tab"
+          onClick={() => onSelect(p.id)}
+        >
+          {p.title}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 const darkQuery = "(prefers-color-scheme: dark)";
@@ -72,28 +175,46 @@ export function DashboardViewer({
   renderers = builtinRenderers,
   theme: themeOverride,
   className,
+  page: pageProp,
+  onPageChange,
+  ...variableProps
 }: DashboardViewerProps) {
-  const datasets = useDatasets(doc, provider);
+  const [chosenPage, setPage] = useControllable(pageProp, doc.pages?.[0]?.id ?? "", onPageChange);
+  // A page that no longer exists (document edited) falls back to the first one.
+  const page = doc.pages?.some((p) => p.id === chosenPage) ? chosenPage : doc.pages?.[0]?.id;
+  const { values, setVariable } = useReportVariables(doc, variableProps);
+  const datasets = useDatasets(doc, provider, "used", { variables: values, page });
   const theme = useResolvedTheme(doc, themeOverride);
+  const grid = (
+    <div {...dashboardRootProps(doc, theme, doc.pages ? undefined : className)}>
+      {doc.layout.items
+        .filter((item) => pageOf(doc, item) === page)
+        .map((item) => {
+          const widget = doc.widgets[item.widgetId];
+          if (!widget) return null;
+          return (
+            <WidgetFrame
+              key={item.widgetId}
+              item={item}
+              content={{
+                id: item.widgetId,
+                widget,
+                state: widget.dataset ? datasets[widget.dataset] : undefined,
+                renderers,
+                theme,
+                variables: values,
+                setVariable,
+              }}
+            />
+          );
+        })}
+    </div>
+  );
+  if (!doc.pages) return grid;
   return (
-    <div {...dashboardRootProps(doc, theme, className)}>
-      {doc.layout.items.map((item) => {
-        const widget = doc.widgets[item.widgetId];
-        if (!widget) return null;
-        return (
-          <WidgetFrame
-            key={item.widgetId}
-            item={item}
-            content={{
-              id: item.widgetId,
-              widget,
-              state: widget.dataset ? datasets[widget.dataset] : undefined,
-              renderers,
-              theme,
-            }}
-          />
-        );
-      })}
+    <div className={`tauler-report${className ? ` ${className}` : ""}`}>
+      <PageTabs doc={doc} page={page} onSelect={setPage} />
+      {grid}
     </div>
   );
 }

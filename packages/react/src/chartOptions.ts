@@ -1,5 +1,11 @@
-import type { EncodingType, NumberFormat, Widget } from "@tauler/core";
-import type { DataFrame, LogicalType } from "@tauler/data";
+import {
+  type ColorRule,
+  type EncodingType,
+  matchColorRule,
+  type NumberFormat,
+  type Widget,
+} from "@tauler/core";
+import { aggregateValues, type DataFrame, type LogicalType } from "@tauler/data";
 import { formatNumber, type ResolvedTheme } from "./format.js";
 
 /**
@@ -347,4 +353,99 @@ export function pieOption(
       },
     ],
   };
+}
+
+interface GaugeOptions {
+  aggregate?: Parameters<typeof aggregateValues>[1];
+  min?: number;
+  max?: number;
+  target?: number;
+  format?: NumberFormat;
+  color?: string;
+  conditionalColors?: ColorRule[];
+}
+
+/** A round axis maximum above `value`: 1, 2 or 5 × a power of ten. */
+export function niceMax(value: number): number {
+  if (!(value > 0)) return 100;
+  const power = 10 ** Math.floor(Math.log10(value));
+  return [1, 2, 5, 10].map((m) => m * power).find((m) => m >= value) ?? value;
+}
+
+/** Gauge: one aggregated value on a dial, an optional target marker. */
+export function gaugeOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as GaugeOptions;
+  const value = aggregateValues(
+    frame.columns[widget.encoding?.value?.field ?? ""] ?? [],
+    options.aggregate ?? "sum",
+  );
+  const numeric = typeof value === "number" ? value : 0;
+  const min = options.min ?? 0;
+  const max = options.max ?? niceMax(Math.max(numeric, options.target ?? 0));
+  const colour =
+    matchColorRule(value, options.conditionalColors) ??
+    options.color ??
+    theme.palette[0] ??
+    "#3b6fd8";
+  const track = theme.dark ? "#2a2f37" : "#e6e9ef";
+  const series: Record<string, unknown>[] = [
+    {
+      type: "gauge",
+      min,
+      max,
+      startAngle: 200,
+      endAngle: -20,
+      radius: "95%",
+      center: ["50%", "60%"],
+      progress: { show: true, width: 14, itemStyle: { color: colour } },
+      axisLine: { lineStyle: { width: 14, color: [[1, track]] } },
+      pointer: { show: false },
+      axisTick: { show: false },
+      splitLine: { show: false },
+      axisLabel: { show: false },
+      anchor: { show: false },
+      title: { show: false },
+      detail: {
+        valueAnimation: false,
+        offsetCenter: [0, "0%"],
+        fontSize: 26,
+        fontWeight: 600,
+        color: theme.text,
+        formatter: () => formatNumber(value, options.format),
+      },
+      data: [{ value: numeric }],
+    },
+  ];
+  if (options.target !== undefined) {
+    // The target is drawn as a thin pointer on an invisible second dial.
+    series.push({
+      type: "gauge",
+      min,
+      max,
+      startAngle: 200,
+      endAngle: -20,
+      radius: "95%",
+      center: ["50%", "60%"],
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: { show: false },
+      axisLabel: { show: false },
+      detail: { show: false },
+      title: { show: false },
+      anchor: { show: false },
+      pointer: {
+        show: true,
+        length: "22%",
+        width: 3,
+        offsetCenter: [0, "-78%"],
+        itemStyle: { color: theme.text },
+      },
+      data: [{ value: options.target }],
+    });
+  }
+  return { ...base(theme), series };
 }

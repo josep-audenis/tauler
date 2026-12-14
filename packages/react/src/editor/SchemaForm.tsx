@@ -1,5 +1,5 @@
 import { mergePatch } from "@tauler/core";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react";
 
 /**
  * Format pane generated from JSON Schema (what `describeWidget`, `styleJsonSchema` and
@@ -12,7 +12,7 @@ export interface JsonSchema {
   type?: string | string[];
   title?: string;
   description?: string;
-  control?: "color" | "field" | "fields" | "textarea";
+  control?: "color" | "field" | "fields" | "textarea" | "variable";
   enum?: unknown[];
   properties?: Record<string, JsonSchema>;
   required?: string[];
@@ -30,7 +30,12 @@ export interface SchemaFormProps {
   fields?: readonly string[];
   /** Property names to leave out (edited elsewhere). */
   omit?: readonly string[];
+  /** Report variable ids, for `variable` controls (slicers). */
+  variables?: readonly string[];
 }
+
+/** Variable ids for nested `variable` controls, without threading a prop through every level. */
+const VariableChoices = createContext<readonly string[] | undefined>(undefined);
 
 const humanize = (name: string) =>
   name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
@@ -61,7 +66,17 @@ export function defaultFor(schema: JsonSchema): unknown {
   }
 }
 
-export function SchemaForm({ schema, value, onChange, fields = [], omit = [] }: SchemaFormProps) {
+export function SchemaForm(props: SchemaFormProps) {
+  const inherited = useContext(VariableChoices);
+  const variables = props.variables ?? inherited;
+  return (
+    <VariableChoices.Provider value={variables}>
+      <SchemaFields {...props} />
+    </VariableChoices.Provider>
+  );
+}
+
+function SchemaFields({ schema, value, onChange, fields = [], omit = [] }: SchemaFormProps) {
   const entries = Object.entries(schema.properties ?? {}).filter(([name]) => !omit.includes(name));
   // Leaf fields first, then sections, like a format pane.
   const leaves = entries.filter(([, s]) => !(typeOf(s) === "object" && s.properties));
@@ -258,6 +273,9 @@ function Field({ name, schema, value, fields, required = false, onChange }: Fiel
         />
       </Row>
     );
+  }
+  if (type === "string" && schema.control === "variable") {
+    return <VariableSelect id={id} label={label} help={help} value={value} onChange={onChange} />;
   }
   if (type === "string" && schema.control === "field") {
     return (
@@ -503,5 +521,38 @@ function RecordField({
         </button>
       </div>
     </fieldset>
+  );
+}
+
+function VariableSelect({
+  id,
+  label,
+  help,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  help: string | undefined;
+  value: unknown;
+  onChange: (v: unknown) => void;
+}) {
+  const variables = useContext(VariableChoices) ?? [];
+  return (
+    <Row label={label} help={help} htmlFor={id}>
+      <select
+        id={id}
+        value={typeof value === "string" ? value : ""}
+        onChange={(e) => onChange(e.target.value || null)}
+      >
+        <option value="">—</option>
+        {variables.map((v) => (
+          <option key={v}>{v}</option>
+        ))}
+        {typeof value === "string" && value !== "" && !variables.includes(value) && (
+          <option>{value}</option>
+        )}
+      </select>
+    </Row>
   );
 }

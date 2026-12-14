@@ -11,11 +11,15 @@ const ConfigSchema = z.strictObject({
   statementTimeoutMs: z.int().min(100).max(3_600_000).default(30_000),
 });
 
+const Value = z.union([z.string(), z.number(), z.boolean()]);
+const Scalar = Value.nullable();
+
 const QuerySchema = z.strictObject({
   /** One SELECT (or WITH … SELECT) statement. Parameters are $1, $2, …. */
   sql: z.string().trim().min(1).max(100_000),
+  /** Scalars, or lists of scalars (sent as PostgreSQL arrays, e.g. for `= any($1)` filters). */
   params: z
-    .array(z.union([z.string(), z.number(), z.boolean(), z.null()]))
+    .array(z.union([Scalar, z.array(Value).max(10_000)]))
     .max(100)
     .default([]),
 });

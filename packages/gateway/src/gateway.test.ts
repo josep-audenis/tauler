@@ -99,6 +99,34 @@ describe("gateway", () => {
     expect(res.headers["cache-control"]).toBe("no-store");
   });
 
+  it("passes report variables to the engine and validates them", async () => {
+    const gw = await start();
+    const d = createDashboard({ title: "t" });
+    d.transaction([
+      { type: "source.add", payload: { id: "src", adapter: "memory", connectionRef: "main" } },
+      { type: "variable.add", payload: { id: "region", type: "string" } },
+      {
+        type: "dataset.add",
+        payload: {
+          id: "ds",
+          source: "src",
+          query: { table: "sales" },
+          transforms: [
+            { type: "filter", field: "region", operator: "eq", value: { $var: "region" } },
+          ],
+        },
+      },
+    ]);
+    const south = await run(gw, {
+      document: d.document,
+      datasetId: "ds",
+      variables: { region: "south" },
+    });
+    expect(south.json().frame.columns.revenue).toEqual([5]);
+    const bad = await run(gw, { document: d.document, datasetId: "ds", variables: { region: 5 } });
+    expect([bad.statusCode, bad.json().errors[0].code]).toEqual([422, "INVALID_VARIABLE_VALUE"]);
+  });
+
   it("only uses connections it was configured with, for their own adapter", async () => {
     const gw = await start();
     const unknown = await run(gw, { document: doc("memory", "other"), datasetId: "ds" });

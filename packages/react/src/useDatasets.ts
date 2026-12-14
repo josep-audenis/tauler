@@ -1,4 +1,10 @@
-import type { DashboardDocument, TaulerIssue } from "@tauler/core";
+import {
+  type DashboardDocument,
+  datasetVariables,
+  pageOf,
+  type TaulerIssue,
+  type VariableValues,
+} from "@tauler/core";
 import type { DataFrame, DatasetProvider } from "@tauler/data";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -8,9 +14,18 @@ export type DatasetState =
   | { status: "error"; errors: TaulerIssue[] };
 
 /** Inputs that change a dataset's result. Layout or title edits leave it alone, so nothing refetches. */
-function datasetKey(doc: DashboardDocument, id: string): string {
+function datasetKey(doc: DashboardDocument, id: string, values: VariableValues): string {
   const dataset = doc.datasets[id];
-  return JSON.stringify([dataset, dataset ? doc.sources[dataset.source] : undefined]);
+  // Only the variables this dataset uses: a slicer change reruns just the datasets it filters.
+  const used = dataset ? datasetVariables(dataset).map((v) => [v, values[v] ?? null]) : [];
+  return JSON.stringify([dataset, dataset ? doc.sources[dataset.source] : undefined, used]);
+}
+
+export interface UseDatasetsOptions {
+  /** Current variable values (already resolved against defaults). */
+  variables?: VariableValues;
+  /** Only run datasets used by widgets on this page ("used" scope). */
+  page?: string | undefined;
 }
 
 /**
@@ -23,18 +38,24 @@ export function useDatasets(
   provider: DatasetProvider,
   /** "used": datasets widgets reference (viewer). "all": every dataset (editor field lists, previews). */
   scope: "used" | "all" = "used",
+  { variables = {}, page }: UseDatasetsOptions = {},
 ): Record<string, DatasetState> {
   const [states, setStates] = useState<Record<string, DatasetState>>({});
   const running = useRef(new Map<string, { key: string; controller: AbortController }>());
   const providerRef = useRef(provider);
   const docRef = useRef(doc);
   docRef.current = doc;
+  const variablesRef = useRef(variables);
+  variablesRef.current = variables;
 
   const signature = useMemo(() => {
     const ids = new Set<string>(scope === "all" ? Object.keys(doc.datasets) : []);
-    for (const widget of Object.values(doc.widgets)) if (widget.dataset) ids.add(widget.dataset);
-    return JSON.stringify([...ids].sort().map((id) => [id, datasetKey(doc, id)]));
-  }, [doc, scope]);
+    for (const item of doc.layout.items) {
+      const dataset = doc.widgets[item.widgetId]?.dataset;
+      if (dataset && (page === undefined || pageOf(doc, item) === page)) ids.add(dataset);
+    }
+    return JSON.stringify([...ids].sort().map((id) => [id, datasetKey(doc, id, variables)]));
+  }, [doc, scope, variables, page]);
 
   useEffect(() => {
     if (providerRef.current !== provider) {
@@ -57,7 +78,10 @@ export function useDatasets(
       running.current.set(id, { key, controller });
       setStates((s) => ({ ...s, [id]: { status: "loading" } }));
       provider
-        .runDataset(docRef.current, id, { signal: controller.signal })
+        .runDataset(docRef.current, id, {
+          signal: controller.signal,
+          variables: variablesRef.current,
+        })
         .catch((e: unknown): { ok: false; errors: TaulerIssue[] } => ({
           ok: false,
           errors: [

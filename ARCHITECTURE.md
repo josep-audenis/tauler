@@ -89,8 +89,16 @@ Design rules:
   documents are rejected with `UNSUPPORTED_SCHEMA_VERSION`. `dashboardJsonSchema()` exports JSON
   Schema for non-TypeScript consumers.
 
-Not in v1 yet: variables, global filters, interactions, refresh policies, responsive layout
-overrides _(planned, each a schema addition with a version bump if needed)_.
+Optional report sections (phase 6, still `schemaVersion: 1`):
+
+- `pages: [{ id, title }]` in tab order; layout items name their `page` (default: the first).
+  Overlap is checked per page; removing a page that still has widgets fails (`PAGE_NOT_EMPTY`).
+- `variables: { id: { type, multiple?, default?, title? } }`: view-time values. Datasets use
+  `{ "$var": "id" }` as a whole JSON value in `query` or filter transforms ([ADR-0009](docs/adr/0009-report-variables.md)).
+- `widgets[id].interactions.click: { variable, channel }`: a click sets the variable from the
+  clicked value of that channel (a column name for tables).
+
+Not in v1 yet: refresh policies, responsive layout overrides, page-scoped filters.
 
 ## Commands and history (`commands.ts`, `dashboard.ts`)
 
@@ -125,7 +133,9 @@ emits all of it with the options as JSON Schema — what an agent needs to confi
 without reading frontend code.
 
 Renderers live in `@tauler/react` as a plain `Record<type, Component>`. Built-ins: `line-chart`,
-`bar-chart`, `scatter-chart`, `pie-chart`, `kpi`, `table`, `text`. Hosts add their own by passing
+`bar-chart`, `scatter-chart`, `pie-chart`, `kpi`, `gauge`, `table`, `text`, `slicer`. Renderers
+receive the current `variables` and a `setVariable` callback, which is how slicers and click
+interactions filter other visuals. Hosts add their own by passing
 `renderers={{ ...builtinRenderers, myType: MyComponent }}` and a matching definition in a custom
 registry. The chart translation (`chartOptions.ts`) is a pure function from encoding + DataFrame
 to an ECharts option, so the chart library is replaceable.
@@ -192,6 +202,15 @@ DashboardViewer ──runDataset(doc, id, {signal})──▶ DatasetProvider
 - **Transforms** run in memory, row-based. Fine for MVP-sized results; push-down to sources and
   DuckDB are roadmap items.
 
+### Variables at run time
+
+`runDataset(doc, id, { signal, variables })`: the engine resolves values (runtime over document
+defaults, each type-checked), binds `$var` placeholders, drops filter transforms whose variable is
+unset, then validates the bound query with the adapter's schema. The gateway's run endpoint takes
+`variables` in its body; `createHttpProvider` sends them. In the viewer, `useDatasets` keys each
+dataset on its definition plus the values of the variables it uses, so a slicer reruns only the
+datasets it filters, and only datasets on the current page run.
+
 ### Gateway (`@tauler/gateway`, [ADR-0008](docs/adr/0008-gateway.md))
 
 ```
@@ -237,6 +256,10 @@ own mutation logic.
   allowlist; auth is required except on loopback (CLI). The REST adapter refuses paths outside its
   base URL and redirects. Database writes are blocked by the adapters (READ ONLY transaction;
   forbidden MongoDB operators) and should also be blocked by read-only database users.
+- Report variables reach adapters only as typed JSON values (strings, numbers, booleans, ISO
+  dates, or lists of them) replacing whole value nodes: never concatenated into SQL or other query
+  text, never objects (no MongoDB operator injection). The bound query still goes through the
+  adapter's own validation (forbidden operators, base-URL checks).
 - Not yet: rate limiting, per-user concurrency caps, IP allowlists for configured destinations.
 - Agent-facing guarantees (least privilege, read-only defaults, audit) are designed into the
   command layer (structured errors, dry runs, revision checks, undo) but enforced only once the
@@ -252,3 +275,6 @@ See [docs/adr](docs/adr). Summary:
 4. Capability-based adapter protocol with host-resolved connections ([0004](docs/adr/0004-data-adapter-protocol.md)).
 5. Headless widget metadata, swappable renderers, ECharts behind a pure translation ([0005](docs/adr/0005-widget-renderer-abstraction.md)).
 6. Tooling: pnpm workspaces, TypeScript strict, Biome, Vitest; no Turborepo yet ([0006](docs/adr/0006-tooling.md)).
+7. Schema-driven formatting: widget options double as the format pane ([0007](docs/adr/0007-schema-driven-formatting.md)).
+8. Gateway serves the provider protocol; credentials stay server-side ([0008](docs/adr/0008-gateway.md)).
+9. Report variables are typed JSON values bound into native queries ([0009](docs/adr/0009-report-variables.md)).

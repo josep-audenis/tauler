@@ -1,9 +1,16 @@
 import {
+  bindVariables,
   type DashboardDocument,
+  type Dataset,
   fromZodError,
   issue,
+  isUnset,
+  isVariableRef,
   pointer,
+  resolveVariables,
   type TaulerIssue,
+  type Transform,
+  type VariableValues,
 } from "@tauler/core";
 import type { AnyAdapter, SourceDescription } from "./adapter.js";
 import { type DataFrame, sliceFrame } from "./frame.js";
@@ -19,11 +26,17 @@ export type DatasetResult =
  * What a viewer needs to get data. The data engine implements it; a host app can implement it
  * directly (its own backend, a gateway client) without adopting Tauler's adapter layer.
  */
+export interface RunOptions {
+  signal?: AbortSignal;
+  /** Current values of report variables (slicers, clicks). Missing ones use their defaults. */
+  variables?: Record<string, unknown>;
+}
+
 export interface DatasetProvider {
   runDataset(
     document: DashboardDocument,
     datasetId: string,
-    options?: { signal?: AbortSignal },
+    options?: RunOptions,
   ): Promise<DatasetResult>;
   /** Optional: schema discovery for editors and agents (sources whose adapter supports it). */
   describeSource?(
@@ -55,6 +68,21 @@ export interface DataEngine extends DatasetProvider {
   ): Promise<{ ok: true; description: SourceDescription } | { ok: false; errors: TaulerIssue[] }>;
   /** Disconnect every open connection. */
   dispose(): Promise<void>;
+}
+
+/**
+ * Apply variable values to a dataset: `{ "$var" }` placeholders become JSON values, and filter
+ * transforms whose variable is unset are dropped (a slicer showing "All").
+ */
+export function bindDataset(
+  dataset: Dataset,
+  values: VariableValues,
+): { query: unknown; transforms: Transform[] } {
+  const transforms = (dataset.transforms ?? []).flatMap((t) => {
+    if (t.type === "filter" && isVariableRef(t.value) && isUnset(values[t.value.$var])) return [];
+    return [bindVariables(t, values)];
+  });
+  return { query: bindVariables(dataset.query ?? {}, values), transforms };
 }
 
 /** Settle with `promise`, or reject as soon as `signal` aborts, without cancelling the shared work. */
@@ -181,8 +209,11 @@ export function createDataEngine(options: DataEngineOptions): DataEngine {
             ok: false,
             errors: [issue("UNKNOWN_DATASET", `Dataset "${datasetId}" does not exist.`, path)],
           };
+        const values = resolveVariables(doc, opts.variables);
+        if (!values.ok) return { ok: false, errors: values.errors };
+        const bound = bindDataset(dataset, values.value);
         const { adapter, connection } = await connect(doc, dataset.source, signal);
-        const query = adapter.querySchema.safeParse(dataset.query ?? {});
+        const query = adapter.querySchema.safeParse(bound.query);
         if (!query.success)
           return { ok: false, errors: fromZodError(query.error, `${path}/query`, "INVALID_QUERY") };
         signal.throwIfAborted();
@@ -193,7 +224,7 @@ export function createDataEngine(options: DataEngineOptions): DataEngine {
         });
         signal.throwIfAborted();
         const truncated = raw.rowCount > maxRows;
-        const frame = applyTransforms(sliceFrame(raw, maxRows), dataset.transforms ?? []);
+        const frame = applyTransforms(sliceFrame(raw, maxRows), bound.transforms);
         return {
           ok: true,
           frame: truncated

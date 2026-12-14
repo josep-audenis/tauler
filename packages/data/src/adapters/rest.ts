@@ -12,7 +12,19 @@ const ConfigSchema = z.strictObject({
 const QuerySchema = z.strictObject({
   /** Path relative to `baseUrl`, e.g. "orders" or "v2/orders". Cannot leave `baseUrl`. */
   path: z.string().max(2000).default(""),
-  params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+  /** Query-string parameters; null (an unset variable) is left out, lists are comma-joined. */
+  params: z
+    .record(
+      z.string(),
+      z.union([
+        z.string(),
+        z.number(),
+        z.boolean(),
+        z.null(),
+        z.array(z.union([z.string(), z.number(), z.boolean()])),
+      ]),
+    )
+    .optional(),
   /** Dot path to the array of records in the response, e.g. "data.items". Empty: the root. */
   select: z.string().optional(),
 });
@@ -32,7 +44,10 @@ export function restUrl(baseUrl: string, path: string, params?: RestQuery["param
   if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.username) {
     throw new Error(`Path "${path}" leaves the configured base URL.`);
   }
-  for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, String(value));
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== null)
+      url.searchParams.set(key, Array.isArray(value) ? value.join(",") : String(value));
+  }
   return url;
 }
 

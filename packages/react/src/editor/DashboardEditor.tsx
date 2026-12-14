@@ -7,13 +7,19 @@ import {
 } from "@tauler/core";
 import type { DatasetProvider } from "@tauler/data";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DashboardViewer, useDashboardDocument, useResolvedTheme } from "../DashboardViewer.js";
+import {
+  DashboardViewer,
+  useDashboardDocument,
+  useReportVariables,
+  useResolvedTheme,
+} from "../DashboardViewer.js";
 import { builtinRenderers, type WidgetRenderers } from "../renderers.js";
 import { useDatasets } from "../useDatasets.js";
 import { Canvas } from "./Canvas.js";
 import { DataPanel } from "./DataPanel.js";
 import { DataPreview } from "./DataPreview.js";
 import { Inspector } from "./Inspector.js";
+import { PageBar } from "./PageBar.js";
 
 export interface EditorPermissions {
   canAddWidgets?: boolean;
@@ -58,7 +64,11 @@ export function DashboardEditor({
   className,
 }: DashboardEditorProps) {
   const doc = useDashboardDocument(dashboard);
-  const datasets = useDatasets(doc, provider, "all");
+  // One variable state for the canvas and Preview, so filters survive switching modes.
+  const { values: variables, setVariable, runtime, setRuntime } = useReportVariables(doc);
+  const datasets = useDatasets(doc, provider, "all", { variables });
+  const [chosenPage, setPage] = useState<string | undefined>(undefined);
+  const page = doc.pages?.some((p) => p.id === chosenPage) ? chosenPage : doc.pages?.[0]?.id;
   const theme = useResolvedTheme(doc);
   const [selected, setSelected] = useState<string | null>(null);
   const [activeDataset, setActiveDataset] = useState<string | null>(null);
@@ -163,7 +173,14 @@ export function DashboardEditor({
       </header>
       {preview ? (
         <main className="tauler-editor-main tauler-editor-preview">
-          <DashboardViewer document={doc} provider={provider} renderers={renderers} />
+          <DashboardViewer
+            document={doc}
+            provider={provider}
+            renderers={renderers}
+            variables={runtime}
+            onVariablesChange={setRuntime}
+            {...(page ? { page, onPageChange: setPage } : {})}
+          />
         </main>
       ) : (
         <div className="tauler-editor-body">
@@ -180,10 +197,15 @@ export function DashboardEditor({
             run={run}
             setStatus={setStatus}
             can={{ addWidgets: can.addWidgets, editData: can.editData }}
+            page={page}
           />
           <main className="tauler-editor-main">
+            <PageBar doc={doc} page={page} onSelect={setPage} run={run} editable={can.editLayout} />
             <div className="tauler-canvas-scroll">
               <Canvas
+                page={page}
+                variables={variables}
+                setVariable={setVariable}
                 doc={doc}
                 dashboard={dashboard}
                 datasets={datasets}

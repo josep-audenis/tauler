@@ -10,7 +10,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 3     | React viewer: grid layout, 7 widget types, formatting, themes, loading/error   | **Done**             |
 | 4     | Tauler Studio: visual editor with a schema-driven format pane                  | **Done** (first cut) |
 | 5     | Gateway + PostgreSQL / MongoDB / REST adapters                                 | **Done**             |
-| 6     | Report features: pages, slicers, global filters, interactions, more visuals    | Next                 |
+| 6     | Report features: pages, variables, slicers, cross-filtering, gauge, scales     | **Done** (first cut) |
 | 7     | CLI + MCP server                                                               | Planned              |
 | 8     | Analytics: calculated fields, DuckDB, push-down                                | Planned              |
 | 9     | Public release: npm, docs site, playground                                     | Planned              |
@@ -68,19 +68,37 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   (`docker compose up` locally, service containers in CI).
 - `examples/gateway`: one dashboard mixing PostgreSQL and MongoDB through the gateway.
 
-## Next: phase 6 (report features)
+### Phase 6: report features (first cut)
 
-Power BI-style report building on top of the editor and formatting model:
+- **Report pages**: `pages` in the document, `page` on layout items, `page.add/update/move/remove`
+  commands (removing a page with widgets fails with `PAGE_NOT_EMPTY`), overlap checked per page.
+  The viewer shows tabs and runs only the current page's datasets.
+- **Variables** (ADR-0009): typed report values (`string`, `number`, `date`, `boolean`, single
+  or list) with defaults, `variable.add/update/remove`. Datasets use `{ "$var": "id" }` as a whole
+  JSON value in their native query (SQL `params`, pipeline stages, REST `params`) or in filter
+  transforms. Values are type-checked at every entry point, bound as JSON values (never into query
+  text), and only datasets that use a changed variable rerun. Unset means "no filter": filter
+  transforms bound to it are skipped; adapters receive `null`.
+- **Slicer** visual (list, buttons, dropdown; multi-select for list variables; free input without a
+  field) and **cross-filtering**: `interactions.click` on bar, line, scatter and pie charts and on
+  table rows sets a variable, toggling the clicked value. Works in the viewer and on the editor
+  canvas.
+- **Gauge** visual (aggregate, min/max, target marker, conditional colours) and **colour scales**
+  (gradient backgrounds with automatic text contrast) for table columns.
+- Editor: page tabs (add, double-click to rename, delete), a Variables section in the data panel,
+  "On click" settings in the inspector, a variable picker for slicers, moving widgets between pages.
+- `examples/gateway` is now a two-page report whose region slicer reaches PostgreSQL as a `$1`
+  array parameter.
 
-1. **Report pages** (tabs) in the document, with page-level layout and navigation.
-2. **Variables and global filters** with a dependency graph, so only affected datasets rerun;
-   filters reach adapters as parameters (SQL params, pipeline `$match`, REST query params).
-3. **Slicer visuals** (list, dropdown, date range) bound to variables; **cross-filtering** from
-   clicks on charts.
-4. **More visuals:** area/combo, gauge, matrix; **gradient conditional formatting** (scales,
-   today: rule lists).
-5. **Editor polish:** multi-select, snapping guides, copy/paste between dashboards, a field list
-   with drag-to-well; Studio connection to a gateway.
+## Next: phase 7 (CLI + MCP)
+
+See the summary below. Report features left for later:
+
+- **Visuals:** area/combo, matrix (pivot), date-range slicer.
+- **Editor polish:** multi-select, snapping guides, copy/paste between dashboards, drag-to-well
+  field list, a transform builder (transforms are edited as JSON today), Studio connection to a
+  gateway.
+- Visual highlighting of the selected point on charts (tables and slicers show the selection).
 
 ## Later phases (summary)
 
@@ -121,3 +139,9 @@ execution in documents.
 - Bundle sizes: viewer example ~890 kB, Studio ~960 kB minified; no code splitting yet.
 - E2E covers one Chromium workflow; no cross-browser or touch-drag runs.
 - Text widgets are plain text; Markdown (with sanitization) is not implemented.
+- Variables are report-wide; there are no page-scoped filters or per-visual "edit interactions"
+  overrides. A slicer whose own dataset is filtered by its variable narrows its own choices: give
+  slicers an unfiltered dataset. Variable values live in viewer state (or the host's, through
+  `variables`/`onVariablesChange`), not in the document or the URL.
+- MongoDB pipelines receive `null` for unset variables; write `$match` stages that tolerate it
+  (e.g. `$expr` with `$or`), or use filter transforms, which are skipped when unset.

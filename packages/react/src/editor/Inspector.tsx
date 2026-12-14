@@ -2,6 +2,7 @@ import {
   type Command,
   type DashboardDocument,
   optionsJsonSchema,
+  pageOf,
   styleJsonSchema,
   themeJsonSchema,
   type WidgetRegistry,
@@ -20,6 +21,9 @@ export interface InspectorProps {
   canDelete: boolean;
   canAdd: boolean;
 }
+
+/** Built-in visuals whose renderers handle `interactions.click`. */
+const CLICKABLE = new Set(["line-chart", "bar-chart", "scatter-chart", "pie-chart", "table"]);
 
 export function Inspector(props: InspectorProps) {
   const widget = props.selected ? props.doc.widgets[props.selected] : undefined;
@@ -126,7 +130,7 @@ function WidgetInspector({
                 onCommit={(v) => update("Renamed", { title: v === "" ? null : v })}
               />
             </div>
-            {(def?.requiresDataset ?? true) && (
+            {(def ? def.requiresDataset || Object.keys(def.channels).length > 0 : true) && (
               <div className="tauler-row">
                 <label htmlFor={`${uid}-ds`}>Dataset</label>
                 <select
@@ -180,6 +184,45 @@ function WidgetInspector({
             {state?.status === "error" && (
               <p className="tauler-error">{state.errors[0]?.message}</p>
             )}
+            {CLICKABLE.has(widget.type) && (
+              <ClickInteraction
+                doc={doc}
+                id={id}
+                channels={
+                  widget.type === "table"
+                    ? fields.map((f) => f.name)
+                    : Object.keys(widget.encoding ?? {}).filter((c) => widget.encoding?.[c])
+                }
+                run={run}
+              />
+            )}
+            {doc.pages && (
+              <div className="tauler-row">
+                <label htmlFor={`${uid}-page`}>Page</label>
+                <select
+                  id={`${uid}-page`}
+                  value={pageOf(doc, item)}
+                  onChange={(e) =>
+                    run("Moved to page", {
+                      type: "layout.move",
+                      payload: {
+                        widgetId: id,
+                        x: item.x,
+                        y: item.y,
+                        page: e.target.value,
+                        collision: "push",
+                      },
+                    })
+                  }
+                >
+                  {doc.pages.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             {def?.description && <p className="tauler-muted">{def.description}</p>}
           </div>
         ) : (
@@ -189,6 +232,7 @@ function WidgetInspector({
                 schema={optionsSchema}
                 value={widget.options}
                 fields={fields.map((f) => f.name)}
+                variables={Object.keys(doc.variables ?? {})}
                 onChange={(patch) => update("Formatted", { options: patch })}
               />
             )}
@@ -205,6 +249,71 @@ function WidgetInspector({
         )}
       </div>
     </>
+  );
+}
+
+/** "On click, set variable V from channel C": Power BI-style cross-filtering. */
+function ClickInteraction({
+  doc,
+  id,
+  channels,
+  run,
+}: {
+  doc: DashboardDocument;
+  id: string;
+  channels: string[];
+  run: InspectorProps["run"];
+}) {
+  const uid = useId();
+  const click = doc.widgets[id]?.interactions?.click;
+  const variables = Object.keys(doc.variables ?? {});
+  const set = (variable: string, channel: string) =>
+    run(variable ? "Click filter set" : "Click filter removed", {
+      type: "widget.update",
+      payload: {
+        id,
+        changes: { interactions: variable && channel ? { click: { variable, channel } } : null },
+      },
+    });
+  return (
+    <fieldset className="tauler-fieldset">
+      <legend>On click</legend>
+      {variables.length === 0 ? (
+        <p className="tauler-muted">
+          Add a variable in the left panel to filter other visuals on click.
+        </p>
+      ) : (
+        <>
+          <div className="tauler-row">
+            <label htmlFor={`${uid}-var`}>Set variable</label>
+            <select
+              id={`${uid}-var`}
+              value={click?.variable ?? ""}
+              onChange={(e) => set(e.target.value, click?.channel ?? channels[0] ?? "")}
+            >
+              <option value="">— nothing —</option>
+              {variables.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </div>
+          {click && (
+            <div className="tauler-row">
+              <label htmlFor={`${uid}-from`}>From</label>
+              <select
+                id={`${uid}-from`}
+                value={click.channel}
+                onChange={(e) => set(click.variable, e.target.value)}
+              >
+                {[...new Set([click.channel, ...channels])].map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          )}
+        </>
+      )}
+    </fieldset>
   );
 }
 

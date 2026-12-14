@@ -587,3 +587,35 @@
 .tauler-json button {
   align-self: flex-end;
 }
+
+/* Page tabs above the canvas */
+.tauler-editor-pages {
+  --tauler-border: var(--te-border);
+  --tauler-surface: var(--te-bg);
+  align-items: center;
+  flex: none;
+  background: var(--te-panel, transparent);
+}
+
+.tauler-page-rename {
+  width: 120px;
+  padding: 4px 8px;
+  font: inherit;
+}
+
+.tauler-variable-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.tauler-variable-form input[type="text"],
+.tauler-variable-form input:not([type]) {
+  flex: 1 1 100%;
+}
+
+.tauler-editable .tauler-chart {
+  user-select: none;
+}
