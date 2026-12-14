@@ -167,9 +167,11 @@ describe("DashboardViewer", () => {
       },
     });
     const { container } = render(<DashboardViewer document={dash.document} provider={provider} />);
-    // ECharts draws in an effect after the data arrives: wait for the SVG itself, not the KPI.
-    await waitFor(() =>
-      expect(container.querySelector('[data-widget-id="trend"] svg')).toBeTruthy(),
+    // ECharts is imported on first use and draws after the data arrives: wait for the SVG itself.
+    // A cold import (module transform on a slow CI runner) can take seconds.
+    await waitFor(
+      () => expect(container.querySelector('[data-widget-id="trend"] svg')).toBeTruthy(),
+      { timeout: 10_000 },
     );
   });
 });

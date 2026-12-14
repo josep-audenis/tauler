@@ -23,8 +23,8 @@ visual editor, a script, a CLI or an AI agent.
 > [!NOTE]
 > **Early development (v0.1, unreleased).** The core, data layer, database adapters, gateway,
 > React viewer and editor, Tauler Studio, CLI and MCP server work end to end (some as a first
-> cut). The public release (npm packages, docs site, playground) is **planned, not built**, and
-> package names are provisional. See [ROADMAP.md](ROADMAP.md).
+> cut). The docs site, playground and gateway Docker image are built but not published yet;
+> npm packages are **not published**, and package names are provisional. See [ROADMAP.md](ROADMAP.md).
 
 ## Why
 
@@ -200,6 +200,9 @@ serve data from its own backend without using Tauler's adapters at all.
 ## Learn more
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): packages, document model, commands, data protocol, security.
+- [apps/docs](apps/docs): the docs site (`pnpm --filter @tauler/docs dev`), with the playground
+  built in by `pnpm build:site`.
+- [docker/gateway.Dockerfile](docker/gateway.Dockerfile): the gateway as a container image.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
 - [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.

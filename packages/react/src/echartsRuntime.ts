@@ -1,0 +1,29 @@
+import { BarChart, GaugeChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
+import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
+import { init, use } from "echarts/core";
+import { SVGRenderer } from "echarts/renderers";
+
+let registered = false;
+
+/**
+ * Create a chart, registering what built-in widgets use on first call. Registration lives inside
+ * the function, not at module level: the package declares `sideEffects: false`, so a bundler may
+ * drop a module-level call when this module looks like a plain re-export.
+ */
+export function createChart(...args: Parameters<typeof init>): ReturnType<typeof init> {
+  if (!registered) {
+    use([
+      LineChart,
+      BarChart,
+      PieChart,
+      ScatterChart,
+      GaugeChart,
+      GridComponent,
+      TooltipComponent,
+      LegendComponent,
+      SVGRenderer,
+    ]);
+    registered = true;
+  }
+  return init(...args);
+}

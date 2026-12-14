@@ -24,6 +24,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "gateway-example", "dev", "--strictPort"],
       "port": 5174
+    },
+    {
+      "name": "docs-site",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@tauler/docs", "preview", "--port", "5190"],
+      "port": 5190
     }
   ]
 }

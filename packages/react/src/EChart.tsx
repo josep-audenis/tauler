@@ -1,21 +1,12 @@
-import { BarChart, GaugeChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
-import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
-import { type ECharts, init, use } from "echarts/core";
-import { SVGRenderer } from "echarts/renderers";
+import type { ECharts } from "echarts/core";
 import { useEffect, useRef } from "react";
 
-// Register only what built-in widgets use, so bundles stay tree-shaken.
-use([
-  LineChart,
-  BarChart,
-  PieChart,
-  ScatterChart,
-  GaugeChart,
-  GridComponent,
-  TooltipComponent,
-  LegendComponent,
-  SVGRenderer,
-]);
+// ECharts is most of the bundle: load it with the first chart, so pages without charts never do.
+let runtime: Promise<typeof import("./echartsRuntime.js")> | undefined;
+const loadECharts = () => {
+  runtime ??= import("./echartsRuntime.js");
+  return runtime;
+};
 
 /** What ECharts reports for a clicked data point (the parts Tauler uses). */
 export interface ChartClick {
@@ -44,16 +35,25 @@ export function EChart({
   useEffect(() => {
     const el = element.current;
     if (!el) return;
-    const instance = init(el, dark ? "dark" : undefined, { renderer: "svg" });
-    chart.current = instance;
-    instance.setOption(latest.current);
-    instance.on("click", (params) => click.current?.(params as ChartClick));
-    const observer = new ResizeObserver(() => instance.resize());
-    observer.observe(el);
+    let cancelled = false;
+    let cleanup = () => {};
+    void loadECharts().then(({ createChart }) => {
+      if (cancelled) return;
+      const instance = createChart(el, dark ? "dark" : undefined, { renderer: "svg" });
+      chart.current = instance;
+      instance.setOption(latest.current);
+      instance.on("click", (params) => click.current?.(params as ChartClick));
+      const observer = new ResizeObserver(() => instance.resize());
+      observer.observe(el);
+      cleanup = () => {
+        observer.disconnect();
+        instance.dispose();
+        chart.current = null;
+      };
+    });
     return () => {
-      observer.disconnect();
-      instance.dispose();
-      chart.current = null;
+      cancelled = true;
+      cleanup();
     };
   }, [dark]);
 
