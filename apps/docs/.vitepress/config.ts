@@ -2,13 +2,12 @@ import { defineConfig } from "vitepress";
 
 const repo = "https://github.com/josep-audenis/tauler";
 
-// Served from GitHub Pages as a project site; the playground (Tauler Studio) is built into
-// /playground/ next to it by `pnpm build:site`.
+// Served from GitHub Pages at https://tauler.josepaudenis.com (DNS on Cloudflare); the playground
+// (Tauler Studio) is built into /playground/ next to it by `pnpm build:site`.
 export default defineConfig({
-  base: "/tauler/",
   title: "Tauler",
   description: "The open-source dashboard framework for humans and AI agents.",
-  head: [["link", { rel: "icon", type: "image/svg+xml", href: "/tauler/logo.svg" }]],
+  head: [["link", { rel: "icon", type: "image/svg+xml", href: "/logo.svg" }]],
   cleanUrls: true,
   lastUpdated: false,
   themeConfig: {

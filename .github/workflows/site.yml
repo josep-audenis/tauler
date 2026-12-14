@@ -1,6 +1,7 @@
 name: Site
 # Docs (VitePress) with the playground (Tauler Studio) at /playground/, on GitHub Pages.
-# One-time setup: Settings → Pages → Source: "GitHub Actions".
+# Live at https://tauler.josepaudenis.com: Pages source "GitHub Actions" with that custom domain,
+# and a DNS-only CNAME tauler → josep-audenis.github.io on Cloudflare.
 on:
   push:
     branches: [main]

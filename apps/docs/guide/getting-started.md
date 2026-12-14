@@ -12,7 +12,7 @@ pnpm check      # lint + typecheck + test + build
 ```
 
 Or try Tauler Studio in the browser without installing anything: the
-<a href="/tauler/playground/" target="_self">playground</a> keeps your files in the browser
+<a href="/playground/" target="_self">playground</a> keeps your files in the browser
 (IndexedDB) and never uploads them.
 
 ## The packages

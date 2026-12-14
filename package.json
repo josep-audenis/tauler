@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @tauler/studio dev",
     "build": "pnpm -r build",
-    "build:site": "pnpm --filter \"@tauler/docs\" build && pnpm --filter @tauler/studio exec vite build --base /tauler/playground/ --outDir ../docs/.vitepress/dist/playground --emptyOutDir",
+    "build:site": "pnpm --filter \"@tauler/docs\" build && pnpm --filter @tauler/studio exec vite build --base /playground/ --outDir ../docs/.vitepress/dist/playground --emptyOutDir",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
