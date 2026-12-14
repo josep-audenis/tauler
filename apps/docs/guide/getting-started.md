@@ -1,0 +1,80 @@
+# Getting started
+
+Tauler is not on npm yet, so you run it from source. You need Node ≥ 20.19 and pnpm 10.
+
+```sh
+git clone https://github.com/josep-audenis/tauler.git
+cd tauler
+pnpm install
+pnpm dev        # Tauler Studio at http://localhost:5173
+pnpm example    # SDK + viewer example
+pnpm check      # lint + typecheck + test + build
+```
+
+Or try Tauler Studio in the browser without installing anything: the
+<a href="/tauler/playground/" target="_self">playground</a> keeps your files in the browser
+(IndexedDB) and never uploads them.
+
+## The packages
+
+| Package                               | What it does                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `@tauler/core`                        | Document schema, validation, commands, transactions, undo/redo. No DOM.                |
+| `@tauler/data`                        | `DataFrame`, adapter protocol, memory/JSON/CSV/REST adapters, transforms, data engine. |
+| `@tauler/react`                       | `<DashboardViewer>` and, from `@tauler/react/editor`, `<DashboardEditor>`.             |
+| `@tauler/postgres`, `@tauler/mongodb` | Database adapters with native queries.                                                 |
+| `@tauler/gateway`                     | HTTP server that runs datasets so credentials never reach browsers.                    |
+| `@tauler/cli`                         | The `tauler` command line and an MCP server for AI agents.                             |
+
+## Change a dashboard from code
+
+```ts
+import { createDashboard } from "@tauler/core";
+
+const dashboard = createDashboard({ title: "Sales" });
+
+const result = dashboard.transaction([
+  { type: "source.add", payload: { id: "files", adapter: "json", connectionRef: "sales-json" } },
+  { type: "dataset.add", payload: { id: "sales", source: "files", query: { path: "rows" } } },
+  {
+    type: "widget.add",
+    payload: {
+      type: "line-chart",
+      title: "Revenue",
+      dataset: "sales",
+      encoding: { x: { field: "month" }, y: { field: "revenue" } },
+    },
+  },
+]);
+
+if (!result.ok) console.error(result.errors); // [{ code, message, path, details }]
+dashboard.undo();
+const json = JSON.stringify(dashboard.toJSON(), null, 2);
+```
+
+## Render it
+
+```tsx
+import { openDashboard } from "@tauler/core";
+import { createDataEngine, jsonAdapter } from "@tauler/data";
+import { DashboardViewer, useDashboardDocument } from "@tauler/react";
+import "@tauler/react/styles.css";
+
+// The host maps connectionRefs to real config. Documents never hold URLs or credentials.
+const provider = createDataEngine({
+  adapters: [jsonAdapter],
+  connections: (ref) => (ref === "sales-json" ? { url: "/sales.json" } : undefined),
+});
+
+const opened = openDashboard(storedJson); // validates untrusted input
+if (!opened.ok) throw new Error(opened.errors[0]?.message);
+const dashboard = opened.value;
+
+function Page() {
+  return <DashboardViewer document={useDashboardDocument(dashboard)} provider={provider} />;
+}
+```
+
+`provider` is any object with `runDataset(document, datasetId, { signal, variables })`, so a host
+app can serve data from its own backend without using Tauler's adapters at all. To read from
+databases, point it at a [gateway](./gateway).

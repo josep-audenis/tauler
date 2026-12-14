@@ -13,7 +13,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 6     | Report features: pages, variables, slicers, cross-filtering, gauge, scales     | **Done** (first cut) |
 | 7     | CLI + MCP server                                                               | **Done** (first cut) |
 | 8     | Analytics: calculated fields, joins across sources, push-down                  | **Done** (first cut) |
-| 9     | Public release: npm, docs site, playground                                     | Planned              |
+| 9     | Public release: npm, docs site, playground                                     | In progress          |
 
 ## Done
 
@@ -111,9 +111,24 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   in parameterized SQL) and MongoDB (`$match`/`$project`/`$sort`/`$limit`), with equivalence
   tests against live databases.
 
-## Next: phase 9 (release)
+## Phase 9 (release), in progress
 
-See the summary below. Analytics left for later:
+Built, not yet live:
+
+- Release tooling: package metadata, Changesets versioning, release workflow with npm trusted
+  publishing (see CONTRIBUTING.md).
+- **Docs site** (`apps/docs`, VitePress) with the **playground** (Tauler Studio, browser-only) at
+  `/playground/`, built by `pnpm build:site` and deployed to GitHub Pages by the Site workflow.
+- **Gateway Docker image** (`docker/gateway.Dockerfile`): non-root, read-only config mount,
+  health check; CI builds it and checks health, auth and the user.
+- **Benchmarks**: `pnpm bench` times the in-memory transforms on 100k rows.
+- ECharts is loaded with the first chart (initial bundle 968 → 394 kB minified for the basic
+  example). E2E now runs against a production build of Studio.
+
+Left, needing the maintainer: reserve the `@tauler` npm scope and publish; enable GitHub Pages
+(Settings → Pages → GitHub Actions); decide whether to publish the image to a registry (GHCR).
+
+Analytics left for later:
 
 - DuckDB / DuckDB-WASM, once profiling shows in-memory joins are the bottleneck.
 - Pushing `calculate` and `join` into SQL; aggregate push-down for MongoDB (`$group`).
@@ -131,9 +146,6 @@ Report features left for later:
 
 - **Agent interfaces, later:** MCP over HTTP, per-tool permission policies, a persistent audit
   log, MCP resources/prompts for dashboard authoring.
-- **9 – Release:** npm publishing (verify scope availability first), docs site, playground,
-  Docker image for the gateway, benchmarks. Done: package metadata, Changesets versioning and the
-  release workflow (npm trusted publishing); see CONTRIBUTING.md.
 
 ## Deliberately deferred
 
@@ -145,8 +157,8 @@ execution in documents.
 
 - Transforms that are not pushed down run in memory, row-based; joins are in-memory hash joins
   capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
-- The example bundle is ~890 kB minified (~290 kB gzip), mostly ECharts and React; lazy-loading
-  chart renderers is a phase 9 task once real bundle measurements exist.
+- ECharts is one 575 kB (196 kB gzip) chunk covering every built-in chart type; it is not split
+  per chart type.
 - Tables are not virtualized (first 200 rows shown by default).
 - Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the
   operator's config and are trusted; there is no DNS/IP allowlist against a config that points at

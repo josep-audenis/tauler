@@ -1,0 +1,92 @@
+# Data, transforms and expressions
+
+## Adapters keep native queries
+
+A source names an adapter; a dataset holds that adapter's own query. There is no universal query
+language: SQL for PostgreSQL, aggregation pipelines for MongoDB, paths for JSON.
+
+```json
+{
+  "sources": { "warehouse": { "adapter": "postgres", "connectionRef": "warehouse" } },
+  "datasets": {
+    "monthly": {
+      "source": "warehouse",
+      "query": {
+        "sql": "select month, region, revenue from sales where ($1::text[] is null or region = any($1))",
+        "params": [{ "$var": "region" }]
+      }
+    }
+  }
+}
+```
+
+Built-in adapters: `memory`, `json`, `csv`, `rest` (in `@tauler/data`), `postgres` and `mongodb`.
+Each declares its capabilities and validates its config and queries with a schema. The data engine
+adds timeouts, cancellation, a row limit (100,000 by default, truncation is reported) and shared
+connections.
+
+## Transforms
+
+A dataset may list declarative transforms, applied in order:
+
+| Transform   | Example                                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `select`    | `{ "type": "select", "fields": ["month", "revenue"] }`                                                                      |
+| `rename`    | `{ "type": "rename", "fields": { "rev": "revenue" } }`                                                                      |
+| `filter`    | `{ "type": "filter", "field": "region", "operator": "in", "value": ["North"] }`                                             |
+| `sort`      | `{ "type": "sort", "by": [{ "field": "revenue", "order": "desc" }] }`                                                       |
+| `limit`     | `{ "type": "limit", "count": 10 }`                                                                                          |
+| `aggregate` | `{ "type": "aggregate", "groupBy": ["region"], "measures": [{ "field": "revenue", "operation": "sum", "as": "revenue" }] }` |
+| `calculate` | `{ "type": "calculate", "as": "margin", "expression": "(revenue - cost) / revenue" }`                                       |
+| `join`      | `{ "type": "join", "dataset": "customers", "on": [{ "left": "customer", "right": "id" }], "how": "left" }`                  |
+
+Filter operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `isNull`, `notNull`. Aggregate
+operations: `sum`, `avg`, `min`, `max`, `count`, `first`, `last`.
+
+## Calculated fields
+
+`calculate` adds (or replaces) a field computed from a small, safe expression language. It is
+parsed and evaluated by Tauler itself: no `eval`, no property access, no loops, only these
+functions.
+
+```text
+revenue - cost
+if(orders > 0, round(revenue / orders, 2), null)
+concat(upper([sales region]), " ", year(month))
+```
+
+- **Fields:** `revenue`, or `[name with spaces]`.
+- **Literals:** numbers, `'strings'` or `"strings"`, `true`, `false`, `null`.
+- **Operators:** `+ - * / %`, `= != < <= > >=` (also `==`, `<>`), `and`, `or`, `not`, parentheses.
+- **Functions:** `if`, `coalesce`, `is_null`, `round`, `abs`, `floor`, `ceil`, `sqrt`, `min`,
+  `max`, `lower`, `upper`, `trim`, `length`, `concat`, `year`, `month`, `day`.
+- **Nulls behave like SQL:** `null + 1` is `null`, division by zero is `null`, comparisons with
+  `null` are `null`. Results are never `NaN` or `Infinity`.
+
+Invalid expressions are reported when the document is validated, with the character position.
+
+## Joins across sources
+
+`join` combines a dataset with another dataset, from any source: orders in PostgreSQL with
+customers in MongoDB or a CSV file. The engine runs both (with the same variables and
+cancellation) and hash-joins in memory.
+
+- `how`: `inner` (default) keeps matching rows; `left` keeps every row of this dataset.
+- `fields`: which fields to take from the other dataset (default: all but the join keys).
+  Names that already exist get the other dataset's id as a suffix.
+- Null keys never match. The output is capped at the engine's row limit (`JOIN_TOO_LARGE`).
+- A dataset cannot join itself, directly or through others (`JOIN_CYCLE`).
+
+## Push-down
+
+Adapters that support it run the leading transforms in the database instead of in memory:
+
+- **PostgreSQL:** filters, `select`, `aggregate` (sum, avg, min, max, count), `sort` and `limit`
+  become `WHERE`, `GROUP BY`, `ORDER BY` and `LIMIT` around your SQL, with values as parameters.
+- **MongoDB:** filters, `select`, `sort` and `limit` become `$match`, `$project`, `$sort` and
+  `$limit` stages.
+
+Push-down stops at the first transform the database would treat differently, and everything after
+it runs in memory, so the result is the same either way. Calculated fields and joins always run in
+memory. One difference: a mistyped field in a pushed MongoDB filter matches nothing instead of
+reporting `INVALID_FIELD_REFERENCE`.

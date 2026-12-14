@@ -37,3 +37,18 @@ jobs:
       - run: pnpm check
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+  gateway-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the gateway image
+        run: docker build -f docker/gateway.Dockerfile -t tauler-gateway:ci .
+      - name: Start it and check health and auth
+        run: |
+          cat > /tmp/gateway.json <<'JSON'
+          { "host": "0.0.0.0", "port": 4280, "auth": { "tokens": ["ci-token-0123456789abcdef"] }, "connections": {} }
+          JSON
+          docker run -d --name gw -p 4280:4280 -v /tmp/gateway.json:/etc/tauler/gateway.json:ro tauler-gateway:ci
+          for i in $(seq 1 30); do curl -sf http://localhost:4280/v1/health && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:4280/v1/capabilities)" = 401
+          test "$(docker exec gw whoami)" = node
