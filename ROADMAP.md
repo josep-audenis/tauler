@@ -9,10 +9,11 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 2     | Data engine: adapter protocol, DataFrame, memory/JSON/CSV adapters, transforms | **Done**             |
 | 3     | React viewer: grid layout, 7 widget types, formatting, themes, loading/error   | **Done**             |
 | 4     | Tauler Studio: visual editor with a schema-driven format pane                  | **Done** (first cut) |
-| 5     | Gateway + PostgreSQL / MongoDB / REST adapters                                 | Planned              |
-| 6     | CLI + MCP server                                                               | Planned              |
-| 7     | Variables, global filters, interactions, DuckDB                                | Planned              |
-| 8     | Public release: npm, docs site, playground                                     | Planned              |
+| 5     | Gateway + PostgreSQL / MongoDB / REST adapters                                 | **Done**             |
+| 6     | Report features: pages, slicers, global filters, interactions, more visuals    | Next                 |
+| 7     | CLI + MCP server                                                               | Planned              |
+| 8     | Analytics: calculated fields, DuckDB, push-down                                | Planned              |
+| 9     | Public release: npm, docs site, playground                                     | Planned              |
 
 ## Done
 
@@ -46,30 +47,51 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   hold a `file:` connection ref), localStorage autosave, open/export/new.
 - Playwright E2E for Workflow A (import CSV → chart → format → move → undo → export → reload →
   reopen) plus component tests for the editor.
+- **Gateway** (`@tauler/gateway`, [ADR-0008](docs/adr/0008-gateway.md)): Fastify service serving the
+  `DatasetProvider` protocol over HTTP (`/v1/datasets/run`, `/v1/sources/describe`,
+  `/v1/capabilities`). Connections and credentials live in server config (`{"$env": …}`), are
+  pinned per source (`UNKNOWN_CONNECTION`, `CONNECTION_ADAPTER_MISMATCH`) and are scrubbed from
+  every error. Bearer-token auth with per-connection `authorize` hooks (no auth only on loopback),
+  CORS allowlist, body limit, client disconnects cancel queries. `tauler-gateway` CLI.
+- **`createHttpProvider`** in `@tauler/data`: the browser-side client; the viewer and editor work
+  unchanged against a gateway.
+- **`@tauler/postgres`**: native SQL in a READ ONLY transaction, single statement, row limit pushed
+  into the query, server-side cancellation (`pg_cancel_backend`) and `statement_timeout`, type
+  mapping to logical types, discovery from `information_schema`.
+- **`@tauler/mongodb`**: aggregation pipelines with write/JavaScript/introspection operators
+  rejected at any depth (`$out`, `$merge`, `$function`, `$where`, …), server-side `$limit` and
+  `maxTimeMS`, abort via the driver, BSON → JSON values, sampled discovery.
+- **`rest` adapter** (`@tauler/data`): JSON APIs under a configured base URL; paths that leave it
+  (`..`, encoded dots, absolute URLs) and redirects are refused (SSRF boundary).
+- **Adapter contract checks** (`adapterContractProblems`, `frameProblems`) run against all six
+  adapters; PostgreSQL, MongoDB and gateway integration tests run against real servers
+  (`docker compose up` locally, service containers in CI).
+- `examples/gateway`: one dashboard mixing PostgreSQL and MongoDB through the gateway.
 
-## Next: rest of the first milestone
+## Next: phase 6 (report features)
 
-1. Report pages (tabs) and slicer/filter visuals, so a Studio report is more than one page
-   (depends on phase 7 variables for cross-filtering).
-2. Conditional formatting by gradient/scale (today: rule lists), more visuals (area/combo,
-   gauge, matrix).
-3. Editor polish: multi-select, snapping guides, copy/paste between dashboards, a field list
-   with drag-to-well.
+Power BI-style report building on top of the editor and formatting model:
+
+1. **Report pages** (tabs) in the document, with page-level layout and navigation.
+2. **Variables and global filters** with a dependency graph, so only affected datasets rerun;
+   filters reach adapters as parameters (SQL params, pipeline `$match`, REST query params).
+3. **Slicer visuals** (list, dropdown, date range) bound to variables; **cross-filtering** from
+   clicks on charts.
+4. **More visuals:** area/combo, gauge, matrix; **gradient conditional formatting** (scales,
+   today: rule lists).
+5. **Editor polish:** multi-select, snapping guides, copy/paste between dashboards, a field list
+   with drag-to-well; Studio connection to a gateway.
 
 ## Later phases (summary)
 
-- **5 – Gateway:** Fastify service implementing a `DatasetProvider` protocol over HTTP;
-  connection resolution from server config; PostgreSQL (read-only transactions), MongoDB
-  (aggregation pipelines), REST (allowlisted destinations, SSRF protection); auth hooks; adapter
-  contract test suite; real-database integration tests via local containers.
-- **6 – Agent interfaces:** CLI (`tauler dashboard validate|inspect|apply`, `--json` output,
+- **7 – Agent interfaces:** CLI (`tauler dashboard validate|inspect|apply`, `--json` output,
   exit codes) and MCP server (stdio) exposing discovery (sources, schemas, widget types), a
   generic validated `execute`/`transaction` tool with `dryRun` and `expectedRevision`, query
-  preview with row/time limits, undo. Both thin wrappers over the existing engines.
-- **7 – Analytics:** variables and global filters (dependency graph so only affected datasets
-  rerun), widget interactions, calculated fields with a safe expression language (no JS eval),
-  DuckDB/DuckDB-WASM for joins across sources.
-- **8 – Release:** npm publishing (verify scope availability first), docs site, playground,
+  preview with row/time limits, undo. Both thin wrappers over the existing engines; the MCP
+  server can reuse the gateway for data access.
+- **8 – Analytics:** calculated fields with a safe expression language (no JS eval), transform
+  push-down to adapters that declare it, DuckDB/DuckDB-WASM for joins across sources.
+- **9 – Release:** npm publishing (verify scope availability first), docs site, playground,
   Docker image for the gateway, release automation, benchmarks.
 
 ## Deliberately deferred
@@ -82,10 +104,18 @@ execution in documents.
 
 - Transforms are in-memory and row-based; large datasets should be aggregated at the source.
 - The example bundle is ~890 kB minified (~290 kB gzip), mostly ECharts and React; lazy-loading
-  chart renderers is a phase 8 task once real bundle measurements exist.
+  chart renderers is a phase 9 task once real bundle measurements exist.
 - Tables are not virtualized (first 200 rows shown by default).
-- The JSON adapter's `url` mode has no destination policy; do not expose it server-side until the
-  gateway adds one.
+- Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the
+  operator's config and are trusted; there is no DNS/IP allowlist against a config that points at
+  internal hosts. Documents can only choose among configured connections and REST paths below the
+  base URL.
+- The gateway has no rate limiting or per-user concurrency cap yet; put it behind a proxy that
+  provides them before exposing it publicly. PostgreSQL `int8`/`numeric` and MongoDB
+  `Decimal128`/`Long` become JS numbers (precision loss beyond ~15 digits).
+- PostgreSQL safety relies on READ ONLY transactions plus single-statement wrapping; connect as a
+  role that can only `SELECT` (the example does). MongoDB has no read-only transaction: connect as
+  a user with the `read` role.
 - Studio keeps imported files in one browser (IndexedDB); a document exported from it needs the
   same files re-imported, or a host resolver for its `file:` refs, elsewhere.
 - Bundle sizes: viewer example ~890 kB, Studio ~960 kB minified; no code splitting yet.

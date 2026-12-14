@@ -1,0 +1,16 @@
+# Local databases for integration tests and the gateway example. Not for production.
+#   docker compose up -d
+#   TAULER_PG_URL=postgres://tauler:tauler@localhost:55432/tauler TAULER_MONGO_URL=mongodb://localhost:27018 pnpm test
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tauler
+      POSTGRES_PASSWORD: tauler
+      POSTGRES_DB: tauler
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["./examples/gateway/seed/postgres.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
+  mongo:
+    image: mongo:8
+    ports: ["127.0.0.1:27018:27017"]
+    volumes: ["./examples/gateway/seed/mongo.js:/docker-entrypoint-initdb.d/seed.js:ro"]

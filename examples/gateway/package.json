@@ -1,0 +1,19 @@
+{
+  "name": "gateway-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5174",
+    "gateway": "node gateway.mjs",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@tauler/core": "workspace:*",
+    "@tauler/data": "workspace:*",
+    "@tauler/gateway": "workspace:*",
+    "@tauler/react": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

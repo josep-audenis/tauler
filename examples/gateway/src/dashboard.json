@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 1,
+  "id": "gateway-example",
+  "metadata": {
+    "title": "Sales and orders",
+    "description": "Sales from PostgreSQL and web-shop orders from MongoDB, served by the Tauler gateway."
+  },
+  "sources": {
+    "warehouse": {
+      "adapter": "postgres",
+      "connectionRef": "warehouse",
+      "title": "Warehouse (PostgreSQL)"
+    },
+    "shop": {
+      "adapter": "mongodb",
+      "connectionRef": "shop",
+      "title": "Web shop (MongoDB)"
+    }
+  },
+  "datasets": {
+    "monthly": {
+      "source": "warehouse",
+      "query": {
+        "sql": "select month, region, revenue from sales order by month, region"
+      }
+    },
+    "byRegion": {
+      "source": "warehouse",
+      "query": {
+        "sql": "select region, sum(revenue) as revenue, sum(orders) as orders from sales group by region order by revenue desc"
+      }
+    },
+    "channels": {
+      "source": "shop",
+      "query": {
+        "collection": "orders",
+        "pipeline": [
+          {
+            "$group": {
+              "_id": "$channel",
+              "revenue": {
+                "$sum": "$total"
+              },
+              "orders": {
+                "$sum": 1
+              }
+            }
+          },
+          {
+            "$replaceWith": {
+              "channel": "$_id",
+              "revenue": {
+                "$round": ["$revenue", 0]
+              },
+              "orders": "$orders"
+            }
+          },
+          {
+            "$sort": {
+              "revenue": -1
+            }
+          }
+        ]
+      }
+    },
+    "countries": {
+      "source": "shop",
+      "query": {
+        "collection": "orders",
+        "pipeline": [
+          {
+            "$group": {
+              "_id": "$customer.country",
+              "orders": {
+                "$sum": 1
+              },
+              "revenue": {
+                "$sum": "$total"
+              },
+              "avgItems": {
+                "$avg": "$items"
+              }
+            }
+          },
+          {
+            "$replaceWith": {
+              "country": "$_id",
+              "orders": "$orders",
+              "revenue": {
+                "$round": ["$revenue", 0]
+              },
+              "avgItems": {
+                "$round": ["$avgItems", 1]
+              }
+            }
+          },
+          {
+            "$sort": {
+              "revenue": -1
+            }
+          }
+        ]
+      }
+    }
+  },
+  "widgets": {
+    "revenue": {
+      "type": "kpi",
+      "title": "Store revenue",
+      "dataset": "byRegion",
+      "encoding": {
+        "value": {
+          "field": "revenue",
+          "title": "PostgreSQL, all regions"
+        }
+      },
+      "options": {
+        "value": {
+          "format": {
+            "style": "currency",
+            "currency": "EUR",
+            "decimals": 0
+          }
+        }
+      }
+    },
+    "webOrders": {
+      "type": "kpi",
+      "title": "Shop orders",
+      "dataset": "channels",
+      "encoding": {
+        "value": {
+          "field": "orders",
+          "title": "MongoDB, all channels"
+        }
+      }
+    },
+    "about": {
+      "type": "text",
+      "options": {
+        "content": "Each dataset keeps its native query: SQL for PostgreSQL, an aggregation pipeline for MongoDB. The gateway runs them read-only; this page never sees a credential."
+      }
+    },
+    "trend": {
+      "type": "line-chart",
+      "title": "Monthly revenue by region",
+      "dataset": "monthly",
+      "encoding": {
+        "x": {
+          "field": "month"
+        },
+        "y": {
+          "field": "revenue"
+        },
+        "series": {
+          "field": "region"
+        }
+      },
+      "options": {
+        "legend": {
+          "position": "bottom"
+        }
+      }
+    },
+    "channelShare": {
+      "type": "pie-chart",
+      "title": "Shop revenue by channel",
+      "dataset": "channels",
+      "encoding": {
+        "category": {
+          "field": "channel"
+        },
+        "value": {
+          "field": "revenue"
+        }
+      },
+      "options": {
+        "slices": {
+          "donut": true
+        }
+      }
+    },
+    "regions": {
+      "type": "bar-chart",
+      "title": "Revenue by region",
+      "dataset": "byRegion",
+      "encoding": {
+        "x": {
+          "field": "region"
+        },
+        "y": {
+          "field": "revenue"
+        }
+      }
+    },
+    "countryTable": {
+      "type": "table",
+      "title": "Shop orders by country",
+      "dataset": "countries"
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "columns": 12,
+    "rowHeight": 72,
+    "items": [
+      {
+        "widgetId": "revenue",
+        "x": 0,
+        "y": 0,
+        "w": 3,
+        "h": 2
+      },
+      {
+        "widgetId": "webOrders",
+        "x": 3,
+        "y": 0,
+        "w": 3,
+        "h": 2
+      },
+      {
+        "widgetId": "about",
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 2
+      },
+      {
+        "widgetId": "trend",
+        "x": 0,
+        "y": 2,
+        "w": 8,
+        "h": 4
+      },
+      {
+        "widgetId": "channelShare",
+        "x": 8,
+        "y": 2,
+        "w": 4,
+        "h": 4
+      },
+      {
+        "widgetId": "regions",
+        "x": 0,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      },
+      {
+        "widgetId": "countryTable",
+        "x": 6,
+        "y": 6,
+        "w": 6,
+        "h": 4
+      }
+    ]
+  }
+}

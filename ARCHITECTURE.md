@@ -7,20 +7,22 @@ developer gets. This file describes what exists; planned parts are marked _(plan
 ## Packages and dependencies
 
 ```
-                   examples/basic-dashboard        apps/studio (planned)
-                              │                              │
-                       @tauler/react  ── echarts             │
-                         │       │                           │
-              @tauler/data       │       @tauler/cli, @tauler/mcp, gateway (planned)
-                         │       │                │
-                         └── @tauler/core ── zod ─┘
+   apps/studio, examples/*                         @tauler/gateway ── fastify
+            │                                        │         │
+     @tauler/react ── echarts        @tauler/postgres ── pg    @tauler/mongodb ── mongodb
+        │      │                              │                      │
+        │   @tauler/data (adapters, engine, HTTP client) ◀───────────┘
+        │      │
+        └── @tauler/core ── zod                 @tauler/cli, @tauler/mcp (planned)
 ```
 
-| Package         | Depends on                              | Must not depend on                                  |
-| --------------- | --------------------------------------- | --------------------------------------------------- |
-| `@tauler/core`  | `zod`                                   | DOM, React, data access, chart libraries, Node APIs |
-| `@tauler/data`  | `@tauler/core` (peer), `zod`            | DOM, React                                          |
-| `@tauler/react` | core + data (peers), `react`, `echarts` | editor code (the viewer must stay light)            |
+| Package                               | Depends on                                      | Must not depend on                                  |
+| ------------------------------------- | ----------------------------------------------- | --------------------------------------------------- |
+| `@tauler/core`                        | `zod`                                           | DOM, React, data access, chart libraries, Node APIs |
+| `@tauler/data`                        | `@tauler/core` (peer), `zod`                    | DOM, React                                          |
+| `@tauler/react`                       | core + data (peers), `react`, `echarts`         | editor code (the viewer must stay light)            |
+| `@tauler/postgres`, `@tauler/mongodb` | core + data (peers), the driver, `zod`          | DOM, React                                          |
+| `@tauler/gateway`                     | core, data, postgres, mongodb, `fastify`, `zod` | DOM, React; never imported by browser code          |
 
 No circular dependencies. Packages import each other by name; the `@tauler/source` export
 condition resolves names to `src/` during development, tests and typechecking, and published
@@ -190,19 +192,34 @@ DashboardViewer ──runDataset(doc, id, {signal})──▶ DatasetProvider
 - **Transforms** run in memory, row-based. Fine for MVP-sized results; push-down to sources and
   DuckDB are roadmap items.
 
+### Gateway (`@tauler/gateway`, [ADR-0008](docs/adr/0008-gateway.md))
+
+```
+browser: DashboardViewer / DashboardEditor ── createHttpProvider ──HTTP──▶ gateway
+  POST /v1/datasets/run      { document, datasetId }  → { ok, frame, truncated } | { ok:false, errors }
+  POST /v1/sources/describe  { document, sourceId }   → { ok, description }      | { ok:false, errors }
+  GET  /v1/capabilities      adapters (+ query JSON Schemas), connection names
+gateway: parseDashboard → pin source to a configured connection (same adapter)
+         → authorize(request, action) → data engine (timeouts, row limit) → redact errors
+```
+
+HTTP status follows the first error (404 unknown dataset, 502 `QUERY_FAILED`, 504 timeout, 422
+other validation); the body is always the same `DatasetResult` shape the engine returns. A client
+disconnect aborts the query (PostgreSQL: `pg_cancel_backend`; MongoDB: driver abort).
+
 The viewer runs each referenced dataset once, keyed by its definition: layout or title edits do
 not refetch; superseded runs are aborted and their late results ignored.
 
 ## Interfaces
 
-| Interface                                       | Status            |
-| ----------------------------------------------- | ----------------- |
-| TypeScript SDK (`@tauler/core`, `@tauler/data`) | Implemented       |
-| React viewer (`@tauler/react`)                  | Implemented       |
-| Visual editor (Studio, `DashboardEditor`)       | Implemented       |
-| HTTP gateway                                    | Planned (phase 5) |
-| CLI                                             | Planned (phase 6) |
-| MCP server                                      | Planned (phase 6) |
+| Interface                                          | Status            |
+| -------------------------------------------------- | ----------------- |
+| TypeScript SDK (`@tauler/core`, `@tauler/data`)    | Implemented       |
+| React viewer (`@tauler/react`)                     | Implemented       |
+| Visual editor (Studio, `DashboardEditor`)          | Implemented       |
+| HTTP gateway (`@tauler/gateway`, `tauler-gateway`) | Implemented       |
+| CLI                                                | Planned (phase 7) |
+| MCP server                                         | Planned (phase 7) |
 
 All planned interfaces wrap the same `Dashboard` engine and data engine. None may implement its
 own mutation logic.
@@ -214,9 +231,13 @@ own mutation logic.
   render through React (escaped), table cells are strings.
 - Credentials and URLs live in the host's `ConnectionResolver`, not in documents. Connection
   config errors list problems without values.
-- The JSON adapter's `url` mode is for browser use and trusted host config. A server-side
-  gateway must add destination policies (SSRF), response-size limits beyond the current 50 MB
-  cap, and authorization (phase 5). Nothing server-side ships yet.
+- Gateway: documents may only name configured connections, for the adapter they are configured
+  for; destinations and credentials come from operator config. Errors are scrubbed of config
+  strings; logs carry no headers or bodies; bodies are capped (1 MiB default); CORS is an
+  allowlist; auth is required except on loopback (CLI). The REST adapter refuses paths outside its
+  base URL and redirects. Database writes are blocked by the adapters (READ ONLY transaction;
+  forbidden MongoDB operators) and should also be blocked by read-only database users.
+- Not yet: rate limiting, per-user concurrency caps, IP allowlists for configured destinations.
 - Agent-facing guarantees (least privilege, read-only defaults, audit) are designed into the
   command layer (structured errors, dry runs, revision checks, undo) but enforced only once the
   CLI/MCP exist.

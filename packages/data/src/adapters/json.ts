@@ -16,6 +16,17 @@ const QuerySchema = z.strictObject({
 
 export type JsonConfig = z.infer<typeof ConfigSchema>;
 
+/** Read a response body as JSON, refusing bodies over JSON_MAX_BYTES. */
+export async function readJson(response: Response, what: string): Promise<unknown> {
+  if (!response.ok) throw new Error(`Fetching ${what} failed: HTTP ${response.status}.`);
+  const length = Number(response.headers.get("content-length") ?? 0);
+  if (length > JSON_MAX_BYTES)
+    throw new Error(`${what} is ${length} bytes; limit is ${JSON_MAX_BYTES}.`);
+  const text = await response.text();
+  if (text.length > JSON_MAX_BYTES) throw new Error(`${what} exceeds ${JSON_MAX_BYTES} bytes.`);
+  return JSON.parse(text) as unknown;
+}
+
 function resolvePath(value: unknown, path: string | undefined): unknown {
   if (!path) return value;
   let current = value;
@@ -28,7 +39,7 @@ function resolvePath(value: unknown, path: string | undefined): unknown {
   return current;
 }
 
-function rowsAt(value: unknown, path: string | undefined): Row[] {
+export function rowsAt(value: unknown, path: string | undefined): Row[] {
   const target = resolvePath(value, path);
   if (!Array.isArray(target)) throw new Error(`Value at path "${path ?? ""}" is not an array.`);
   return target.map((item) =>
@@ -49,8 +60,8 @@ function findArrays(value: unknown, prefix: string, depth: number): string[] {
 
 /**
  * JSON documents: inline (`{ data }`) or fetched (`{ url }`). The URL comes from the host's
- * connection config, never from the dashboard document. Server-side use of `url` needs a
- * destination policy (SSRF); that belongs in the gateway (roadmap phase 5).
+ * connection config, never from the dashboard document. For APIs whose path or parameters vary per
+ * dataset, use the `rest` adapter, which pins every request to a configured base URL.
  */
 export const jsonAdapter = defineAdapter({
   id: "json",
@@ -71,13 +82,7 @@ export const jsonAdapter = defineAdapter({
       signal,
       ...(config.headers ? { headers: config.headers } : {}),
     });
-    if (!response.ok) throw new Error(`Fetching JSON failed: HTTP ${response.status}.`);
-    const length = Number(response.headers.get("content-length") ?? 0);
-    if (length > JSON_MAX_BYTES)
-      throw new Error(`JSON is ${length} bytes; limit is ${JSON_MAX_BYTES}.`);
-    const text = await response.text();
-    if (text.length > JSON_MAX_BYTES) throw new Error(`JSON exceeds ${JSON_MAX_BYTES} bytes.`);
-    return { value: JSON.parse(text) as unknown };
+    return { value: await readJson(response, "JSON") };
   },
   async discover({ value }) {
     return {

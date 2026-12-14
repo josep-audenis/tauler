@@ -21,13 +21,16 @@ through adapters that declare their capabilities. Humans and agents get the same
 
 ## What works today
 
-| Package                                                | What it does                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@tauler/core`](packages/core)                        | Document schema (Zod + JSON Schema), parsing/migration, reference and layout validation, 17 built-in commands (incl. `widget.changeType`), atomic transactions, undo/redo, revision checks, dry runs, widget metadata. No DOM, no React.                                                                       |
-| [`@tauler/data`](packages/data)                        | `DataFrame` with type inference, adapter protocol, `memory`, `json` and `csv` adapters, declarative transforms (select, rename, filter, sort, limit, aggregate), data engine with timeouts, cancellation, row limits, connection reuse.                                                                        |
-| [`@tauler/react`](packages/react)                      | `<DashboardViewer>`: CSS-grid layout, line/bar/scatter/pie charts (ECharts), KPI, table, text; Power BI-style formatting and report themes; per-widget loading/error states. `@tauler/react/editor`: `<DashboardEditor>` with drag/resize canvas, field wells and a format pane generated from widget schemas. |
-| [`apps/studio`](apps/studio)                           | Tauler Studio: browser-only visual editor. Import CSV/JSON, build and format visuals, autosave, export.                                                                                                                                                                                                        |
-| [`examples/basic-dashboard`](examples/basic-dashboard) | Local JSON file → adapter → document → viewer, with SDK-driven add/undo/redo/theme/import/export.                                                                                                                                                                                                              |
+| Package                                                                         | What it does                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@tauler/core`](packages/core)                                                 | Document schema (Zod + JSON Schema), parsing/migration, reference and layout validation, 17 built-in commands (incl. `widget.changeType`), atomic transactions, undo/redo, revision checks, dry runs, widget metadata. No DOM, no React.                                                                        |
+| [`@tauler/data`](packages/data)                                                 | `DataFrame` with type inference, adapter protocol, `memory`, `json`, `csv` and `rest` adapters, `createHttpProvider` (gateway client), adapter contract checks, declarative transforms (select, rename, filter, sort, limit, aggregate), data engine with timeouts, cancellation, row limits, connection reuse. |
+| [`@tauler/react`](packages/react)                                               | `<DashboardViewer>`: CSS-grid layout, line/bar/scatter/pie charts (ECharts), KPI, table, text; Power BI-style formatting and report themes; per-widget loading/error states. `@tauler/react/editor`: `<DashboardEditor>` with drag/resize canvas, field wells and a format pane generated from widget schemas.  |
+| [`@tauler/postgres`](packages/postgres) / [`@tauler/mongodb`](packages/mongodb) | Database adapters: native SQL / aggregation pipelines, read-only, row limits pushed to the server, server-side cancellation, schema discovery.                                                                                                                                                                  |
+| [`@tauler/gateway`](packages/gateway)                                           | Server that runs datasets for browsers so credentials never leave it: HTTP API, `tauler-gateway` CLI, token auth with per-connection hooks, error redaction, CORS allowlist.                                                                                                                                    |
+| [`apps/studio`](apps/studio)                                                    | Tauler Studio: browser-only visual editor. Import CSV/JSON, build and format visuals, autosave, export.                                                                                                                                                                                                         |
+| [`examples/gateway`](examples/gateway)                                          | One dashboard mixing PostgreSQL and MongoDB through the gateway, edited in the browser.                                                                                                                                                                                                                         |
+| [`examples/basic-dashboard`](examples/basic-dashboard)                          | Local JSON file → adapter → document → viewer, with SDK-driven add/undo/redo/theme/import/export.                                                                                                                                                                                                               |
 
 Package names are provisional; npm scope availability has not been verified.
 
@@ -42,6 +45,28 @@ pnpm example    # SDK + viewer example
 pnpm check      # lint + typecheck + test + build
 pnpm test:e2e   # Playwright (needs `npx playwright install chromium` once)
 ```
+
+### Live databases through the gateway
+
+```sh
+docker compose up -d                          # PostgreSQL + MongoDB with sample data
+pnpm build
+pnpm --filter gateway-example gateway         # gateway on http://127.0.0.1:4280
+pnpm --filter gateway-example dev             # http://localhost:5174
+```
+
+In your own app, point any viewer or editor at a gateway:
+
+```tsx
+const provider = createHttpProvider({
+  url: "https://data.example.com",
+  headers: { authorization: `Bearer ${token}` },
+});
+<DashboardViewer document={doc} provider={provider} />;
+```
+
+and run `tauler-gateway --config tauler-gateway.json` with connections such as
+`{ "warehouse": { "adapter": "postgres", "config": { "connectionString": { "$env": "PG_URL" } } } }`.
 
 ### Change a dashboard from code
 
@@ -111,7 +136,7 @@ serve data from its own backend without using Tauler's adapters at all.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): packages, document model, commands, data protocol, security.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
-- [docs/adr](docs/adr): architecture decision records (0007: formatting model).
+- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md).
 
