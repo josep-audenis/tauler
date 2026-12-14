@@ -200,8 +200,9 @@ serve data from its own backend without using Tauler's adapters at all.
 ## Learn more
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): packages, document model, commands, data protocol, security.
-- [apps/docs](apps/docs): the docs site (`pnpm --filter @tauler/docs dev`), with the playground
-  built in by `pnpm build:site`.
+- [tauler.josepaudenis.com](https://tauler.josepaudenis.com): the docs site and
+  [playground](https://tauler.josepaudenis.com/playground/), built from [apps/docs](apps/docs)
+  (`pnpm --filter @tauler/docs dev`) by `pnpm build:site`.
 - [docker/gateway.Dockerfile](docker/gateway.Dockerfile): the gateway as a container image.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
 - [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics).

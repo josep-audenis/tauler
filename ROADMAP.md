@@ -113,20 +113,21 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 
 ## Phase 9 (release), in progress
 
-Built, not yet live:
+Done:
 
 - Release tooling: package metadata, Changesets versioning, release workflow with npm trusted
   publishing (see CONTRIBUTING.md).
 - **Docs site** (`apps/docs`, VitePress) with the **playground** (Tauler Studio, browser-only) at
-  `/playground/`, built by `pnpm build:site` and deployed to GitHub Pages by the Site workflow.
+  `/playground/`, built by `pnpm build:site` and deployed by the Site workflow to GitHub Pages at
+  [tauler.josepaudenis.com](https://tauler.josepaudenis.com) (DNS on Cloudflare).
 - **Gateway Docker image** (`docker/gateway.Dockerfile`): non-root, read-only config mount,
   health check; CI builds it and checks health, auth and the user.
 - **Benchmarks**: `pnpm bench` times the in-memory transforms on 100k rows.
 - ECharts is loaded with the first chart (initial bundle 968 → 394 kB minified for the basic
   example). E2E now runs against a production build of Studio.
 
-Left, needing the maintainer: reserve the `@tauler` npm scope and publish; enable GitHub Pages
-(Settings → Pages → GitHub Actions); decide whether to publish the image to a registry (GHCR).
+Left, needing the maintainer: reserve the `@tauler` npm scope and publish; decide whether to
+publish the gateway image to a registry (GHCR).
 
 Analytics left for later:
 
