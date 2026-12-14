@@ -7,6 +7,9 @@ structural changes and [ROADMAP.md](ROADMAP.md) for what is next.
 ## Commands
 
 - `pnpm install` — fresh checkout or worktree.
+- `docker compose up -d` then `TAULER_PG_URL=postgres://tauler:tauler@localhost:55432/tauler
+  TAULER_MONGO_URL=mongodb://localhost:27018 pnpm test` — includes database integration tests
+  (skipped when the variables are unset; CI always sets them).
 - `pnpm check` — lint + typecheck + test + build. Must be green before you call anything done.
 - `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm dev` (Studio),
   `pnpm example` (viewer example), `pnpm test:e2e` (Playwright; stop other Studio dev servers first,
@@ -15,7 +18,10 @@ structural changes and [ROADMAP.md](ROADMAP.md) for what is next.
 ## Package boundaries
 
 - `packages/core`: no DOM, no React, no I/O, no Node-only APIs. Only dependency: zod.
-- `packages/data`: no DOM, no React. Adapters validate their own config and query.
+- `packages/data`: no DOM, no React, no Node-only APIs (it runs in browsers). Adapters validate
+  their own config and query and must pass `adapterContractProblems`.
+- `packages/postgres`, `packages/mongodb`, `packages/gateway`: Node only. Database adapters must
+  stay read-only (tests prove it against real servers); never return or log config values.
 - `packages/react`: rendering only. No mutation logic; the editor (`src/editor`, entry
   `@tauler/react/editor`) only issues commands, and viewer code must never import it.
 - Formatting options belong in the widget's Zod options schema with `.meta({ title, control })`;

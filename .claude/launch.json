@@ -12,6 +12,18 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@tauler/studio", "dev", "--port", "5180", "--strictPort"],
       "port": 5180
+    },
+    {
+      "name": "gateway-server",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "gateway-example", "gateway"],
+      "port": 4280
+    },
+    {
+      "name": "gateway-example",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "gateway-example", "dev", "--strictPort"],
+      "port": 5174
     }
   ]
 }

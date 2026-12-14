@@ -16,6 +16,8 @@ export {
 } from "./adapters/csv.js";
 export { JSON_MAX_BYTES, type JsonConfig, jsonAdapter } from "./adapters/json.js";
 export { type MemoryTables, memoryAdapter } from "./adapters/memory.js";
+export { type RestConfig, type RestQuery, restAdapter, restUrl } from "./adapters/rest.js";
+export { adapterContractProblems, type ContractCase, frameProblems } from "./contract.js";
 export {
   type ConnectionResolver,
   createDataEngine,
@@ -36,4 +38,5 @@ export {
   sliceFrame,
   toRows,
 } from "./frame.js";
+export { createHttpProvider, type HttpProviderOptions } from "./http.js";
 export { aggregateValues, applyTransforms, TransformError } from "./transforms.js";

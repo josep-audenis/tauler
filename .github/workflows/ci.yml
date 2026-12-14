@@ -6,6 +6,26 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tauler
+          POSTGRES_PASSWORD: tauler
+          POSTGRES_DB: tauler
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tauler" --health-interval 2s --health-timeout 5s --health-retries 30
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'" --health-interval 2s
+          --health-timeout 5s --health-retries 30
+    env:
+      # Integration tests for the PostgreSQL/MongoDB adapters and the gateway run only when set.
+      TAULER_PG_URL: postgres://tauler:tauler@localhost:5432/tauler
+      TAULER_MONGO_URL: mongodb://localhost:27017
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

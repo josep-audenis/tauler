@@ -1,0 +1,45 @@
+{
+  "name": "@tauler/postgres",
+  "version": "0.1.0",
+  "description": "PostgreSQL adapter for Tauler: read-only native SQL with row limits, timeouts and schema discovery.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@tauler/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "pg": "^8.16.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@tauler/core": "workspace:*",
+    "@tauler/data": "workspace:*"
+  },
+  "devDependencies": {
+    "@tauler/core": "workspace:*",
+    "@tauler/data": "workspace:*",
+    "@types/pg": "^8.15.0"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  }
+}
