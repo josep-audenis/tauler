@@ -13,7 +13,7 @@ Thanks for your interest. Tauler is early; issues describing use cases are as va
 
 - `pnpm --filter @tauler/docs dev` serves the docs (`apps/docs`, VitePress) with live reload.
   `pnpm build:site` builds them with the playground (Tauler Studio) under `/playground/`; the
-  Site workflow deploys that to GitHub Pages on every push to `main`.
+  Cloudflare Pages project `tauler` builds and deploys that on every push to `main`.
 - `pnpm bench` times the in-memory transforms on 100k rows. Compare runs on the same machine.
 
 ## Releasing
