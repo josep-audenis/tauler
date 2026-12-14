@@ -1,37 +1,84 @@
-# Tauler
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/tauler-lockup-reversed.svg">
+    <img src="docs/brand/tauler-lockup.svg" alt="Tauler" height="64">
+  </picture>
+</h1>
 
-**The open-source dashboard framework for humans and AI agents.**
+<p align="center"><strong>The open-source dashboard framework for humans and AI agents.</strong></p>
+
+<p align="center">
+  <a href="#quick-start-from-source">Quick start</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="docs/adr">Decisions</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
 _Tauler_ is Catalan for "board". It is a headless dashboard engine plus the pieces around it:
 a portable JSON dashboard document, a validated command API for changing it, a data-source
 protocol that does not assume SQL, and React components that render it. The same commands serve a
 visual editor, a script, a CLI or an AI agent.
 
-> **Status: early development (v0.1, unreleased).** The headless core, the data layer with memory
-> and JSON adapters, and a read-only React viewer work end to end. The visual editor (Tauler
-> Studio), CLI, MCP server, gateway and database connectors are **planned, not built**. See
-> [ROADMAP.md](ROADMAP.md).
+> [!NOTE]
+> **Early development (v0.1, unreleased).** The core, data layer, database adapters, gateway,
+> React viewer and editor, Tauler Studio, CLI and MCP server work end to end (some as a first
+> cut). The public release (npm packages, docs site, playground) is **planned, not built**, and
+> package names are provisional. See [ROADMAP.md](ROADMAP.md).
 
 ## Why
 
 Most dashboard tools are applications first: tied to SQL, hard to embed, hard to drive from code,
-and with AI bolted on. Tauler starts from the document instead. A dashboard is a declarative,
-versioned, Git-friendly JSON file; every change is a validated, undoable command; data comes
-through adapters that declare their capabilities. Humans and agents get the same interface.
+and with AI bolted on. Tauler starts from the document instead.
+
+- **A dashboard is a file.** Declarative, versioned, Git-friendly JSON with a JSON
+  Schema. Review it in a pull request, generate it from a script.
+- **Every change is a command.** Validated, atomic, undoable and checked against the revision it
+  was made on. Failures are structured issues a program or an agent can act on.
+- **Data stays where it lives.** Adapters declare what they can do and transforms push down to
+  the source; the gateway keeps credentials on the server.
+- **Humans and agents share one interface.** Studio, the SDK, the CLI and the MCP server all send
+  the same commands.
+- **It looks like your product.** Every colour, font, radius and gap in the viewer is a
+  `--tauler-*` CSS custom property, and report themes (palette, fonts, colours) are document data.
 
 ## What works today
 
-| Package                                                                         | What it does                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`@tauler/core`](packages/core)                                                 | Document schema (Zod + JSON Schema), parsing/migration, reference and layout validation, 24 built-in commands (incl. `widget.changeType`, pages, variables), atomic transactions, undo/redo, revision checks, dry runs, widget metadata. No DOM, no React.                                                                                                                                             |
-| [`@tauler/data`](packages/data)                                                 | `DataFrame` with type inference, adapter protocol, `memory`, `json`, `csv` and `rest` adapters, `createHttpProvider` (gateway client), adapter contract checks, declarative transforms (select, rename, filter, sort, limit, aggregate, calculate with a safe expression language, join across sources) with adapter push-down, data engine with timeouts, cancellation, row limits, connection reuse. |
-| [`@tauler/react`](packages/react)                                               | `<DashboardViewer>`: CSS-grid layout, report pages, line/bar/scatter/pie charts (ECharts), KPI, gauge, table, text, slicers; variables with cross-filtering on click; Power BI-style formatting, colour scales and report themes; per-widget loading/error states. `@tauler/react/editor`: `<DashboardEditor>` with drag/resize canvas, field wells and a format pane generated from widget schemas.   |
-| [`@tauler/postgres`](packages/postgres) / [`@tauler/mongodb`](packages/mongodb) | Database adapters: native SQL / aggregation pipelines, read-only, row limits pushed to the server, server-side cancellation, schema discovery.                                                                                                                                                                                                                                                         |
-| [`@tauler/gateway`](packages/gateway)                                           | Server that runs datasets for browsers so credentials never leave it: HTTP API, `tauler-gateway` CLI, token auth with per-connection hooks, error redaction, CORS allowlist.                                                                                                                                                                                                                           |
-| [`@tauler/cli`](packages/cli)                                                   | `tauler` command line (validate, inspect, apply commands, JSON Schemas, dataset previews; `--json`, stable exit codes) and an MCP server so AI agents can inspect and edit dashboards through validated, undoable commands and preview data through a gateway.                                                                                                                                         |
-| [`apps/studio`](apps/studio)                                                    | Tauler Studio: browser-only visual editor. Import CSV/JSON, build and format visuals, autosave, export.                                                                                                                                                                                                                                                                                                |
-| [`examples/gateway`](examples/gateway)                                          | A two-page report on PostgreSQL and MongoDB through the gateway, with a slicer that reaches SQL as a parameter, edited in the browser.                                                                                                                                                                                                                                                                 |
-| [`examples/basic-dashboard`](examples/basic-dashboard)                          | Local JSON file → adapter → document → viewer, with SDK-driven add/undo/redo/theme/import/export.                                                                                                                                                                                                                                                                                                      |
+### Packages
+
+- [`@tauler/core`](packages/core): document schema (Zod + JSON Schema), parsing and migration,
+  reference and layout validation, 24 built-in commands (incl. `widget.changeType`, pages,
+  variables), atomic transactions, undo/redo, revision checks, dry runs, widget metadata. No DOM,
+  no React.
+- [`@tauler/data`](packages/data): `DataFrame` with type inference; adapter protocol; `memory`,
+  `json`, `csv` and `rest` adapters; `createHttpProvider` (gateway client); adapter contract
+  checks; declarative transforms (select, rename, filter, sort, limit, aggregate, calculate with a
+  safe expression language, join across sources) with adapter push-down; a data engine with
+  timeouts, cancellation, row limits and connection reuse.
+- [`@tauler/react`](packages/react): `<DashboardViewer>` with CSS-grid layout, report pages,
+  line/bar/scatter/pie charts (ECharts), KPI, gauge, table, text and slicers; variables with
+  cross-filtering on click; Power BI-style formatting, colour scales and report themes;
+  per-widget loading and error states. `@tauler/react/editor`: `<DashboardEditor>` with a
+  drag/resize canvas, field wells and a format pane generated from widget schemas.
+- [`@tauler/postgres`](packages/postgres) and [`@tauler/mongodb`](packages/mongodb): database
+  adapters with native SQL / aggregation pipelines, read-only, row limits pushed to the server,
+  server-side cancellation, schema discovery.
+- [`@tauler/gateway`](packages/gateway): a server that runs datasets for browsers so credentials
+  never leave it. HTTP API, `tauler-gateway` CLI, token auth with per-connection hooks, error
+  redaction, CORS allowlist.
+- [`@tauler/cli`](packages/cli): the `tauler` command line (validate, inspect, apply commands,
+  JSON Schemas, dataset previews; `--json`, stable exit codes) and an MCP server so AI agents can
+  inspect and edit dashboards through validated, undoable commands and preview data through a
+  gateway.
+
+### Apps and examples
+
+- [`apps/studio`](apps/studio): Tauler Studio, a browser-only visual editor. Import CSV/JSON,
+  build and format visuals, autosave, export.
+- [`examples/gateway`](examples/gateway): a two-page report on PostgreSQL and MongoDB through the
+  gateway, with a slicer that reaches SQL as a parameter, edited in the browser.
+- [`examples/basic-dashboard`](examples/basic-dashboard): local JSON file → adapter → document →
+  viewer, with SDK-driven add/undo/redo/theme/import/export.
 
 Package names are provisional until the `@tauler` npm scope is reserved (unclaimed as of
 2026-12-14).
@@ -157,6 +204,7 @@ serve data from its own backend without using Tauler's adapters at all.
 - [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md).
+- [docs/brand](docs/brand): the logo as SVG (lockup, mark, wordmark, app icon; light and dark).
 
 ## License
 
