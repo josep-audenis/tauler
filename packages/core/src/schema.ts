@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EXPRESSION_FUNCTIONS } from "./expression.js";
 import { ThemeSchema, WidgetStyleSchema } from "./format.js";
 
 /** Current dashboard document format version. Bump it together with a migration in migrate.ts. */
@@ -70,6 +71,32 @@ export const TransformSchema = z.discriminatedUnion("type", [
       .min(1),
   }),
   z.strictObject({ type: z.literal("limit"), count: z.int().min(0) }),
+  z.strictObject({
+    type: z.literal("calculate"),
+    /** Name of the new (or replaced) field. */
+    as: z.string().min(1).max(200),
+    /** Safe expression over the row's fields, e.g. "if(orders > 0, revenue / orders, null)". */
+    expression: z
+      .string()
+      .min(1)
+      .max(2000)
+      .describe(
+        `Fields by name or [name with spaces]; numbers, 'strings', true/false/null; + - * / %, = != < <= > >=, and/or/not; functions: ${EXPRESSION_FUNCTIONS.join(", ")}.`,
+      ),
+  }),
+  z.strictObject({
+    type: z.literal("join"),
+    /** The other dataset (any source): joins combine data across databases and files. */
+    dataset: IdSchema,
+    on: z
+      .array(z.strictObject({ left: z.string().min(1), right: z.string().min(1) }))
+      .min(1)
+      .max(8),
+    /** inner (default): matching rows only. left: keep every row of this dataset. */
+    how: z.enum(["inner", "left"]).optional(),
+    /** Fields to take from the other dataset; default all but the join keys. */
+    fields: z.array(z.string().min(1)).max(200).optional(),
+  }),
   z.strictObject({
     type: z.literal("aggregate"),
     groupBy: z.array(z.string().min(1)),

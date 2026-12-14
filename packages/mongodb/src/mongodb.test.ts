@@ -1,9 +1,49 @@
-import { adapterContractProblems, frameProblems } from "@tauler/data";
+import type { Transform } from "@tauler/core";
+import { adapterContractProblems, applyTransforms, frameProblems } from "@tauler/data";
 import { Decimal128, Long, MongoClient, ObjectId } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { forbiddenOperator, mongodbAdapter, plain } from "./index.js";
+import { forbiddenOperator, mongodbAdapter, plain, pushDownPipeline } from "./index.js";
 
 const uri = process.env.TAULER_MONGO_URL;
+
+const CASES: Transform[][] = [
+  [
+    { type: "filter", field: "qty", operator: "gt", value: 2 },
+    { type: "sort", by: [{ field: "qty", order: "desc" }, { field: "id" }] },
+  ],
+  [
+    { type: "filter", field: "region", operator: "neq", value: "north" },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+  [
+    { type: "filter", field: "region", operator: "in", value: ["north", "south"] },
+    { type: "select", fields: ["id", "region"] },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+  [
+    { type: "filter", field: "qty", operator: "isNull" },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+  [
+    { type: "sort", by: [{ field: "qty" }, { field: "id" }] },
+    { type: "limit", count: 4 },
+  ],
+  [{ type: "sort", by: [{ field: "qty", order: "desc" }, { field: "id" }] }],
+  // Partly pushed: the calculate and everything after it runs in memory.
+  [
+    { type: "filter", field: "qty", operator: "notNull" },
+    { type: "calculate", as: "double", expression: "qty * 2" },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+];
+const ROWS = [
+  { id: 1, region: "north", qty: 5 },
+  { id: 2, region: "south", qty: null },
+  { id: 3, region: null, qty: 1 },
+  { id: 4, region: "east", qty: 3 },
+  { id: 5, region: "north", qty: 3 },
+  { id: 6, region: "south", qty: 8 },
+];
 
 describe("query validation (no server)", () => {
   it.each([
@@ -56,6 +96,29 @@ describe("query validation (no server)", () => {
   });
 });
 
+it("pushes plain transforms as pipeline stages and never operator-like names", () => {
+  const base = mongodbAdapter.querySchema.parse({ collection: "c" });
+  const { query, consumed } = pushDownPipeline(base, [
+    { type: "filter", field: "a", operator: "in", value: ["x", "y"] },
+    { type: "select", fields: ["a"] },
+    { type: "limit", count: 3 },
+    { type: "filter", field: "a", operator: "eq", value: "x" },
+  ]);
+  expect(consumed).toBe(3);
+  expect(query.pipeline).toEqual([
+    { $match: { a: { $in: ["x", "y"] } } },
+    { $project: { _id: 0, a: 1 } },
+    { $limit: 3 },
+  ]);
+  for (const t of [
+    { type: "filter", field: "$where", operator: "eq", value: 1 },
+    { type: "filter", field: "a.b", operator: "eq", value: 1 },
+    { type: "filter", field: "a", operator: "eq", value: { $gt: "" } },
+    { type: "aggregate", groupBy: ["a"], measures: [{ operation: "count", as: "n" }] },
+  ] as Transform[])
+    expect(pushDownPipeline(base, [t]).consumed).toBe(0);
+});
+
 describe.skipIf(!uri)("mongodb (integration, TAULER_MONGO_URL)", () => {
   const database = `tauler_test_${process.pid}`;
   // Created in beforeAll: a skipped suite still runs this body, and the URI may be unset.
@@ -86,6 +149,31 @@ describe.skipIf(!uri)("mongodb (integration, TAULER_MONGO_URL)", () => {
     await mongodbAdapter.disconnect?.(connection);
     await admin.db(database).dropDatabase();
     await admin.close();
+  });
+
+  it("gives the same rows with push-down as fully in memory", async () => {
+    await admin
+      .db(database)
+      .collection("items")
+      .insertMany(ROWS.map((r) => ({ ...r })));
+    const base = mongodbAdapter.querySchema.parse({
+      collection: "items",
+      pipeline: [{ $project: { _id: 0 } }],
+    });
+    for (const transforms of CASES) {
+      const memory = applyTransforms(
+        await mongodbAdapter.query(connection, base, { signal: signal(), maxRows: 100 }),
+        transforms,
+      );
+      const pushed = pushDownPipeline(base, transforms);
+      expect(pushed.consumed).toBeGreaterThan(0);
+      const frame = applyTransforms(
+        await mongodbAdapter.query(connection, pushed.query, { signal: signal(), maxRows: 100 }),
+        transforms.slice(pushed.consumed),
+      );
+      expect(frame.columns, JSON.stringify(transforms)).toEqual(memory.columns);
+    }
+    await admin.db(database).collection("items").drop(); // keeps the discovery test's view intact
   });
 
   it("conforms to the adapter contract", async () => {

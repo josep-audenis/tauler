@@ -12,7 +12,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 5     | Gateway + PostgreSQL / MongoDB / REST adapters                                 | **Done**             |
 | 6     | Report features: pages, variables, slicers, cross-filtering, gauge, scales     | **Done** (first cut) |
 | 7     | CLI + MCP server                                                               | **Done** (first cut) |
-| 8     | Analytics: calculated fields, DuckDB, push-down                                | Planned              |
+| 8     | Analytics: calculated fields, joins across sources, push-down                  | **Done** (first cut) |
 | 9     | Public release: npm, docs site, playground                                     | Planned              |
 
 ## Done
@@ -104,10 +104,22 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - Data access only through a gateway: a running one (`--gateway`) or one started in-process from
   its config file (`--config`), so agents get the gateway's read-only, credential-free guarantees.
 - `describeCommands()` in core: every command's payload as JSON Schema.
+- **Analytics** ([ADR-0011](docs/adr/0011-analytics.md)): `calculate` transform with a safe
+  expression language (parser + AST walker, no eval, whitelisted functions, SQL-like nulls);
+  `join` transform combining datasets from any sources (inner/left hash join, row-capped,
+  cycle-checked); adapter `pushDown` hook, implemented by PostgreSQL (WHERE/GROUP BY/ORDER BY/LIMIT
+  in parameterized SQL) and MongoDB (`$match`/`$project`/`$sort`/`$limit`), with equivalence
+  tests against live databases.
 
-## Next: phase 8 (analytics)
+## Next: phase 9 (release)
 
-See the summary below. Report features left for later:
+See the summary below. Analytics left for later:
+
+- DuckDB / DuckDB-WASM, once profiling shows in-memory joins are the bottleneck.
+- Pushing `calculate` and `join` into SQL; aggregate push-down for MongoDB (`$group`).
+- Expression functions for dates beyond year/month/day, and a formula editor with completion.
+
+Report features left for later:
 
 - **Visuals:** area/combo, matrix (pivot), date-range slicer.
 - **Editor polish:** multi-select, snapping guides, copy/paste between dashboards, drag-to-well
@@ -119,8 +131,6 @@ See the summary below. Report features left for later:
 
 - **Agent interfaces, later:** MCP over HTTP, per-tool permission policies, a persistent audit
   log, MCP resources/prompts for dashboard authoring.
-- **8 – Analytics:** calculated fields with a safe expression language (no JS eval), transform
-  push-down to adapters that declare it, DuckDB/DuckDB-WASM for joins across sources.
 - **9 – Release:** npm publishing (verify scope availability first), docs site, playground,
   Docker image for the gateway, release automation, benchmarks.
 
@@ -132,7 +142,8 @@ execution in documents.
 
 ## Known limitations
 
-- Transforms are in-memory and row-based; large datasets should be aggregated at the source.
+- Transforms that are not pushed down run in memory, row-based; joins are in-memory hash joins
+  capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
 - The example bundle is ~890 kB minified (~290 kB gzip), mostly ECharts and React; lazy-loading
   chart renderers is a phase 9 task once real bundle measurements exist.
 - Tables are not virtualized (first 200 rows shown by default).

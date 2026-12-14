@@ -1,3 +1,4 @@
+import type { Transform } from "@tauler/core";
 import type { DataFrame, Field, LogicalType } from "@tauler/data";
 import { defineAdapter } from "@tauler/data";
 import pg from "pg";
@@ -65,6 +66,100 @@ const types = {
 } as pg.CustomTypesConfig;
 
 /** Wrapped so the row limit is enforced by the database; the newline ends a trailing `--` comment. */
+type Param = z.output<typeof QuerySchema>["params"][number];
+const isScalar = (v: unknown): v is string | number | boolean =>
+  typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+const AGGREGATES: Partial<Record<string, (field: string | undefined) => string>> = {
+  sum: (f) => `sum(${ident(f ?? "")})`,
+  avg: (f) => `avg(${ident(f ?? "")})`,
+  min: (f) => `min(${ident(f ?? "")})`,
+  max: (f) => `max(${ident(f ?? "")})`,
+  count: (f) => (f ? `count(${ident(f)})` : "count(*)"),
+};
+
+/**
+ * Fold leading transforms into one statement around the dataset's SQL:
+ * filters → WHERE, then select or aggregate → SELECT list / GROUP BY, then one sort → ORDER BY,
+ * then LIMIT. Stops at the first transform that does not fit that order or whose SQL meaning
+ * would differ from the in-memory transform (first/last, comparisons with null, …). Values are
+ * parameters; identifiers are quoted.
+ */
+export function pushDownSql(
+  query: z.output<typeof QuerySchema>,
+  transforms: readonly Transform[],
+): { query: z.output<typeof QuerySchema>; consumed: number } {
+  const params: Param[] = [...query.params];
+  const param = (value: Param) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const where: string[] = [];
+  let columns = "*";
+  let groupBy: string[] | undefined;
+  let orderBy: string | undefined;
+  let limit: string | undefined;
+  let phase = 0; // 0 filters, 1 after select/aggregate, 2 after sort, 3 after limit
+  let consumed = 0;
+  for (const t of transforms) {
+    if (t.type === "filter" && phase === 0) {
+      const f = ident(t.field);
+      const v = t.value;
+      if (t.operator === "isNull") where.push(`${f} is null`);
+      else if (t.operator === "notNull") where.push(`${f} is not null`);
+      else if (t.operator === "eq" && (v === null || isScalar(v)))
+        where.push(v === null ? `${f} is null` : `${f} = ${param(v)}`);
+      // In memory, neq keeps nulls (null !== "x").
+      else if (t.operator === "neq" && (v === null || isScalar(v)))
+        where.push(v === null ? `${f} is not null` : `(${f} <> ${param(v)} or ${f} is null)`);
+      else if (t.operator === "in" && Array.isArray(v) && v.every(isScalar))
+        where.push(`${f} = any(${param(v)})`);
+      else if (["gt", "gte", "lt", "lte"].includes(t.operator) && isScalar(v))
+        where.push(
+          `${f} ${{ gt: ">", gte: ">=", lt: "<", lte: "<=" }[t.operator as "gt"]} ${param(v)}`,
+        );
+      else break;
+    } else if (t.type === "select" && phase === 0) {
+      columns = t.fields.map(ident).join(", ");
+      phase = 1;
+    } else if (
+      t.type === "aggregate" &&
+      phase === 0 &&
+      t.measures.every((m) => AGGREGATES[m.operation])
+    ) {
+      groupBy = t.groupBy.map(ident);
+      columns = [
+        ...groupBy,
+        ...t.measures.map(
+          (m) =>
+            `${(AGGREGATES[m.operation] as (f?: string) => string)(m.field)} as ${ident(m.as)}`,
+        ),
+      ].join(", ");
+      phase = 1;
+    } else if (t.type === "sort" && phase <= 1) {
+      // PostgreSQL's defaults match the in-memory sort: nulls last ascending, first descending.
+      orderBy = t.by
+        .map((b) => `${ident(b.field)} ${b.order === "desc" ? "desc" : "asc"}`)
+        .join(", ");
+      phase = 2;
+    } else if (t.type === "limit" && phase <= 2) {
+      limit = param(t.count);
+      phase = 3;
+    } else break;
+    consumed++;
+  }
+  if (consumed === 0) return { query, consumed };
+  const sql = [
+    `select ${columns} from (\n${query.sql.trim().replace(/;\s*$/, "")}\n) as tauler_base`,
+    where.length ? `where ${where.join(" and ")}` : "",
+    groupBy?.length ? `group by ${groupBy.join(", ")}` : "",
+    orderBy ? `order by ${orderBy}` : "",
+    limit ? `limit ${limit}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return { query: { sql, params }, consumed };
+}
+
 export function limitedSql(sql: string, paramCount: number): string {
   return `select * from (\n${sql.trim().replace(/;\s*$/, "")}\n) as tauler_query limit $${paramCount + 1}`;
 }
@@ -154,6 +249,7 @@ export const postgresAdapter = defineAdapter({
   },
   configSchema: ConfigSchema,
   querySchema: QuerySchema,
+  pushDown: pushDownSql,
   async connect(config: z.output<typeof ConfigSchema>) {
     const pool = new pg.Pool({
       connectionString: config.connectionString,

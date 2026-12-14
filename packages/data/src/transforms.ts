@@ -1,4 +1,11 @@
-import type { AggregateOperation, ComparisonOperator, Transform } from "@tauler/core";
+import {
+  type AggregateOperation,
+  type ComparisonOperator,
+  evaluateExpression,
+  expressionFields,
+  parseExpression,
+  type Transform,
+} from "@tauler/core";
 import { type DataFrame, fromRows, type Row, toRows } from "./frame.js";
 
 /** Thrown for transforms that reference missing fields; the engine reports it as a structured issue. */
@@ -11,6 +18,26 @@ export class TransformError extends Error {
     super(`Transform ${index}: field "${field}" does not exist.`);
     this.name = "TransformError";
   }
+}
+
+/** A join would produce more rows than the engine allows. */
+export class JoinTooLargeError extends Error {
+  constructor(
+    readonly index: number,
+    readonly maxRows: number,
+  ) {
+    super(
+      `Transform ${index}: the join produces more than ${maxRows} rows. Filter or aggregate first.`,
+    );
+    this.name = "JoinTooLargeError";
+  }
+}
+
+export interface TransformContext {
+  /** Results of the datasets this one joins, by dataset id. */
+  datasets?: Readonly<Record<string, DataFrame>>;
+  /** Upper bound for rows a join may produce. */
+  maxRows?: number;
 }
 
 function compare(a: unknown, b: unknown): number {
@@ -68,9 +95,14 @@ function aggregate(values: unknown[], operation: AggregateOperation): unknown {
 /** Public so the KPI widget and others aggregate exactly like the `aggregate` transform. */
 export { aggregate as aggregateValues };
 
-// shortcut: row-based, in memory, single-threaded. Fine for MVP-sized results; push work to the
-// source or DuckDB (roadmap phase 7) when profiling says so.
-export function applyTransforms(frame: DataFrame, transforms: readonly Transform[]): DataFrame {
+// shortcut: row-based, in memory, single-threaded. Adapters with `pushDown` take the leading
+// transforms to the database; the rest run here. A columnar engine (DuckDB) is the upgrade path
+// once profiling shows large joins or calculations dominate.
+export function applyTransforms(
+  frame: DataFrame,
+  transforms: readonly Transform[],
+  context: TransformContext = {},
+): DataFrame {
   let current = frame;
   transforms.forEach((t, index) => {
     const names = current.fields.map((f) => f.name);
@@ -137,6 +169,66 @@ export function applyTransforms(frame: DataFrame, transforms: readonly Transform
           return out;
         });
         hints = current.fields.filter((f) => t.groupBy.includes(f.name));
+        break;
+      }
+      case "calculate": {
+        const expression = parseExpression(t.expression);
+        for (const f of expressionFields(expression)) need(f);
+        rows = rows.map((r) => ({ ...r, [t.as]: evaluateExpression(expression, r) }));
+        // The new value's type is inferred; a replaced field loses its old hint.
+        hints = current.fields.filter((f) => f.name !== t.as);
+        break;
+      }
+      case "join": {
+        const other = context.datasets?.[t.dataset];
+        if (!other) throw new Error(`Transform ${index}: dataset "${t.dataset}" was not loaded.`);
+        const otherNames = other.fields.map((f) => f.name);
+        for (const k of t.on) {
+          need(k.left);
+          if (!otherNames.includes(k.right)) throw new TransformError(index, k.right, otherNames);
+        }
+        const keys = new Set(t.on.map((k) => k.right));
+        const taken = t.fields ?? otherNames.filter((n) => !keys.has(n));
+        for (const f of taken)
+          if (!otherNames.includes(f)) throw new TransformError(index, f, otherNames);
+        // Names already on this side get the other dataset's id as a suffix.
+        const output = taken.map((f) => [f, names.includes(f) ? `${f}_${t.dataset}` : f] as const);
+        const keyOf = (r: Row, side: "left" | "right") => {
+          const values = t.on.map((k) => r[k[side]]);
+          // Like SQL, null keys never match.
+          return values.some((v) => v === null || v === undefined) ? null : JSON.stringify(values);
+        };
+        const byKey = new Map<string, Row[]>();
+        for (const r of toRows(other)) {
+          const key = keyOf(r, "right");
+          if (key === null) continue;
+          const list = byKey.get(key);
+          if (list) list.push(r);
+          else byKey.set(key, [r]);
+        }
+        const limit = context.maxRows ?? Number.POSITIVE_INFINITY;
+        const joined: Row[] = [];
+        for (const r of rows) {
+          const key = keyOf(r, "left");
+          const matches = key === null ? undefined : byKey.get(key);
+          if (matches) {
+            for (const m of matches)
+              joined.push({
+                ...r,
+                ...Object.fromEntries(output.map(([f, as]) => [as, m[f] ?? null])),
+              });
+          } else if (t.how === "left") {
+            joined.push({ ...r, ...Object.fromEntries(output.map(([, as]) => [as, null])) });
+          }
+          if (joined.length > limit) throw new JoinTooLargeError(index, limit);
+        }
+        rows = joined;
+        hints = [
+          ...current.fields,
+          ...output.flatMap(([f, as]) =>
+            other.fields.filter((x) => x.name === f).map((x) => ({ ...x, name: as })),
+          ),
+        ];
         break;
       }
     }

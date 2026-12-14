@@ -32,6 +32,32 @@ export function datasetVariables(dataset: Dataset): string[] {
 }
 
 /**
+ * Everything a dataset's result depends on: the datasets it joins (transitively) and every
+ * variable any of them uses. Cycles are reported by validation; here they just stop the walk.
+ */
+export function datasetInputs(
+  doc: Pick<DashboardDocument, "datasets">,
+  id: string,
+): { datasets: string[]; variables: string[] } {
+  const seen = new Set<string>([id]);
+  const variables = new Set<string>();
+  const visit = (current: string) => {
+    const dataset = doc.datasets[current];
+    if (!dataset) return;
+    for (const v of datasetVariables(dataset)) variables.add(v);
+    for (const t of dataset.transforms ?? []) {
+      if (t.type === "join" && !seen.has(t.dataset)) {
+        seen.add(t.dataset);
+        visit(t.dataset);
+      }
+    }
+  };
+  visit(id);
+  seen.delete(id);
+  return { datasets: [...seen].sort(), variables: [...variables].sort() };
+}
+
+/**
  * Replace each `{ "$var": id }` with the variable's value (null when unset, [] included). Values are inserted
  * as JSON values only, never spliced into strings, so they cannot change a query's text.
  */

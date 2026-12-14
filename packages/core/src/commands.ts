@@ -230,19 +230,25 @@ export const builtinCommands = {
   }),
   "dataset.remove": defineCommand({
     type: "dataset.remove",
-    description: "Remove a dataset. Fails while widgets use it.",
+    description: "Remove a dataset. Fails while widgets use it or other datasets join it.",
     payload: z.strictObject({ id: IdSchema }),
     apply(draft, { id }) {
       requireEntry(draft.datasets, id, "Dataset", "datasets");
       const users = Object.entries(draft.widgets)
         .filter(([, w]) => w.dataset === id)
         .map(([k]) => k);
-      if (users.length > 0)
+      const joinedBy = Object.entries(draft.datasets)
+        .filter(([, d]) => d.transforms?.some((t) => t.type === "join" && t.dataset === id))
+        .map(([k]) => k);
+      if (users.length > 0 || joinedBy.length > 0)
         fail(
           "REFERENCE_IN_USE",
-          `Dataset "${id}" is used by widgets: ${users.join(", ")}.`,
+          `Dataset "${id}" is used by ${[
+            ...(users.length ? [`widgets: ${users.join(", ")}`] : []),
+            ...(joinedBy.length ? [`datasets joining it: ${joinedBy.join(", ")}`] : []),
+          ].join("; ")}.`,
           pointer("datasets", id),
-          { referencedBy: users },
+          { referencedBy: users, joinedBy },
         );
       delete draft.datasets[id];
     },
