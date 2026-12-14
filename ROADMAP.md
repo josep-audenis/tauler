@@ -11,7 +11,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 4     | Tauler Studio: visual editor with a schema-driven format pane                  | **Done** (first cut) |
 | 5     | Gateway + PostgreSQL / MongoDB / REST adapters                                 | **Done**             |
 | 6     | Report features: pages, variables, slicers, cross-filtering, gauge, scales     | **Done** (first cut) |
-| 7     | CLI + MCP server                                                               | Planned              |
+| 7     | CLI + MCP server                                                               | **Done** (first cut) |
 | 8     | Analytics: calculated fields, DuckDB, push-down                                | Planned              |
 | 9     | Public release: npm, docs site, playground                                     | Planned              |
 
@@ -90,7 +90,22 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - `examples/gateway` is now a two-page report whose region slicer reaches PostgreSQL as a `$1`
   array parameter.
 
-## Next: phase 7 (CLI + MCP)
+### Phase 7: CLI and MCP server (first cut)
+
+- **`@tauler/cli`** with the `tauler` binary ([ADR-0010](docs/adr/0010-cli-and-mcp.md)): `validate`,
+  `inspect` (dependencies between datasets, variables and widgets, plus a file hash), `apply`
+  (atomic command transactions from a file or stdin, `--dry-run`, `--expected-hash`), `schema`
+  (document, commands, widgets, theme as JSON Schema), `query` (dataset preview with variables,
+  row and time limits). `--json` everywhere; exit codes 0/1/2/3.
+- **MCP server** (`tauler mcp <file>`, stdio): discovery (`inspect_document`, `get_document`,
+  `list_widget_types`, `list_commands`), `execute` with `dryRun` and `expectedRevision`,
+  `undo`/`redo`, `preview_dataset` and `describe_source`. Outside edits to the file are picked up
+  as undoable changes; `--read-only`; change attempts audited on stderr.
+- Data access only through a gateway: a running one (`--gateway`) or one started in-process from
+  its config file (`--config`), so agents get the gateway's read-only, credential-free guarantees.
+- `describeCommands()` in core: every command's payload as JSON Schema.
+
+## Next: phase 8 (analytics)
 
 See the summary below. Report features left for later:
 
@@ -102,11 +117,8 @@ See the summary below. Report features left for later:
 
 ## Later phases (summary)
 
-- **7 – Agent interfaces:** CLI (`tauler dashboard validate|inspect|apply`, `--json` output,
-  exit codes) and MCP server (stdio) exposing discovery (sources, schemas, widget types), a
-  generic validated `execute`/`transaction` tool with `dryRun` and `expectedRevision`, query
-  preview with row/time limits, undo. Both thin wrappers over the existing engines; the MCP
-  server can reuse the gateway for data access.
+- **Agent interfaces, later:** MCP over HTTP, per-tool permission policies, a persistent audit
+  log, MCP resources/prompts for dashboard authoring.
 - **8 – Analytics:** calculated fields with a safe expression language (no JS eval), transform
   push-down to adapters that declare it, DuckDB/DuckDB-WASM for joins across sources.
 - **9 – Release:** npm publishing (verify scope availability first), docs site, playground,
@@ -139,6 +151,8 @@ execution in documents.
 - Bundle sizes: viewer example ~890 kB, Studio ~960 kB minified; no code splitting yet.
 - E2E covers one Chromium workflow; no cross-browser or touch-drag runs.
 - Text widgets are plain text; Markdown (with sanitization) is not implemented.
+- The MCP server edits one file per process, over stdio only. Its audit trail is stderr lines;
+  keep them if you need a record. `--read-only` is the only permission switch.
 - Variables are report-wide; there are no page-scoped filters or per-visual "edit interactions"
   overrides. A slicer whose own dataset is filtered by its variable narrows its own choices: give
   slicers an unfiltered dataset. Variable values live in viewer state (or the host's, through

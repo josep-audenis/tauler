@@ -1,0 +1,45 @@
+{
+  "name": "@tauler/cli",
+  "version": "0.1.0",
+  "description": "Tauler command line and MCP server: validate, inspect and change dashboard documents, preview datasets through a gateway.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "bin": {
+    "tauler": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "@tauler/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@tauler/core": "workspace:*",
+    "@tauler/data": "workspace:*",
+    "@tauler/gateway": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  }
+}

@@ -13,16 +13,17 @@ developer gets. This file describes what exists; planned parts are marked _(plan
         │      │                              │                      │
         │   @tauler/data (adapters, engine, HTTP client) ◀───────────┘
         │      │
-        └── @tauler/core ── zod                 @tauler/cli, @tauler/mcp (planned)
+        └── @tauler/core ── zod                 @tauler/cli ── gateway, MCP SDK
 ```
 
-| Package                               | Depends on                                      | Must not depend on                                  |
-| ------------------------------------- | ----------------------------------------------- | --------------------------------------------------- |
-| `@tauler/core`                        | `zod`                                           | DOM, React, data access, chart libraries, Node APIs |
-| `@tauler/data`                        | `@tauler/core` (peer), `zod`                    | DOM, React                                          |
-| `@tauler/react`                       | core + data (peers), `react`, `echarts`         | editor code (the viewer must stay light)            |
-| `@tauler/postgres`, `@tauler/mongodb` | core + data (peers), the driver, `zod`          | DOM, React                                          |
-| `@tauler/gateway`                     | core, data, postgres, mongodb, `fastify`, `zod` | DOM, React; never imported by browser code          |
+| Package                               | Depends on                                       | Must not depend on                                  |
+| ------------------------------------- | ------------------------------------------------ | --------------------------------------------------- |
+| `@tauler/core`                        | `zod`                                            | DOM, React, data access, chart libraries, Node APIs |
+| `@tauler/data`                        | `@tauler/core` (peer), `zod`                     | DOM, React                                          |
+| `@tauler/react`                       | core + data (peers), `react`, `echarts`          | editor code (the viewer must stay light)            |
+| `@tauler/postgres`, `@tauler/mongodb` | core + data (peers), the driver, `zod`           | DOM, React                                          |
+| `@tauler/gateway`                     | core, data, postgres, mongodb, `fastify`, `zod`  | DOM, React; never imported by browser code          |
+| `@tauler/cli`                         | core, data, gateway, `@modelcontextprotocol/sdk` | DOM, React; own mutation or query logic             |
 
 No circular dependencies. Packages import each other by name; the `@tauler/source` export
 condition resolves names to `src/` during development, tests and typechecking, and published
@@ -231,17 +232,18 @@ not refetch; superseded runs are aborted and their late results ignored.
 
 ## Interfaces
 
-| Interface                                          | Status            |
-| -------------------------------------------------- | ----------------- |
-| TypeScript SDK (`@tauler/core`, `@tauler/data`)    | Implemented       |
-| React viewer (`@tauler/react`)                     | Implemented       |
-| Visual editor (Studio, `DashboardEditor`)          | Implemented       |
-| HTTP gateway (`@tauler/gateway`, `tauler-gateway`) | Implemented       |
-| CLI                                                | Planned (phase 7) |
-| MCP server                                         | Planned (phase 7) |
+| Interface                                          | Status      |
+| -------------------------------------------------- | ----------- |
+| TypeScript SDK (`@tauler/core`, `@tauler/data`)    | Implemented |
+| React viewer (`@tauler/react`)                     | Implemented |
+| Visual editor (Studio, `DashboardEditor`)          | Implemented |
+| HTTP gateway (`@tauler/gateway`, `tauler-gateway`) | Implemented |
+| CLI (`@tauler/cli`, `tauler`)                      | Implemented |
+| MCP server (`tauler mcp`, stdio)                   | Implemented |
 
-All planned interfaces wrap the same `Dashboard` engine and data engine. None may implement its
-own mutation logic.
+All interfaces wrap the same `Dashboard` engine and data engine. None may implement its own
+mutation logic. The CLI and MCP server reach data only through a gateway (remote, or started
+in-process from its config), so they inherit its guarantees ([ADR-0010](docs/adr/0010-cli-and-mcp.md)).
 
 ## Security boundaries
 
@@ -261,9 +263,10 @@ own mutation logic.
   text, never objects (no MongoDB operator injection). The bound query still goes through the
   adapter's own validation (forbidden operators, base-URL checks).
 - Not yet: rate limiting, per-user concurrency caps, IP allowlists for configured destinations.
-- Agent-facing guarantees (least privilege, read-only defaults, audit) are designed into the
-  command layer (structured errors, dry runs, revision checks, undo) but enforced only once the
-  CLI/MCP exist.
+- Agents (CLI, MCP) change documents only through validated commands (structured errors, dry
+  runs, revision checks, undo), can be limited to dry runs (`--read-only`), and every MCP change
+  attempt is audited on stderr. They see data only through a gateway, never credentials; a
+  gateway started from a config file listens on loopback behind a random per-process token.
 
 ## Key decisions
 
@@ -278,3 +281,4 @@ See [docs/adr](docs/adr). Summary:
 7. Schema-driven formatting: widget options double as the format pane ([0007](docs/adr/0007-schema-driven-formatting.md)).
 8. Gateway serves the provider protocol; credentials stay server-side ([0008](docs/adr/0008-gateway.md)).
 9. Report variables are typed JSON values bound into native queries ([0009](docs/adr/0009-report-variables.md)).
+10. CLI and MCP server are thin wrappers; data goes through a gateway ([0010](docs/adr/0010-cli-and-mcp.md)).

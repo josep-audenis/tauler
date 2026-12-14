@@ -542,3 +542,20 @@ export interface Command {
   type: string;
   payload?: unknown;
 }
+
+/**
+ * Every command's type, description and payload as JSON Schema: what an agent needs to write
+ * valid commands without reading source code.
+ */
+export function describeCommands(
+  commands: Iterable<CommandDefinition>,
+): { type: string; description: string; payload: Record<string, unknown> }[] {
+  return [...commands].map((def) => ({
+    type: def.type,
+    description: def.description,
+    payload: z.toJSONSchema(def.payload, { io: "input", unrepresentable: "any" }) as Record<
+      string,
+      unknown
+    >,
+  }));
+}
