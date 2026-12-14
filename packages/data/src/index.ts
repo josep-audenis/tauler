@@ -1,0 +1,39 @@
+export {
+  type AdapterCapabilities,
+  type AnyAdapter,
+  type DataSourceAdapter,
+  type DiscoveredCollection,
+  defineAdapter,
+  type QueryContext,
+  type SourceDescription,
+} from "./adapter.js";
+export {
+  type CsvConfig,
+  csvAdapter,
+  csvToFrame,
+  detectDelimiter,
+  parseCsv,
+} from "./adapters/csv.js";
+export { JSON_MAX_BYTES, type JsonConfig, jsonAdapter } from "./adapters/json.js";
+export { type MemoryTables, memoryAdapter } from "./adapters/memory.js";
+export {
+  type ConnectionResolver,
+  createDataEngine,
+  type DataEngine,
+  type DataEngineOptions,
+  type DatasetProvider,
+  type DatasetResult,
+  DEFAULT_MAX_ROWS,
+  DEFAULT_TIMEOUT_MS,
+} from "./engine.js";
+export {
+  type DataFrame,
+  type Field,
+  fromRows,
+  inferType,
+  type LogicalType,
+  type Row,
+  sliceFrame,
+  toRows,
+} from "./frame.js";
+export { aggregateValues, applyTransforms, TransformError } from "./transforms.js";

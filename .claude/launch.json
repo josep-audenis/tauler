@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "basic-dashboard",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "basic-dashboard", "dev", "--port", "5179", "--strictPort"],
+      "port": 5179
+    },
+    {
+      "name": "studio",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@tauler/studio", "dev", "--port", "5180", "--strictPort"],
+      "port": 5180
+    }
+  ]
+}

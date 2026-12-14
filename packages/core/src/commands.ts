@@ -1,0 +1,405 @@
+import { z } from "zod";
+import { ThemeSchema } from "./format.js";
+import { fail, pointer } from "./issues.js";
+import {
+  type DashboardDocument,
+  DatasetSchema,
+  EncodingChannelSchema,
+  IdSchema,
+  MetadataSchema,
+  SourceSchema,
+  WidgetSchema,
+} from "./schema.js";
+import { overlaps } from "./validate.js";
+import type { WidgetRegistry } from "./widgets.js";
+
+export interface CommandContext {
+  widgets: WidgetRegistry;
+}
+
+/**
+ * A validated, deterministic document mutation. `apply` mutates a private draft (the engine
+ * clones before and validates after), throws CommandError via `fail()` on invalid targets, and
+ * may return a JSON result such as a generated id.
+ */
+export interface CommandDefinition<S extends z.ZodType = z.ZodType> {
+  type: string;
+  description: string;
+  payload: S;
+  apply(draft: DashboardDocument, payload: z.output<S>, ctx: CommandContext): unknown;
+}
+
+export function defineCommand<S extends z.ZodType>(
+  def: CommandDefinition<S>,
+): CommandDefinition<S> {
+  return def;
+}
+
+/** RFC 7386 JSON Merge Patch: objects merge recursively, `null` deletes a key, anything else replaces. */
+export function mergePatch(target: unknown, patch: unknown): unknown {
+  if (!isPlainObject(patch)) return patch;
+  const result: Record<string, unknown> = isPlainObject(target) ? { ...target } : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete result[key];
+    else result[key] = mergePatch(result[key], value);
+  }
+  return result;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Smallest `${base}-${n}` (n ≥ 1) not in `taken`. Deterministic, so replays give the same ids. */
+export function generateId(base: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  const stem = base.replace(/[^A-Za-z0-9_-]/g, "-").replace(/^[^A-Za-z]+/, "") || "item";
+  for (let n = 1; ; n++) {
+    const id = `${stem.slice(0, 56)}-${n}`;
+    if (!used.has(id)) return id;
+  }
+}
+
+function requireEntry<T>(record: Record<string, T>, id: string, kind: string, section: string): T {
+  const entry = record[id];
+  if (entry === undefined) {
+    fail("NOT_FOUND", `${kind} "${id}" does not exist.`, pointer(section, id), {
+      available: Object.keys(record),
+    });
+  }
+  return entry;
+}
+
+function requireAbsent(
+  record: Record<string, unknown>,
+  id: string,
+  kind: string,
+  section: string,
+): void {
+  if (id in record) fail("ALREADY_EXISTS", `${kind} "${id}" already exists.`, pointer(section, id));
+}
+
+function bottom(doc: DashboardDocument): number {
+  return doc.layout.items.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+}
+
+/**
+ * Move every item overlapping `moved` below it, cascading, so a drop never fails on overlap.
+ * Items are pushed in top-to-bottom order; the moved item keeps its position.
+ */
+export function pushOverlaps(
+  items: { widgetId: string; x: number; y: number; w: number; h: number }[],
+  movedId: string,
+): void {
+  const settled = items.filter((i) => i.widgetId === movedId);
+  const rest = items.filter((i) => i.widgetId !== movedId).sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const item of rest) {
+    let moved = true;
+    while (moved) {
+      moved = false;
+      for (const fixed of settled) {
+        if (overlaps(item, fixed)) {
+          item.y = fixed.y + fixed.h;
+          moved = true;
+        }
+      }
+    }
+    settled.push(item);
+  }
+}
+
+function layoutItem(doc: DashboardDocument, widgetId: string) {
+  requireEntry(doc.widgets, widgetId, "Widget", "widgets");
+  const item = doc.layout.items.find((i) => i.widgetId === widgetId);
+  if (!item)
+    fail("NOT_FOUND", `Widget "${widgetId}" has no layout item.`, pointer("widgets", widgetId));
+  return item;
+}
+
+/** Changes are a JSON Merge Patch: omitted keys stay, `null` removes optional keys. */
+const patchOf = <S extends z.ZodObject>(schema: S) =>
+  z.record(z.string(), z.json()).refine((p) => Object.keys(p).every((k) => k in schema.shape), {
+    message: `allowed keys: ${Object.keys(schema.shape).join(", ")}`,
+  });
+
+/** "error" (default): overlapping drops fail. "push": overlapped widgets move down, like an editor drag. */
+const Collision = z.enum(["error", "push"]).optional();
+
+const Position = z.strictObject({
+  x: z.int().min(0).optional(),
+  y: z.int().min(0).optional(),
+  w: z.int().min(1).optional(),
+  h: z.int().min(1).optional(),
+});
+
+export const builtinCommands = {
+  "dashboard.updateMetadata": defineCommand({
+    type: "dashboard.updateMetadata",
+    description: "Change title and/or description (merge patch).",
+    payload: patchOf(MetadataSchema),
+    apply(draft, patch) {
+      draft.metadata = mergePatch(draft.metadata, patch) as DashboardDocument["metadata"];
+    },
+  }),
+
+  "source.add": defineCommand({
+    type: "source.add",
+    description:
+      "Add a logical data source. Credentials never go here: connectionRef names a host-resolved connection.",
+    payload: SourceSchema.extend({ id: IdSchema }),
+    apply(draft, { id, ...source }) {
+      requireAbsent(draft.sources, id, "Source", "sources");
+      draft.sources[id] = source;
+      return { id };
+    },
+  }),
+  "source.update": defineCommand({
+    type: "source.update",
+    description: "Change a source (merge patch).",
+    payload: z.strictObject({ id: IdSchema, changes: patchOf(SourceSchema) }),
+    apply(draft, { id, changes }) {
+      draft.sources[id] = mergePatch(
+        requireEntry(draft.sources, id, "Source", "sources"),
+        changes,
+      ) as DashboardDocument["sources"][string];
+    },
+  }),
+  "source.remove": defineCommand({
+    type: "source.remove",
+    description: "Remove a source. Fails while datasets use it.",
+    payload: z.strictObject({ id: IdSchema }),
+    apply(draft, { id }) {
+      requireEntry(draft.sources, id, "Source", "sources");
+      const users = Object.entries(draft.datasets)
+        .filter(([, d]) => d.source === id)
+        .map(([k]) => k);
+      if (users.length > 0)
+        fail(
+          "REFERENCE_IN_USE",
+          `Source "${id}" is used by datasets: ${users.join(", ")}.`,
+          pointer("sources", id),
+          { referencedBy: users },
+        );
+      delete draft.sources[id];
+    },
+  }),
+
+  "dataset.add": defineCommand({
+    type: "dataset.add",
+    description: "Add a dataset: a query against a source plus optional transforms.",
+    payload: DatasetSchema.extend({ id: IdSchema }),
+    apply(draft, { id, ...dataset }) {
+      requireAbsent(draft.datasets, id, "Dataset", "datasets");
+      draft.datasets[id] = dataset;
+      return { id };
+    },
+  }),
+  "dataset.update": defineCommand({
+    type: "dataset.update",
+    description: "Change a dataset (merge patch; arrays such as transforms are replaced whole).",
+    payload: z.strictObject({ id: IdSchema, changes: patchOf(DatasetSchema) }),
+    apply(draft, { id, changes }) {
+      draft.datasets[id] = mergePatch(
+        requireEntry(draft.datasets, id, "Dataset", "datasets"),
+        changes,
+      ) as DashboardDocument["datasets"][string];
+    },
+  }),
+  "dataset.remove": defineCommand({
+    type: "dataset.remove",
+    description: "Remove a dataset. Fails while widgets use it.",
+    payload: z.strictObject({ id: IdSchema }),
+    apply(draft, { id }) {
+      requireEntry(draft.datasets, id, "Dataset", "datasets");
+      const users = Object.entries(draft.widgets)
+        .filter(([, w]) => w.dataset === id)
+        .map(([k]) => k);
+      if (users.length > 0)
+        fail(
+          "REFERENCE_IN_USE",
+          `Dataset "${id}" is used by widgets: ${users.join(", ")}.`,
+          pointer("datasets", id),
+          { referencedBy: users },
+        );
+      delete draft.datasets[id];
+    },
+  }),
+
+  "widget.add": defineCommand({
+    type: "widget.add",
+    description:
+      "Add a widget and place it. Without id one is generated; without position it goes below existing widgets at the type's default size.",
+    payload: WidgetSchema.extend({ id: IdSchema.optional(), position: Position.optional() }),
+    apply(draft, { id: requestedId, position, ...widget }, ctx) {
+      const id = requestedId ?? generateId(widget.type, Object.keys(draft.widgets));
+      requireAbsent(draft.widgets, id, "Widget", "widgets");
+      draft.widgets[id] = widget;
+      const size = ctx.widgets.get(widget.type)?.defaultSize ?? { w: 4, h: 3 };
+      const w = position?.w ?? Math.min(size.w, draft.layout.columns);
+      draft.layout.items.push({
+        widgetId: id,
+        x: position?.x ?? 0,
+        y: position?.y ?? bottom(draft),
+        w,
+        h: position?.h ?? size.h,
+      });
+      return { id };
+    },
+  }),
+  "widget.update": defineCommand({
+    type: "widget.update",
+    description: "Change a widget (merge patch: encoding/options merge per key, null removes).",
+    payload: z.strictObject({ id: IdSchema, changes: patchOf(WidgetSchema) }),
+    apply(draft, { id, changes }) {
+      draft.widgets[id] = mergePatch(
+        requireEntry(draft.widgets, id, "Widget", "widgets"),
+        changes,
+      ) as DashboardDocument["widgets"][string];
+    },
+  }),
+  "widget.remove": defineCommand({
+    type: "widget.remove",
+    description: "Remove a widget and its layout item.",
+    payload: z.strictObject({ id: IdSchema }),
+    apply(draft, { id }) {
+      requireEntry(draft.widgets, id, "Widget", "widgets");
+      delete draft.widgets[id];
+      draft.layout.items = draft.layout.items.filter((i) => i.widgetId !== id);
+    },
+  }),
+  "widget.duplicate": defineCommand({
+    type: "widget.duplicate",
+    description: "Copy a widget; the copy is placed below existing widgets.",
+    payload: z.strictObject({ id: IdSchema, newId: IdSchema.optional() }),
+    apply(draft, { id, newId }) {
+      const source = requireEntry(draft.widgets, id, "Widget", "widgets");
+      const item = layoutItem(draft, id);
+      const copyId = newId ?? generateId(`${id}-copy`, Object.keys(draft.widgets));
+      requireAbsent(draft.widgets, copyId, "Widget", "widgets");
+      draft.widgets[copyId] = structuredClone(source);
+      draft.layout.items.push({
+        widgetId: copyId,
+        x: item.x,
+        y: bottom(draft),
+        w: item.w,
+        h: item.h,
+      });
+      return { id: copyId };
+    },
+  }),
+  "widget.changeType": defineCommand({
+    type: "widget.changeType",
+    description:
+      "Switch a widget to another visual type, keeping its dataset, title, style and every field binding the new type can use (x/category and y/value map onto each other). Options reset.",
+    payload: z.strictObject({ id: IdSchema, type: z.string().min(1).max(100) }),
+    apply(draft, { id, type }, ctx) {
+      const widget = requireEntry(draft.widgets, id, "Widget", "widgets");
+      const def = ctx.widgets.get(type);
+      if (!def)
+        fail("UNKNOWN_WIDGET_TYPE", `Widget type "${type}" is not registered.`, "/payload/type", {
+          availableTypes: [...ctx.widgets.keys()],
+        });
+      const old = widget.encoding ?? {};
+      const equivalents: Record<string, string[]> = {
+        x: ["category"],
+        category: ["x"],
+        y: ["value"],
+        value: ["y"],
+      };
+      const encoding: NonNullable<typeof widget.encoding> = {};
+      for (const channel of Object.keys(def.channels)) {
+        const from = [channel, ...(equivalents[channel] ?? [])].find((c) => old[c]);
+        const binding = from ? old[from] : undefined;
+        if (binding) encoding[channel] = binding;
+      }
+      widget.type = type;
+      widget.encoding = encoding;
+      delete widget.options;
+      if (!def.requiresDataset) delete widget.dataset;
+    },
+  }),
+  "widget.setEncoding": defineCommand({
+    type: "widget.setEncoding",
+    description: "Bind one encoding channel to a field, or clear it with null.",
+    payload: z.strictObject({
+      id: IdSchema,
+      channel: z.string().min(1),
+      value: EncodingChannelSchema.nullable(),
+    }),
+    apply(draft, { id, channel, value }) {
+      const widget = requireEntry(draft.widgets, id, "Widget", "widgets");
+      const encoding = { ...widget.encoding };
+      if (value === null) delete encoding[channel];
+      else encoding[channel] = value;
+      widget.encoding = encoding;
+    },
+  }),
+
+  "layout.move": defineCommand({
+    type: "layout.move",
+    description:
+      "Move a widget to grid cell (x, y). Fails on overlap or out of bounds once the command/transaction completes.",
+    payload: z.strictObject({
+      widgetId: IdSchema,
+      x: z.int().min(0),
+      y: z.int().min(0),
+      collision: Collision,
+    }),
+    apply(draft, { widgetId, x, y, collision }) {
+      Object.assign(layoutItem(draft, widgetId), { x, y });
+      if (collision === "push") pushOverlaps(draft.layout.items, widgetId);
+    },
+  }),
+  "layout.resize": defineCommand({
+    type: "layout.resize",
+    description: "Resize a widget to w columns × h rows.",
+    payload: z.strictObject({
+      widgetId: IdSchema,
+      w: z.int().min(1),
+      h: z.int().min(1),
+      collision: Collision,
+    }),
+    apply(draft, { widgetId, w, h, collision }) {
+      Object.assign(layoutItem(draft, widgetId), { w, h });
+      if (collision === "push") pushOverlaps(draft.layout.items, widgetId);
+    },
+  }),
+  "layout.update": defineCommand({
+    type: "layout.update",
+    description: "Change grid settings (columns, rowHeight).",
+    payload: z.strictObject({
+      columns: z.int().min(1).optional(),
+      rowHeight: z.int().min(1).optional(),
+    }),
+    apply(draft, changes) {
+      if (changes.columns !== undefined) draft.layout.columns = changes.columns;
+      if (changes.rowHeight !== undefined) draft.layout.rowHeight = changes.rowHeight;
+    },
+  }),
+
+  "theme.update": defineCommand({
+    type: "theme.update",
+    description:
+      "Change the report theme (merge patch: mode, palette, fonts, colours; null resets a value).",
+    payload: patchOf(ThemeSchema),
+    apply(draft, patch) {
+      draft.theme = mergePatch(
+        draft.theme ?? { mode: "light" },
+        patch,
+      ) as DashboardDocument["theme"];
+    },
+  }),
+};
+
+type Builtins = typeof builtinCommands;
+
+/** Typed union of built-in commands, for autocomplete in the SDK. */
+export type BuiltinCommand = {
+  [K in keyof Builtins]: { type: K; payload: z.input<Builtins[K]["payload"]> };
+}[keyof Builtins];
+
+/** Any command, including ones from extensions. Serializable. */
+export interface Command {
+  type: string;
+  payload?: unknown;
+}

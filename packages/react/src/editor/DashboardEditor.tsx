@@ -1,0 +1,243 @@
+import {
+  builtinWidgets,
+  type Command,
+  type Dashboard,
+  validateReferences,
+  type WidgetRegistry,
+} from "@tauler/core";
+import type { DatasetProvider } from "@tauler/data";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DashboardViewer, useDashboardDocument, useResolvedTheme } from "../DashboardViewer.js";
+import { builtinRenderers, type WidgetRenderers } from "../renderers.js";
+import { useDatasets } from "../useDatasets.js";
+import { Canvas } from "./Canvas.js";
+import { DataPanel } from "./DataPanel.js";
+import { DataPreview } from "./DataPreview.js";
+import { Inspector } from "./Inspector.js";
+
+export interface EditorPermissions {
+  canAddWidgets?: boolean;
+  canDeleteWidgets?: boolean;
+  canEditLayout?: boolean;
+  /** Add/remove datasets, browse sources, edit queries and transforms. */
+  canEditData?: boolean;
+}
+
+export interface DashboardEditorProps {
+  /** The engine instance to edit. Hosts subscribe to it for persistence (`dashboard.subscribe`). */
+  dashboard: Dashboard;
+  provider: DatasetProvider;
+  renderers?: WidgetRenderers;
+  /** Widget definitions offered in the palette. Should match the dashboard's registry. */
+  widgets?: WidgetRegistry;
+  permissions?: EditorPermissions;
+  /** Host actions in the toolbar (open, save, import data…). */
+  toolbar?: ReactNode;
+  /** Shown at the start of the toolbar. */
+  brand?: ReactNode;
+  className?: string;
+}
+
+interface Status {
+  message: string;
+  error: boolean;
+}
+
+/**
+ * Embeddable visual editor. Every change goes through `dashboard.execute`, the same validated
+ * commands the SDK, CLI and agents use, so edits from anywhere show up here and vice versa.
+ */
+export function DashboardEditor({
+  dashboard,
+  provider,
+  renderers = builtinRenderers,
+  widgets = builtinWidgets,
+  permissions = {},
+  toolbar,
+  brand,
+  className,
+}: DashboardEditorProps) {
+  const doc = useDashboardDocument(dashboard);
+  const datasets = useDatasets(doc, provider, "all");
+  const theme = useResolvedTheme(doc);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [activeDataset, setActiveDataset] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [status, setStatusState] = useState<Status>({ message: "", error: false });
+  const root = useRef<HTMLDivElement>(null);
+
+  const can = {
+    addWidgets: permissions.canAddWidgets ?? true,
+    deleteWidgets: permissions.canDeleteWidgets ?? true,
+    editLayout: permissions.canEditLayout ?? true,
+    editData: permissions.canEditData ?? true,
+  };
+
+  const setStatus = useCallback(
+    (message: string, error = false) => setStatusState({ message, error }),
+    [],
+  );
+
+  const run = useCallback(
+    (label: string, command: Command | Command[]) => {
+      const result = Array.isArray(command)
+        ? dashboard.transaction(command)
+        : dashboard.execute(command);
+      if (result.ok) setStatus(label);
+      else
+        setStatus(
+          `${label} failed: ${result.errors.map((e) => `${e.message}${e.path ? ` (${e.path})` : ""}`).join("; ")}`,
+          true,
+        );
+      return result.ok;
+    },
+    [dashboard, setStatus],
+  );
+
+  // Selection may point at a widget removed by undo, an import or another client.
+  useEffect(() => {
+    if (selected && !doc.widgets[selected]) setSelected(null);
+    if (activeDataset && !doc.datasets[activeDataset]) setActiveDataset(null);
+  }, [doc, selected, activeDataset]);
+
+  // Undo/redo anywhere in the editor except while typing in a field.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest(
+        "input, textarea, select, [contenteditable]",
+      );
+      if (typing || !(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        setStatus(dashboard.undo() ? "Undo" : "Nothing to undo");
+      } else if (key === "y" || (key === "z" && e.shiftKey)) {
+        e.preventDefault();
+        setStatus(dashboard.redo() ? "Redo" : "Nothing to redo");
+      }
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  }, [dashboard, setStatus]);
+
+  const warnings = useMemo(
+    () => validateReferences(doc, widgets).filter((i) => i.severity === "warning"),
+    [doc, widgets],
+  );
+  const loading = Object.values(datasets).filter((d) => d.status === "loading").length;
+  const failing = Object.values(datasets).filter((d) => d.status === "error").length;
+
+  return (
+    <div
+      ref={root}
+      className={`tauler-editor${className ? ` ${className}` : ""}`}
+      data-theme={theme.dark ? "dark" : "light"}
+      data-preview={preview ? "" : undefined}
+    >
+      <header className="tauler-toolbar">
+        {brand}
+        <span className="tauler-doc-title">{doc.metadata.title}</span>
+        <span className="tauler-spacer" />
+        <button
+          type="button"
+          disabled={!dashboard.canUndo}
+          onClick={() => setStatus(dashboard.undo() ? "Undo" : "")}
+          title="Undo (Ctrl+Z)"
+        >
+          Undo
+        </button>
+        <button
+          type="button"
+          disabled={!dashboard.canRedo}
+          onClick={() => setStatus(dashboard.redo() ? "Redo" : "")}
+          title="Redo (Ctrl+Y)"
+        >
+          Redo
+        </button>
+        <button type="button" aria-pressed={preview} onClick={() => setPreview((p) => !p)}>
+          {preview ? "Edit" : "Preview"}
+        </button>
+        {toolbar}
+      </header>
+      {preview ? (
+        <main className="tauler-editor-main tauler-editor-preview">
+          <DashboardViewer document={doc} provider={provider} renderers={renderers} />
+        </main>
+      ) : (
+        <div className="tauler-editor-body">
+          <DataPanel
+            doc={doc}
+            dashboard={dashboard}
+            provider={provider}
+            datasets={datasets}
+            widgets={widgets}
+            selected={selected}
+            onSelect={setSelected}
+            activeDataset={activeDataset}
+            onActiveDataset={setActiveDataset}
+            run={run}
+            setStatus={setStatus}
+            can={{ addWidgets: can.addWidgets, editData: can.editData }}
+          />
+          <main className="tauler-editor-main">
+            <div className="tauler-canvas-scroll">
+              <Canvas
+                doc={doc}
+                dashboard={dashboard}
+                datasets={datasets}
+                theme={theme}
+                renderers={renderers}
+                widgets={widgets}
+                selected={selected}
+                onSelect={setSelected}
+                run={run}
+                editable={{
+                  layout: can.editLayout,
+                  delete: can.deleteWidgets,
+                  add: can.addWidgets,
+                }}
+              />
+            </div>
+            {activeDataset && (
+              <DataPreview
+                doc={doc}
+                id={activeDataset}
+                state={datasets[activeDataset]}
+                theme={theme}
+                run={run}
+                onClose={() => setActiveDataset(null)}
+                canEdit={can.editData}
+              />
+            )}
+          </main>
+          <Inspector
+            doc={doc}
+            selected={selected}
+            datasets={datasets}
+            widgets={widgets}
+            run={run}
+            onSelect={setSelected}
+            canDelete={can.deleteWidgets}
+            canAdd={can.addWidgets}
+          />
+        </div>
+      )}
+      <footer className="tauler-statusbar" role="status">
+        <span className={status.error ? "tauler-error" : undefined}>{status.message}</span>
+        <span className="tauler-spacer" />
+        {loading > 0 && <span>Loading {loading}…</span>}
+        {failing > 0 && (
+          <span className="tauler-error">
+            {failing} dataset{failing > 1 ? "s" : ""} failing
+          </span>
+        )}
+        <span title={warnings.map((w) => w.message).join("\n")}>
+          {warnings.length} warning{warnings.length === 1 ? "" : "s"}
+        </span>
+        <span className="tauler-muted">rev {dashboard.revision}</span>
+      </footer>
+    </div>
+  );
+}

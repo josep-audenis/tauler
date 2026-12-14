@@ -1,0 +1,509 @@
+{
+  "generatedBy": "examples/basic-dashboard (synthetic data)",
+  "rows": [
+    {
+      "month": "2025-01-01",
+      "region": "North",
+      "revenue": 37800,
+      "orders": 174,
+      "newCustomers": 57
+    },
+    {
+      "month": "2025-01-01",
+      "region": "South",
+      "revenue": 29205,
+      "orders": 140,
+      "newCustomers": 72
+    },
+    {
+      "month": "2025-01-01",
+      "region": "West",
+      "revenue": 24147,
+      "orders": 115,
+      "newCustomers": 85
+    },
+    {
+      "month": "2025-02-01",
+      "region": "North",
+      "revenue": 43419,
+      "orders": 209,
+      "newCustomers": 80
+    },
+    {
+      "month": "2025-02-01",
+      "region": "South",
+      "revenue": 33788,
+      "orders": 178,
+      "newCustomers": 64
+    },
+    {
+      "month": "2025-02-01",
+      "region": "West",
+      "revenue": 26690,
+      "orders": 128,
+      "newCustomers": 45
+    },
+    {
+      "month": "2025-03-01",
+      "region": "North",
+      "revenue": 45722,
+      "orders": 230,
+      "newCustomers": 99
+    },
+    {
+      "month": "2025-03-01",
+      "region": "South",
+      "revenue": 34551,
+      "orders": 187,
+      "newCustomers": 75
+    },
+    {
+      "month": "2025-03-01",
+      "region": "West",
+      "revenue": 28472,
+      "orders": 137,
+      "newCustomers": 83
+    },
+    {
+      "month": "2025-04-01",
+      "region": "North",
+      "revenue": 45849,
+      "orders": 212,
+      "newCustomers": 101
+    },
+    {
+      "month": "2025-04-01",
+      "region": "South",
+      "revenue": 32474,
+      "orders": 168,
+      "newCustomers": 96
+    },
+    {
+      "month": "2025-04-01",
+      "region": "West",
+      "revenue": 25973,
+      "orders": 140,
+      "newCustomers": 64
+    },
+    {
+      "month": "2025-05-01",
+      "region": "North",
+      "revenue": 45539,
+      "orders": 237,
+      "newCustomers": 104
+    },
+    {
+      "month": "2025-05-01",
+      "region": "South",
+      "revenue": 34491,
+      "orders": 165,
+      "newCustomers": 101
+    },
+    {
+      "month": "2025-05-01",
+      "region": "West",
+      "revenue": 25072,
+      "orders": 131,
+      "newCustomers": 82
+    },
+    {
+      "month": "2025-06-01",
+      "region": "North",
+      "revenue": 47333,
+      "orders": 240,
+      "newCustomers": 62
+    },
+    {
+      "month": "2025-06-01",
+      "region": "South",
+      "revenue": 37728,
+      "orders": 207,
+      "newCustomers": 72
+    },
+    {
+      "month": "2025-06-01",
+      "region": "West",
+      "revenue": 27248,
+      "orders": 132,
+      "newCustomers": 105
+    },
+    {
+      "month": "2025-07-01",
+      "region": "North",
+      "revenue": 48443,
+      "orders": 260,
+      "newCustomers": 76
+    },
+    {
+      "month": "2025-07-01",
+      "region": "South",
+      "revenue": 34107,
+      "orders": 175,
+      "newCustomers": 77
+    },
+    {
+      "month": "2025-07-01",
+      "region": "West",
+      "revenue": 27787,
+      "orders": 138,
+      "newCustomers": 89
+    },
+    {
+      "month": "2025-08-01",
+      "region": "North",
+      "revenue": 46717,
+      "orders": 216,
+      "newCustomers": 81
+    },
+    {
+      "month": "2025-08-01",
+      "region": "South",
+      "revenue": 39070,
+      "orders": 190,
+      "newCustomers": 92
+    },
+    {
+      "month": "2025-08-01",
+      "region": "West",
+      "revenue": 29470,
+      "orders": 147,
+      "newCustomers": 95
+    },
+    {
+      "month": "2025-09-01",
+      "region": "North",
+      "revenue": 54831,
+      "orders": 280,
+      "newCustomers": 98
+    },
+    {
+      "month": "2025-09-01",
+      "region": "South",
+      "revenue": 35348,
+      "orders": 174,
+      "newCustomers": 77
+    },
+    {
+      "month": "2025-09-01",
+      "region": "West",
+      "revenue": 28984,
+      "orders": 148,
+      "newCustomers": 104
+    },
+    {
+      "month": "2025-10-01",
+      "region": "North",
+      "revenue": 55335,
+      "orders": 300,
+      "newCustomers": 107
+    },
+    {
+      "month": "2025-10-01",
+      "region": "South",
+      "revenue": 34768,
+      "orders": 177,
+      "newCustomers": 67
+    },
+    {
+      "month": "2025-10-01",
+      "region": "West",
+      "revenue": 28040,
+      "orders": 128,
+      "newCustomers": 71
+    },
+    {
+      "month": "2025-11-01",
+      "region": "North",
+      "revenue": 53890,
+      "orders": 290,
+      "newCustomers": 87
+    },
+    {
+      "month": "2025-11-01",
+      "region": "South",
+      "revenue": 39470,
+      "orders": 213,
+      "newCustomers": 115
+    },
+    {
+      "month": "2025-11-01",
+      "region": "West",
+      "revenue": 33654,
+      "orders": 156,
+      "newCustomers": 113
+    },
+    {
+      "month": "2025-12-01",
+      "region": "North",
+      "revenue": 57917,
+      "orders": 275,
+      "newCustomers": 79
+    },
+    {
+      "month": "2025-12-01",
+      "region": "South",
+      "revenue": 35655,
+      "orders": 188,
+      "newCustomers": 67
+    },
+    {
+      "month": "2025-12-01",
+      "region": "West",
+      "revenue": 28698,
+      "orders": 140,
+      "newCustomers": 76
+    },
+    {
+      "month": "2026-01-01",
+      "region": "North",
+      "revenue": 57233,
+      "orders": 287,
+      "newCustomers": 105
+    },
+    {
+      "month": "2026-01-01",
+      "region": "South",
+      "revenue": 38189,
+      "orders": 177,
+      "newCustomers": 78
+    },
+    {
+      "month": "2026-01-01",
+      "region": "West",
+      "revenue": 31681,
+      "orders": 147,
+      "newCustomers": 71
+    },
+    {
+      "month": "2026-02-01",
+      "region": "North",
+      "revenue": 55530,
+      "orders": 308,
+      "newCustomers": 121
+    },
+    {
+      "month": "2026-02-01",
+      "region": "South",
+      "revenue": 42200,
+      "orders": 195,
+      "newCustomers": 67
+    },
+    {
+      "month": "2026-02-01",
+      "region": "West",
+      "revenue": 35775,
+      "orders": 191,
+      "newCustomers": 124
+    },
+    {
+      "month": "2026-03-01",
+      "region": "North",
+      "revenue": 57440,
+      "orders": 277,
+      "newCustomers": 84
+    },
+    {
+      "month": "2026-03-01",
+      "region": "South",
+      "revenue": 39530,
+      "orders": 210,
+      "newCustomers": 102
+    },
+    {
+      "month": "2026-03-01",
+      "region": "West",
+      "revenue": 30728,
+      "orders": 146,
+      "newCustomers": 110
+    },
+    {
+      "month": "2026-04-01",
+      "region": "North",
+      "revenue": 60223,
+      "orders": 301,
+      "newCustomers": 72
+    },
+    {
+      "month": "2026-04-01",
+      "region": "South",
+      "revenue": 39303,
+      "orders": 181,
+      "newCustomers": 78
+    },
+    {
+      "month": "2026-04-01",
+      "region": "West",
+      "revenue": 35667,
+      "orders": 165,
+      "newCustomers": 72
+    },
+    {
+      "month": "2026-05-01",
+      "region": "North",
+      "revenue": 63306,
+      "orders": 295,
+      "newCustomers": 132
+    },
+    {
+      "month": "2026-05-01",
+      "region": "South",
+      "revenue": 47343,
+      "orders": 225,
+      "newCustomers": 97
+    },
+    {
+      "month": "2026-05-01",
+      "region": "West",
+      "revenue": 33237,
+      "orders": 159,
+      "newCustomers": 125
+    },
+    {
+      "month": "2026-06-01",
+      "region": "North",
+      "revenue": 58633,
+      "orders": 310,
+      "newCustomers": 98
+    },
+    {
+      "month": "2026-06-01",
+      "region": "South",
+      "revenue": 47594,
+      "orders": 235,
+      "newCustomers": 95
+    },
+    {
+      "month": "2026-06-01",
+      "region": "West",
+      "revenue": 36491,
+      "orders": 174,
+      "newCustomers": 94
+    },
+    {
+      "month": "2026-07-01",
+      "region": "North",
+      "revenue": 63643,
+      "orders": 323,
+      "newCustomers": 88
+    },
+    {
+      "month": "2026-07-01",
+      "region": "South",
+      "revenue": 43257,
+      "orders": 197,
+      "newCustomers": 136
+    },
+    {
+      "month": "2026-07-01",
+      "region": "West",
+      "revenue": 37210,
+      "orders": 173,
+      "newCustomers": 131
+    },
+    {
+      "month": "2026-08-01",
+      "region": "North",
+      "revenue": 58227,
+      "orders": 283,
+      "newCustomers": 86
+    },
+    {
+      "month": "2026-08-01",
+      "region": "South",
+      "revenue": 45702,
+      "orders": 226,
+      "newCustomers": 124
+    },
+    {
+      "month": "2026-08-01",
+      "region": "West",
+      "revenue": 40163,
+      "orders": 202,
+      "newCustomers": 89
+    },
+    {
+      "month": "2026-09-01",
+      "region": "North",
+      "revenue": 62328,
+      "orders": 334,
+      "newCustomers": 120
+    },
+    {
+      "month": "2026-09-01",
+      "region": "South",
+      "revenue": 46702,
+      "orders": 231,
+      "newCustomers": 110
+    },
+    {
+      "month": "2026-09-01",
+      "region": "West",
+      "revenue": 39429,
+      "orders": 203,
+      "newCustomers": 125
+    },
+    {
+      "month": "2026-10-01",
+      "region": "North",
+      "revenue": 57978,
+      "orders": 302,
+      "newCustomers": 115
+    },
+    {
+      "month": "2026-10-01",
+      "region": "South",
+      "revenue": 44465,
+      "orders": 213,
+      "newCustomers": 99
+    },
+    {
+      "month": "2026-10-01",
+      "region": "West",
+      "revenue": 36110,
+      "orders": 175,
+      "newCustomers": 108
+    },
+    {
+      "month": "2026-11-01",
+      "region": "North",
+      "revenue": 59571,
+      "orders": 282,
+      "newCustomers": 133
+    },
+    {
+      "month": "2026-11-01",
+      "region": "South",
+      "revenue": 52042,
+      "orders": 240,
+      "newCustomers": 125
+    },
+    {
+      "month": "2026-11-01",
+      "region": "West",
+      "revenue": 42306,
+      "orders": 234,
+      "newCustomers": 130
+    },
+    {
+      "month": "2026-12-01",
+      "region": "North",
+      "revenue": 67487,
+      "orders": 323,
+      "newCustomers": 140
+    },
+    {
+      "month": "2026-12-01",
+      "region": "South",
+      "revenue": 44304,
+      "orders": 239,
+      "newCustomers": 91
+    },
+    {
+      "month": "2026-12-01",
+      "region": "West",
+      "revenue": 36290,
+      "orders": 198,
+      "newCustomers": 87
+    }
+  ]
+}

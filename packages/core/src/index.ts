@@ -1,0 +1,77 @@
+export {
+  type BuiltinCommand,
+  builtinCommands,
+  type Command,
+  type CommandContext,
+  type CommandDefinition,
+  defineCommand,
+  generateId,
+  mergePatch,
+  pushOverlaps,
+} from "./commands.js";
+export {
+  type ChangeEvent,
+  type CommandResult,
+  createDashboard,
+  type Dashboard,
+  type DashboardOptions,
+  type ExecuteOptions,
+  HISTORY_LIMIT,
+  openDashboard,
+} from "./dashboard.js";
+export {
+  AxisSchema,
+  type ColorRule,
+  ColorRuleSchema,
+  ColorSchema,
+  DataLabelsSchema,
+  LegendSchema,
+  matchColorRule,
+  type NumberFormat,
+  NumberFormatSchema,
+  SeriesColorsSchema,
+  type Theme,
+  ThemeSchema,
+  themeJsonSchema,
+  type WidgetStyle,
+  WidgetStyleSchema,
+} from "./format.js";
+export {
+  CommandError,
+  fail,
+  fromZodError,
+  issue,
+  pointer,
+  type Result,
+  type TaulerIssue,
+} from "./issues.js";
+export { migrate } from "./migrate.js";
+export * from "./schema.js";
+export {
+  checkDocument,
+  overlaps,
+  type ParseOptions,
+  parseDashboard,
+  validateDashboard,
+  validateReferences,
+} from "./validate.js";
+export {
+  barChartWidget,
+  builtinWidgets,
+  type ChannelDefinition,
+  createWidgetRegistry,
+  describeWidget,
+  kpiWidget,
+  lineChartWidget,
+  missingChannels,
+  optionsJsonSchema,
+  pieChartWidget,
+  scatterChartWidget,
+  styleJsonSchema,
+  tableWidget,
+  textWidget,
+  validateWidgetConfig,
+  validateWidgetFields,
+  type WidgetDefinition,
+  type WidgetRegistry,
+} from "./widgets.js";

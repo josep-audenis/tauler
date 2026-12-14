@@ -1,0 +1,233 @@
+# Tauler architecture
+
+Tauler is **framework-first**: an engine and a document format, with applications as consumers.
+Anything the future Studio, CLI or MCP server does goes through the same public APIs an external
+developer gets. This file describes what exists; planned parts are marked _(planned)_.
+
+## Packages and dependencies
+
+```
+                   examples/basic-dashboard        apps/studio (planned)
+                              │                              │
+                       @tauler/react  ── echarts             │
+                         │       │                           │
+              @tauler/data       │       @tauler/cli, @tauler/mcp, gateway (planned)
+                         │       │                │
+                         └── @tauler/core ── zod ─┘
+```
+
+| Package         | Depends on                              | Must not depend on                                  |
+| --------------- | --------------------------------------- | --------------------------------------------------- |
+| `@tauler/core`  | `zod`                                   | DOM, React, data access, chart libraries, Node APIs |
+| `@tauler/data`  | `@tauler/core` (peer), `zod`            | DOM, React                                          |
+| `@tauler/react` | core + data (peers), `react`, `echarts` | editor code (the viewer must stay light)            |
+
+No circular dependencies. Packages import each other by name; the `@tauler/source` export
+condition resolves names to `src/` during development, tests and typechecking, and published
+builds point at `dist/`.
+
+## Dashboard document (`@tauler/core/src/schema.ts`)
+
+One JSON object, versioned by an integer `schemaVersion` (currently `1`):
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "id": "sales-overview",
+  "metadata": { "title": "Sales overview", "description": "…" },
+  "sources": { "salesFile": { "adapter": "json", "connectionRef": "sales-json" } },
+  "datasets": {
+    "byRegion": {
+      "source": "salesFile",
+      "query": { "path": "rows" },
+      "transforms": [
+        {
+          "type": "aggregate",
+          "groupBy": ["region"],
+          "measures": [{ "field": "revenue", "operation": "sum", "as": "revenue" }]
+        }
+      ]
+    }
+  },
+  "widgets": {
+    "regions": {
+      "type": "bar-chart",
+      "title": "Revenue by region",
+      "dataset": "byRegion",
+      "encoding": { "x": { "field": "region" }, "y": { "field": "revenue" } }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "columns": 12,
+    "rowHeight": 72,
+    "items": [{ "widgetId": "regions", "x": 0, "y": 0, "w": 6, "h": 4 }]
+  },
+  "theme": { "mode": "light" }
+}
+```
+
+Design rules:
+
+- **Maps keyed by id** for sources, datasets and widgets: ids are unique by construction, diffs
+  stay local, JSON Pointers are stable (`/widgets/regions/encoding/y/field`).
+- **Strict objects.** Unknown keys are errors, so a typo (`"titel"`) fails loudly instead of
+  being silently dropped. Extension data goes in `widget.options`, validated by the widget type.
+- **No secrets, no URLs.** A source names an adapter and a `connectionRef`; the host resolves it.
+  Documents stay portable: reconnect them elsewhere by supplying a different resolver.
+- **Portable visual semantics.** Widgets use Vega-Lite-style encodings (`field`, `type`:
+  nominal/ordinal/quantitative/temporal), never ECharts options (ADR-0005).
+- **Persistent state only.** Query results, loading state, selection and errors are runtime
+  state and never enter the document.
+- **Integrity beyond the schema** (`validate.ts`): references (dataset→source, widget→dataset,
+  layout→widget), exactly one layout item per widget, no out-of-bounds or overlapping items, and
+  widget config checked against its definition. Unknown widget types are kept with a warning so
+  documents survive a trip through an environment that lacks a custom widget.
+- **Migrations** (`migrate.ts`): `migrations[n]` upgrades version n to n+1; newer-than-supported
+  documents are rejected with `UNSUPPORTED_SCHEMA_VERSION`. `dashboardJsonSchema()` exports JSON
+  Schema for non-TypeScript consumers.
+
+Not in v1 yet: variables, global filters, interactions, refresh policies, responsive layout
+overrides _(planned, each a schema addition with a version bump if needed)_.
+
+## Commands and history (`commands.ts`, `dashboard.ts`)
+
+All mutations are commands: `{ type, payload }`, JSON-serializable. Each command definition has
+a Zod payload schema (so agents can discover it) and an `apply` that mutates a private draft.
+
+```
+execute(cmd) = transaction([cmd])
+
+transaction(cmds):
+  revision check → clone current doc → for each cmd: parse payload, apply to draft
+  → schema + reference validation of the final draft → freeze → commit as ONE undo step
+  any failure → return { ok: false, errors } and leave the document untouched
+```
+
+- Validation runs once at the end, so commands inside a transaction may be ordered freely
+  (add a widget, then the dataset it uses).
+- Documents are deep-frozen; consumers cannot mutate them behind the engine's back.
+- History stores whole immutable snapshots (bounded by `HISTORY_LIMIT`). Simpler and safer than
+  inverse operations; revisit only if documents become large.
+- `expectedRevision` gives optimistic concurrency (`REVISION_CONFLICT`); `dryRun` previews a
+  change without committing it; `replace()` swaps in an imported document as an undoable step.
+- `update` commands take an RFC 7386 JSON Merge Patch (`null` removes a key).
+- Generated ids are deterministic (`kpi-1`, `revenue-copy-1`), so replaying a command log
+  reproduces the same document (property-tested).
+
+## Widgets
+
+`WidgetDefinition` (core, headless): type, description, whether it needs a dataset, encoding
+channels (required / accepted types), a Zod options schema and default size. `describeWidget()`
+emits all of it with the options as JSON Schema — what an agent needs to configure a widget
+without reading frontend code.
+
+Renderers live in `@tauler/react` as a plain `Record<type, Component>`. Built-ins: `line-chart`,
+`bar-chart`, `scatter-chart`, `pie-chart`, `kpi`, `table`, `text`. Hosts add their own by passing
+`renderers={{ ...builtinRenderers, myType: MyComponent }}` and a matching definition in a custom
+registry. The chart translation (`chartOptions.ts`) is a pure function from encoding + DataFrame
+to an ECharts option, so the chart library is replaceable.
+
+A widget with a missing dataset or required channel is valid with a warning (`MISSING_DATASET`,
+`MISSING_CHANNEL`) and renders a "choose fields" placeholder, so visuals can be built step by
+step. `widget.changeType` switches type keeping compatible bindings (x↔category, y↔value).
+
+## Formatting (`@tauler/core/src/format.ts`)
+
+Three layers, all plain document data validated by Zod ([ADR-0007](docs/adr/0007-schema-driven-formatting.md)):
+
+| Layer          | Where            | Examples                                                              |
+| -------------- | ---------------- | --------------------------------------------------------------------- |
+| Report theme   | `document.theme` | palette, font family/size, page/widget/text colours, radius, gap      |
+| General card   | `widget.style`   | title (show, colour, size, weight, align), background, border, shadow |
+| Visual options | `widget.options` | legend, axes, data labels, series colours, number formats, rules      |
+
+- Unset means "inherit": widget → theme → built-in default. Editors reset a value with a merge
+  patch `null`.
+- Colours are hex or `transparent` only, fonts match a safe pattern: no `url()`, no CSS
+  injection through documents.
+- Option schemas carry `.meta({ title, description, control })`; `optionsJsonSchema(def)` and
+  `styleJsonSchema()` export them, and the editor's format pane is generated from that JSON
+  Schema. A custom widget gets a format pane by declaring options; agents read the same schema.
+- Conditional colours are declarative rule lists (`gt`, `lte`, … → colour), never expressions.
+
+## Editor (`@tauler/react/editor`)
+
+`<DashboardEditor dashboard provider />` is a separate entry point (the viewer never imports it).
+It holds only UI state (selection, active dataset, preview mode); every change is a command, so
+the editor, SDK, CLI and agents share validation, undo and `subscribe`. Canvas drag/resize is a
+pointer layer over the viewer's CSS grid that commits one `layout.move`/`layout.resize` with
+`collision: "push"` on release; arrows move, Shift+arrows resize, Delete removes, Ctrl+D
+duplicates, Ctrl+Z/Y undo/redo. Hosts own persistence and data access (`toolbar`, `permissions`
+props). `apps/studio` is such a host: files in IndexedDB, `file:<name>` connection refs,
+localStorage autosave.
+
+## Data layer (`@tauler/data`)
+
+```
+DashboardViewer ──runDataset(doc, id, {signal})──▶ DatasetProvider
+                                                     │ (implemented by createDataEngine, or by the host)
+                                                     ▼
+       source.adapter ─▶ adapter registry ─▶ ConnectionResolver(connectionRef) ─▶ adapter.connect
+                                                     │
+                     dataset.query ─▶ adapter.querySchema ─▶ adapter.query ─▶ DataFrame
+                                                     │
+                                   row limit ─▶ declarative transforms ─▶ DataFrame
+```
+
+- **`DataFrame`**: `{ fields: [{ name, type, nullable }], columns: { name: values[] }, rowCount }`.
+  Logical types: string, integer, number, boolean, date, timestamp, json, null. Values keep
+  their JSON form; dates stay ISO strings. Columnar so it maps onto Apache Arrow later without a
+  public API change.
+- **Adapters** declare `capabilities`, a `configSchema` (validated against what the resolver
+  returns) and a `querySchema` (validated against the dataset's `query`). Native queries are
+  kept: SQL for SQL sources, pipelines for MongoDB, paths for JSON. No universal query language.
+- **Engine guarantees**: timeouts (default 30 s), caller cancellation via `AbortSignal`, row
+  limit (default 100k, truncation is reported), one connection per adapter+ref shared by
+  concurrent requests with its own lifetime (one cancelled request cannot break the others),
+  structured errors (`QUERY_FAILED`, `QUERY_TIMEOUT`, `QUERY_CANCELLED`, `INVALID_QUERY`,
+  `INVALID_FIELD_REFERENCE`, …), never echoing connection config.
+- **Transforms** run in memory, row-based. Fine for MVP-sized results; push-down to sources and
+  DuckDB are roadmap items.
+
+The viewer runs each referenced dataset once, keyed by its definition: layout or title edits do
+not refetch; superseded runs are aborted and their late results ignored.
+
+## Interfaces
+
+| Interface                                       | Status            |
+| ----------------------------------------------- | ----------------- |
+| TypeScript SDK (`@tauler/core`, `@tauler/data`) | Implemented       |
+| React viewer (`@tauler/react`)                  | Implemented       |
+| Visual editor (Studio, `DashboardEditor`)       | Implemented       |
+| HTTP gateway                                    | Planned (phase 5) |
+| CLI                                             | Planned (phase 6) |
+| MCP server                                      | Planned (phase 6) |
+
+All planned interfaces wrap the same `Dashboard` engine and data engine. None may implement its
+own mutation logic.
+
+## Security boundaries
+
+- Dashboard documents are untrusted: `parseDashboard`/`openDashboard` validate everything,
+  strict schemas reject unknown keys, nothing in a document is evaluated as code, text widgets
+  render through React (escaped), table cells are strings.
+- Credentials and URLs live in the host's `ConnectionResolver`, not in documents. Connection
+  config errors list problems without values.
+- The JSON adapter's `url` mode is for browser use and trusted host config. A server-side
+  gateway must add destination policies (SSRF), response-size limits beyond the current 50 MB
+  cap, and authorization (phase 5). Nothing server-side ships yet.
+- Agent-facing guarantees (least privilege, read-only defaults, audit) are designed into the
+  command layer (structured errors, dry runs, revision checks, undo) but enforced only once the
+  CLI/MCP exist.
+
+## Key decisions
+
+See [docs/adr](docs/adr). Summary:
+
+1. Framework-first monorepo; apps consume public APIs ([0001](docs/adr/0001-framework-first-architecture.md)).
+2. Strict, versioned JSON document with id-keyed maps ([0002](docs/adr/0002-dashboard-document-model.md)).
+3. Command-based mutations, snapshot history, atomic transactions ([0003](docs/adr/0003-command-based-mutations.md)).
+4. Capability-based adapter protocol with host-resolved connections ([0004](docs/adr/0004-data-adapter-protocol.md)).
+5. Headless widget metadata, swappable renderers, ECharts behind a pure translation ([0005](docs/adr/0005-widget-renderer-abstraction.md)).
+6. Tooling: pnpm workspaces, TypeScript strict, Biome, Vitest; no Turborepo yet ([0006](docs/adr/0006-tooling.md)).

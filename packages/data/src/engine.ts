@@ -1,0 +1,242 @@
+import {
+  type DashboardDocument,
+  fromZodError,
+  issue,
+  pointer,
+  type TaulerIssue,
+} from "@tauler/core";
+import type { AnyAdapter, SourceDescription } from "./adapter.js";
+import { type DataFrame, sliceFrame } from "./frame.js";
+import { applyTransforms, TransformError } from "./transforms.js";
+
+export const DEFAULT_MAX_ROWS = 100_000;
+export const DEFAULT_TIMEOUT_MS = 30_000;
+
+export type DatasetResult =
+  { ok: true; frame: DataFrame; truncated: boolean } | { ok: false; errors: TaulerIssue[] };
+
+/**
+ * What a viewer needs to get data. The data engine implements it; a host app can implement it
+ * directly (its own backend, a gateway client) without adopting Tauler's adapter layer.
+ */
+export interface DatasetProvider {
+  runDataset(
+    document: DashboardDocument,
+    datasetId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<DatasetResult>;
+  /** Optional: schema discovery for editors and agents (sources whose adapter supports it). */
+  describeSource?(
+    document: DashboardDocument,
+    sourceId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<{ ok: true; description: SourceDescription } | { ok: false; errors: TaulerIssue[] }>;
+}
+
+/** Resolves a source's `connectionRef` to adapter config. This is where hosts keep secrets. */
+export type ConnectionResolver = (
+  ref: string | undefined,
+  sourceId: string,
+) => unknown | Promise<unknown>;
+
+export interface DataEngineOptions {
+  adapters: Iterable<AnyAdapter>;
+  connections?: ConnectionResolver;
+  maxRows?: number;
+  timeoutMs?: number;
+}
+
+export interface DataEngine extends DatasetProvider {
+  readonly adapters: ReadonlyMap<string, AnyAdapter>;
+  describeSource(
+    document: DashboardDocument,
+    sourceId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<{ ok: true; description: SourceDescription } | { ok: false; errors: TaulerIssue[] }>;
+  /** Disconnect every open connection. */
+  dispose(): Promise<void>;
+}
+
+/** Settle with `promise`, or reject as soon as `signal` aborts, without cancelling the shared work. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+class DataIssue extends Error {
+  constructor(readonly issues: TaulerIssue[]) {
+    super(issues[0]?.message);
+  }
+}
+
+export function createDataEngine(options: DataEngineOptions): DataEngine {
+  const adapters = new Map<string, AnyAdapter>();
+  for (const adapter of options.adapters) adapters.set(adapter.id, adapter);
+  const maxRows = options.maxRows ?? DEFAULT_MAX_ROWS;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const connections = new Map<string, { adapter: AnyAdapter; connection: Promise<unknown> }>();
+
+  /**
+   * Caller signal + timeout. A plain, cleared setTimeout rather than AbortSignal.timeout: Node
+   * unrefs the latter's timer, so a hung query with nothing else pending would never time out.
+   */
+  function scope(parent?: AbortSignal) {
+    const controller = new AbortController();
+    const onAbort = () => controller.abort(parent?.reason);
+    const timer = setTimeout(
+      () => controller.abort(new DOMException(`Exceeded ${timeoutMs} ms`, "TimeoutError")),
+      timeoutMs,
+    );
+    if (parent?.aborted) onAbort();
+    else parent?.addEventListener("abort", onAbort, { once: true });
+    return {
+      signal: controller.signal,
+      done() {
+        clearTimeout(timer);
+        parent?.removeEventListener("abort", onAbort);
+      },
+    };
+  }
+
+  async function connect(doc: DashboardDocument, sourceId: string, signal: AbortSignal) {
+    const path = pointer("sources", sourceId);
+    const source = doc.sources[sourceId];
+    if (!source)
+      throw new DataIssue([issue("UNKNOWN_SOURCE", `Source "${sourceId}" does not exist.`, path)]);
+    const adapter = adapters.get(source.adapter);
+    if (!adapter) {
+      throw new DataIssue([
+        issue(
+          "UNKNOWN_ADAPTER",
+          `No adapter "${source.adapter}" is registered.`,
+          `${path}/adapter`,
+          { availableAdapters: [...adapters.keys()] },
+        ),
+      ]);
+    }
+    // Cached per adapter + connection ref: datasets sharing a connection share one connect().
+    const key = `${adapter.id}\u0000${source.connectionRef ?? ""}`;
+    let entry = connections.get(key);
+    if (!entry) {
+      // A shared connection outlives the request that opened it: it gets its own timeout, not the
+      // caller's signal, so one cancelled request cannot break the others waiting on it.
+      const lifetime = scope();
+      const connection = (async () => {
+        const raw = await (options.connections?.(source.connectionRef, sourceId) ?? {});
+        const config = adapter.configSchema.safeParse(raw);
+        if (!config.success) {
+          // Never echo config values: they may hold credentials.
+          throw new DataIssue([
+            issue(
+              "INVALID_CONNECTION_CONFIG",
+              `Connection "${source.connectionRef ?? sourceId}" is not valid for adapter "${adapter.id}".`,
+              `${path}/connectionRef`,
+              { problems: config.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) },
+            ),
+          ]);
+        }
+        return adapter.connect(config.data, { signal: lifetime.signal });
+      })().finally(lifetime.done);
+      entry = { adapter, connection };
+      connections.set(key, entry);
+      connection.catch(() => connections.delete(key));
+    }
+    return { adapter, connection: await untilAborted(entry.connection, signal), path };
+  }
+
+  function toIssues(error: unknown, path: string, signal: AbortSignal): TaulerIssue[] {
+    if (error instanceof DataIssue) return error.issues;
+    if (signal.aborted) {
+      const timedOut =
+        signal.reason instanceof DOMException && signal.reason.name === "TimeoutError";
+      return [
+        timedOut
+          ? issue("QUERY_TIMEOUT", `Query exceeded ${timeoutMs} ms.`, path)
+          : issue("QUERY_CANCELLED", "Query was cancelled.", path),
+      ];
+    }
+    if (error instanceof TransformError) {
+      return [
+        issue("INVALID_FIELD_REFERENCE", error.message, `${path}/transforms/${error.index}`, {
+          availableFields: error.availableFields,
+        }),
+      ];
+    }
+    return [issue("QUERY_FAILED", error instanceof Error ? error.message : String(error), path)];
+  }
+
+  return {
+    adapters,
+    async runDataset(doc, datasetId, opts = {}) {
+      const { signal, done } = scope(opts.signal);
+      const path = pointer("datasets", datasetId);
+      try {
+        const dataset = doc.datasets[datasetId];
+        if (!dataset)
+          return {
+            ok: false,
+            errors: [issue("UNKNOWN_DATASET", `Dataset "${datasetId}" does not exist.`, path)],
+          };
+        const { adapter, connection } = await connect(doc, dataset.source, signal);
+        const query = adapter.querySchema.safeParse(dataset.query ?? {});
+        if (!query.success)
+          return { ok: false, errors: fromZodError(query.error, `${path}/query`, "INVALID_QUERY") };
+        signal.throwIfAborted();
+        // Ask for one row more than allowed so truncation is detectable.
+        const raw: DataFrame = await adapter.query(connection, query.data, {
+          signal,
+          maxRows: maxRows + 1,
+        });
+        signal.throwIfAborted();
+        const truncated = raw.rowCount > maxRows;
+        const frame = applyTransforms(sliceFrame(raw, maxRows), dataset.transforms ?? []);
+        return {
+          ok: true,
+          frame: truncated
+            ? { ...frame, metadata: { ...frame.metadata, truncated: true, maxRows } }
+            : frame,
+          truncated,
+        };
+      } catch (error) {
+        return { ok: false, errors: toIssues(error, path, signal) };
+      } finally {
+        done();
+      }
+    },
+    async describeSource(doc, sourceId, opts = {}) {
+      const { signal, done } = scope(opts.signal);
+      const path = pointer("sources", sourceId);
+      try {
+        const { adapter, connection } = await connect(doc, sourceId, signal);
+        if (!adapter.discover) {
+          return {
+            ok: false,
+            errors: [
+              issue(
+                "NOT_SUPPORTED",
+                `Adapter "${adapter.id}" does not support schema discovery.`,
+                path,
+              ),
+            ],
+          };
+        }
+        return { ok: true, description: await adapter.discover(connection, { signal, maxRows }) };
+      } catch (error) {
+        return { ok: false, errors: toIssues(error, path, signal) };
+      } finally {
+        done();
+      }
+    },
+    async dispose() {
+      const open = [...connections.values()];
+      connections.clear();
+      await Promise.allSettled(
+        open.map(async ({ adapter, connection }) => adapter.disconnect?.(await connection)),
+      );
+    },
+  };
+}

@@ -1,0 +1,75 @@
+body {
+  margin: 0;
+}
+
+.app {
+  min-height: 100vh;
+  background: #f5f6f8;
+  font:
+    13px ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  color: #1d2026;
+}
+
+.app[data-theme="dark"] {
+  background: #101215;
+  color: #e6e8eb;
+  color-scheme: dark;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e2e4e9;
+  background: #fff;
+}
+
+.app[data-theme="dark"] .toolbar {
+  background: #181b20;
+  border-color: #2a2e36;
+}
+
+.brand {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.title {
+  padding-left: 8px;
+  border-left: 1px solid #e2e4e9;
+}
+
+.status {
+  flex: 1;
+  text-align: right;
+  color: #6b7180;
+  padding-right: 8px;
+}
+
+.toolbar button,
+.toolbar .button {
+  font: inherit;
+  padding: 4px 10px;
+  border: 1px solid #d0d4db;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.toolbar button:focus-visible,
+.toolbar .button:focus-within {
+  outline: 2px solid #3b6fd8;
+  outline-offset: 1px;
+}

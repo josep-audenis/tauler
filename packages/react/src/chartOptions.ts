@@ -1,0 +1,350 @@
+import type { EncodingType, NumberFormat, Widget } from "@tauler/core";
+import type { DataFrame, LogicalType } from "@tauler/data";
+import { formatNumber, type ResolvedTheme } from "./format.js";
+
+/**
+ * Translation from Tauler's portable widget description to ECharts options. Pure (no DOM), so it
+ * is unit-tested and replaceable: documents never contain ECharts configuration (ADR-0005).
+ */
+
+/** Encoding type from the channel, else from the field's logical type. */
+export function encodingType(widget: Widget, channel: string, frame: DataFrame): EncodingType {
+  const spec = widget.encoding?.[channel];
+  if (spec?.type) return spec.type;
+  const logical: LogicalType | undefined = frame.fields.find((f) => f.name === spec?.field)?.type;
+  if (logical === "date" || logical === "timestamp") return "temporal";
+  if (logical === "integer" || logical === "number") return "quantitative";
+  return "nominal";
+}
+
+interface Axis {
+  show?: boolean;
+  title?: string;
+  labelRotate?: number;
+  gridlines?: boolean;
+  min?: number;
+  max?: number;
+  format?: NumberFormat;
+}
+
+interface CartesianOptions {
+  line?: {
+    smooth?: boolean;
+    width?: number;
+    area?: boolean;
+    markers?: "auto" | "always" | "never";
+    stacked?: boolean;
+  };
+  bars?: { horizontal?: boolean; stacked?: boolean; radius?: number; maxWidth?: number };
+  points?: { size?: number; opacity?: number };
+  legend?: { show?: boolean; position?: "top" | "bottom" | "left" | "right" };
+  xAxis?: Axis;
+  yAxis?: Axis;
+  dataLabels?: { show?: boolean; format?: NumberFormat };
+  seriesColors?: Record<string, string>;
+  tooltip?: boolean;
+}
+
+function legendOption(
+  legend: CartesianOptions["legend"],
+  seriesCount: number,
+  theme: ResolvedTheme,
+) {
+  const show = legend?.show ?? seriesCount > 1;
+  const position = legend?.position ?? "top";
+  const vertical = position === "left" || position === "right";
+  return {
+    show,
+    type: "scroll",
+    orient: vertical ? "vertical" : "horizontal",
+    [position]: 0,
+    ...(vertical ? { top: "middle" } : {}),
+    textStyle: { color: theme.mutedText },
+  };
+}
+
+/** Room for the legend so it never overlaps the plot. */
+function gridOption(legendShown: boolean, position: string) {
+  const pad: Record<string, number> = { left: 8, right: 16, top: 12, bottom: 8 };
+  if (legendShown)
+    pad[position] =
+      (pad[position] ?? 0) +
+      (position === "left" || position === "right" ? 90 : position === "bottom" ? 36 : 24);
+  return pad;
+}
+
+function axisOption(
+  base: Record<string, unknown>,
+  axis: Axis | undefined,
+  isValue: boolean,
+  theme: ResolvedTheme,
+) {
+  return {
+    ...base,
+    show: axis?.show ?? true,
+    ...(axis?.title
+      ? {
+          name: axis.title,
+          nameLocation: "middle",
+          nameGap: isValue ? 48 : 28,
+          nameTextStyle: { color: theme.mutedText },
+        }
+      : {}),
+    axisLabel: {
+      color: theme.mutedText,
+      hideOverlap: true,
+      ...(axis?.labelRotate ? { rotate: axis.labelRotate } : {}),
+      ...(isValue
+        ? { formatter: (v: number) => formatNumber(v, axis?.format ?? { style: "compact" }) }
+        : {}),
+    },
+    splitLine: { show: axis?.gridlines ?? isValue, lineStyle: { color: theme.gridline } },
+    ...(isValue && axis?.min !== undefined ? { min: axis.min } : {}),
+    ...(isValue && axis?.max !== undefined ? { max: axis.max } : {}),
+  };
+}
+
+function seriesColor(
+  name: string,
+  index: number,
+  options: CartesianOptions,
+  theme: ResolvedTheme,
+): string {
+  return options.seriesColors?.[name] ?? theme.palette[index % theme.palette.length] ?? "#3b6fd8";
+}
+
+/** Group rows into series by the `series` channel (or one series named after y). */
+function splitSeries(widget: Widget, frame: DataFrame, rowValue: (i: number) => unknown[]) {
+  const seriesField = widget.encoding?.series?.field;
+  const groups = seriesField ? (frame.columns[seriesField] ?? []) : [];
+  const fallback = widget.encoding?.y?.title ?? widget.encoding?.y?.field ?? "value";
+  const order: string[] = [];
+  const points = new Map<string, unknown[][]>();
+  for (let i = 0; i < frame.rowCount; i++) {
+    const name = seriesField ? String(groups[i] ?? "null") : fallback;
+    let list = points.get(name);
+    if (!list) {
+      list = [];
+      points.set(name, list);
+      order.push(name);
+    }
+    list.push(rowValue(i));
+  }
+  return order.map((name) => ({ name, points: points.get(name) ?? [] }));
+}
+
+function base(theme: ResolvedTheme) {
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    textStyle: theme.fontFamily ? { fontFamily: theme.fontFamily } : {},
+  };
+}
+
+export function cartesianOption(
+  kind: "line" | "bar",
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as CartesianOptions;
+  const xs = frame.columns[widget.encoding?.x?.field ?? ""] ?? [];
+  const ys = frame.columns[widget.encoding?.y?.field ?? ""] ?? [];
+  // Bars read better as categories, even for dates, unless the document asks for a time axis.
+  const temporal =
+    kind === "line"
+      ? encodingType(widget, "x", frame) === "temporal"
+      : widget.encoding?.x?.type === "temporal";
+  const groups = splitSeries(widget, frame, (i) => [xs[i], ys[i]]);
+  const categories = temporal ? undefined : [...new Set(xs.map((x) => String(x)))];
+  const stacked = kind === "line" ? options.line?.stacked : options.bars?.stacked;
+  const labels = options.dataLabels;
+
+  const series = groups.map(({ name, points }, index) => {
+    let data: unknown[];
+    if (temporal) data = [...points].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    else {
+      // Several rows for one category sum, like a pivot would.
+      const sums = new Map<string, number>();
+      for (const [x, y] of points)
+        if (typeof y === "number") sums.set(String(x), (sums.get(String(x)) ?? 0) + y);
+      data = (categories ?? []).map((c) => sums.get(c) ?? null);
+    }
+    const colour = seriesColor(name, index, options, theme);
+    const typeSpecific =
+      kind === "line"
+        ? {
+            smooth: options.line?.smooth ?? false,
+            lineStyle: { width: options.line?.width ?? 2, color: colour },
+            showSymbol:
+              options.line?.markers === "always" ||
+              (options.line?.markers !== "never" && frame.rowCount <= 60),
+            ...(options.line?.area ? { areaStyle: { opacity: 0.15 } } : {}),
+          }
+        : options.bars?.maxWidth
+          ? { barMaxWidth: options.bars.maxWidth }
+          : {};
+    return {
+      name,
+      type: kind,
+      data,
+      itemStyle: {
+        color: colour,
+        ...(kind === "bar" && options.bars?.radius ? { borderRadius: options.bars.radius } : {}),
+      },
+      ...typeSpecific,
+      ...(stacked ? { stack: "total" } : {}),
+      label: {
+        show: labels?.show ?? false,
+        position: kind === "bar" && stacked ? "inside" : "top",
+        color: theme.text,
+        formatter: (p: { value: unknown }) =>
+          formatNumber(
+            Array.isArray(p.value) ? p.value[1] : p.value,
+            labels?.format ?? { style: "compact" },
+          ),
+      },
+    };
+  });
+
+  const legend = legendOption(options.legend, series.length, theme);
+  const horizontal = kind === "bar" && options.bars?.horizontal === true;
+  const categoryAxis = axisOption(
+    temporal ? { type: "time" } : { type: "category", data: categories ?? [] },
+    options.xAxis,
+    false,
+    theme,
+  );
+  const valueAxis = axisOption({ type: "value" }, options.yAxis, true, theme);
+  return {
+    ...base(theme),
+    grid: gridOption(legend.show, options.legend?.position ?? "top"),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "axis",
+      valueFormatter: (v: unknown) => formatNumber(v, options.yAxis?.format),
+    },
+    legend,
+    xAxis: horizontal ? valueAxis : categoryAxis,
+    yAxis: horizontal ? categoryAxis : valueAxis,
+    series,
+  };
+}
+
+export function scatterOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as CartesianOptions;
+  const xs = frame.columns[widget.encoding?.x?.field ?? ""] ?? [];
+  const ys = frame.columns[widget.encoding?.y?.field ?? ""] ?? [];
+  const sizes = frame.columns[widget.encoding?.size?.field ?? ""];
+  const maxSize = sizes
+    ? Math.max(1, ...sizes.filter((v): v is number => typeof v === "number"))
+    : 1;
+  const baseSize = options.points?.size ?? 10;
+  const temporal = encodingType(widget, "x", frame) === "temporal";
+  const groups = splitSeries(widget, frame, (i) => [xs[i], ys[i], sizes?.[i]]);
+  const series = groups.map(({ name, points }, index) => ({
+    name,
+    type: "scatter",
+    data: points,
+    symbolSize: sizes
+      ? (v: unknown[]) => Math.max(3, (Number(v[2]) / maxSize) * baseSize * 2.5)
+      : baseSize,
+    itemStyle: {
+      color: seriesColor(name, index, options, theme),
+      opacity: options.points?.opacity ?? 0.8,
+    },
+    label: {
+      show: options.dataLabels?.show ?? false,
+      position: "top",
+      color: theme.text,
+      formatter: (p: { value: unknown[] }) => formatNumber(p.value[1], options.dataLabels?.format),
+    },
+  }));
+  const legend = legendOption(options.legend, series.length, theme);
+  return {
+    ...base(theme),
+    grid: gridOption(legend.show, options.legend?.position ?? "top"),
+    tooltip: { show: options.tooltip ?? true, trigger: "item" },
+    legend,
+    xAxis: axisOption(
+      { type: temporal ? "time" : "value", scale: true },
+      options.xAxis,
+      !temporal,
+      theme,
+    ),
+    yAxis: axisOption({ type: "value", scale: true }, options.yAxis, true, theme),
+    series,
+  };
+}
+
+interface PieOptions {
+  slices?: { donut?: boolean; innerRadius?: number; sort?: "none" | "asc" | "desc" };
+  labels?: {
+    show?: boolean;
+    content?: "category" | "value" | "percent" | "category-percent";
+    position?: "outside" | "inside";
+  };
+  legend?: CartesianOptions["legend"];
+  seriesColors?: Record<string, string>;
+  tooltip?: boolean;
+}
+
+const PIE_LABELS = {
+  category: "{b}",
+  value: "{c}",
+  percent: "{d}%",
+  "category-percent": "{b}: {d}%",
+};
+
+export function pieOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as PieOptions;
+  const categories = frame.columns[widget.encoding?.category?.field ?? ""] ?? [];
+  const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
+  const sums = new Map<string, number>();
+  for (let i = 0; i < frame.rowCount; i++) {
+    const v = values[i];
+    const key = String(categories[i]);
+    if (typeof v === "number") sums.set(key, (sums.get(key) ?? 0) + v);
+  }
+  const data = [...sums].map(([name, value], index) => ({
+    name,
+    value,
+    itemStyle: {
+      color: options.seriesColors?.[name] ?? theme.palette[index % theme.palette.length],
+    },
+  }));
+  if (options.slices?.sort === "asc") data.sort((a, b) => a.value - b.value);
+  if (options.slices?.sort === "desc") data.sort((a, b) => b.value - a.value);
+  const donut = options.slices?.donut ?? false;
+  return {
+    ...base(theme),
+    tooltip: { show: options.tooltip ?? true, trigger: "item" },
+    legend: {
+      ...legendOption(options.legend, data.length, theme),
+      show: options.legend?.show ?? false,
+    },
+    series: [
+      {
+        type: "pie",
+        radius: donut ? [`${options.slices?.innerRadius ?? 50}%`, "72%"] : [0, "72%"],
+        center: ["50%", "52%"],
+        data,
+        label: {
+          show: options.labels?.show ?? true,
+          position: options.labels?.position ?? "outside",
+          formatter: PIE_LABELS[options.labels?.content ?? "category-percent"],
+          color: theme.text,
+        },
+        itemStyle: { borderColor: theme.dark ? "#181b20" : "#ffffff", borderWidth: 1 },
+      },
+    ],
+  };
+}
