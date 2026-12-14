@@ -42,6 +42,9 @@ structural changes and [ROADMAP.md](ROADMAP.md) for what is next.
 - Never put credentials or URLs in documents; never evaluate document content as code; render
   document text through React (no `dangerouslySetInnerHTML`).
 - New dependency: check license, maintenance, size; record it in ADR-0006 or a new ADR.
+- Changes to a published `@tauler/*` package need a changeset (`pnpm changeset`). Internal
+  dependencies use `workspace:^` in `dependencies` and `peerDependencies`. Publish only with
+  `pnpm release`, never `npm publish`.
 - Keep docs truthful: planned is not implemented.
 
 ## Definition of done

@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "description": "React components for Tauler: DashboardViewer, widget renderers and the DashboardEditor (@tauler/react/editor).",
   "license": "MIT",
+  "author": "Josep Audenis",
+  "keywords": [
+    "dashboard",
+    "bi",
+    "react",
+    "echarts",
+    "editor"
+  ],
+  "homepage": "https://github.com/josep-audenis/tauler/tree/main/packages/react#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git",
+    "directory": "packages/react"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -36,8 +51,8 @@
     "echarts": "^6.1.0"
   },
   "peerDependencies": {
-    "@tauler/core": "workspace:*",
-    "@tauler/data": "workspace:*",
+    "@tauler/core": "workspace:^",
+    "@tauler/data": "workspace:^",
     "react": "^18.2.0 || ^19.0.0",
     "react-dom": "^18.2.0 || ^19.0.0"
   },
@@ -48,6 +63,7 @@
     "react-dom": "^19.3.1"
   },
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/index.d.ts",

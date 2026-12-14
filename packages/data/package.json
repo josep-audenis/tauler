@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "description": "Data engine of Tauler: adapter protocol, DataFrame, transforms, memory/JSON/CSV/REST adapters and a gateway client.",
   "license": "MIT",
+  "author": "Josep Audenis",
+  "keywords": [
+    "dashboard",
+    "bi",
+    "dataframe",
+    "data-adapter",
+    "csv"
+  ],
+  "homepage": "https://github.com/josep-audenis/tauler/tree/main/packages/data#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git",
+    "directory": "packages/data"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -25,12 +40,13 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@tauler/core": "workspace:*"
+    "@tauler/core": "workspace:^"
   },
   "devDependencies": {
     "@tauler/core": "workspace:*"
   },
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/index.d.ts",

@@ -33,7 +33,8 @@ through adapters that declare their capabilities. Humans and agents get the same
 | [`examples/gateway`](examples/gateway)                                          | A two-page report on PostgreSQL and MongoDB through the gateway, with a slicer that reaches SQL as a parameter, edited in the browser.                                                                                                                                                                                                                                                               |
 | [`examples/basic-dashboard`](examples/basic-dashboard)                          | Local JSON file → adapter → document → viewer, with SDK-driven add/undo/redo/theme/import/export.                                                                                                                                                                                                                                                                                                    |
 
-Package names are provisional; npm scope availability has not been verified.
+Package names are provisional until the `@tauler` npm scope is reserved (unclaimed as of
+2026-12-14).
 
 ## Quick start (from source)
 
