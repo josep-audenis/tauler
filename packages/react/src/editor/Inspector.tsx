@@ -23,7 +23,16 @@ export interface InspectorProps {
 }
 
 /** Built-in visuals whose renderers handle `interactions.click`. */
-const CLICKABLE = new Set(["line-chart", "bar-chart", "scatter-chart", "pie-chart", "table"]);
+const CLICKABLE = new Set([
+  "line-chart",
+  "area-chart",
+  "bar-chart",
+  "combo-chart",
+  "scatter-chart",
+  "pie-chart",
+  "table",
+  "matrix",
+]);
 
 export function Inspector(props: InspectorProps) {
   const widget = props.selected ? props.doc.widgets[props.selected] : undefined;
@@ -191,7 +200,9 @@ function WidgetInspector({
                 channels={
                   widget.type === "table"
                     ? fields.map((f) => f.name)
-                    : Object.keys(widget.encoding ?? {}).filter((c) => widget.encoding?.[c])
+                    : widget.type === "matrix"
+                      ? ["rows"]
+                      : Object.keys(widget.encoding ?? {}).filter((c) => widget.encoding?.[c])
                 }
                 run={run}
               />

@@ -23,6 +23,23 @@ export function encodingType(widget: Widget, channel: string, frame: DataFrame):
   return "nominal";
 }
 
+/**
+ * The current click selection of a chart: which channel the click sets, and whether a value (as
+ * the chart shows it, a string) is selected. Charts dim what is not selected.
+ */
+export interface ChartSelection {
+  channel: string;
+  isSelected: (text: string) => boolean;
+}
+
+/** Opacity of unselected points while something is selected. */
+export const DIMMED = 0.3;
+
+/** Item opacity for one category under the selection, or undefined when nothing is dimmed. */
+function dimmed(selection: ChartSelection | undefined, channel: string, text: string) {
+  return selection?.channel === channel && !selection.isSelected(text) ? DIMMED : undefined;
+}
+
 interface Axis {
   show?: boolean;
   title?: string;
@@ -38,6 +55,7 @@ interface CartesianOptions {
     smooth?: boolean;
     width?: number;
     area?: boolean;
+    opacity?: number;
     markers?: "auto" | "always" | "never";
     stacked?: boolean;
   };
@@ -49,6 +67,8 @@ interface CartesianOptions {
   dataLabels?: { show?: boolean; format?: NumberFormat };
   seriesColors?: Record<string, string>;
   tooltip?: boolean;
+  combo?: { secondaryAxis?: boolean; smooth?: boolean; radius?: number };
+  y2Axis?: Axis;
 }
 
 function legendOption(
@@ -148,12 +168,15 @@ function base(theme: ResolvedTheme) {
 }
 
 export function cartesianOption(
-  kind: "line" | "bar",
+  kind: "line" | "bar" | "area",
   widget: Widget,
   frame: DataFrame,
   theme: ResolvedTheme,
+  selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as CartesianOptions;
+  const area = kind === "area";
+  if (area) kind = "line";
   const xs = frame.columns[widget.encoding?.x?.field ?? ""] ?? [];
   const ys = frame.columns[widget.encoding?.y?.field ?? ""] ?? [];
   // Bars read better as categories, even for dates, unless the document asks for a time axis.
@@ -174,18 +197,33 @@ export function cartesianOption(
       const sums = new Map<string, number>();
       for (const [x, y] of points)
         if (typeof y === "number") sums.set(String(x), (sums.get(String(x)) ?? 0) + y);
-      data = (categories ?? []).map((c) => sums.get(c) ?? null);
+      data = (categories ?? []).map((c) => {
+        const value = sums.get(c) ?? null;
+        const opacity = dimmed(selection, "x", c);
+        return opacity === undefined ? value : { value, itemStyle: { opacity } };
+      });
     }
     const colour = seriesColor(name, index, options, theme);
+    const seriesOpacity = dimmed(selection, "series", name);
     const typeSpecific =
       kind === "line"
         ? {
             smooth: options.line?.smooth ?? false,
-            lineStyle: { width: options.line?.width ?? 2, color: colour },
+            lineStyle: {
+              width: options.line?.width ?? 2,
+              color: colour,
+              ...(seriesOpacity ? { opacity: seriesOpacity } : {}),
+            },
             showSymbol:
               options.line?.markers === "always" ||
               (options.line?.markers !== "never" && frame.rowCount <= 60),
-            ...(options.line?.area ? { areaStyle: { opacity: 0.15 } } : {}),
+            ...(area || options.line?.area
+              ? {
+                  areaStyle: {
+                    opacity: (options.line?.opacity ?? (area ? 0.35 : 0.15)) * (seriesOpacity ?? 1),
+                  },
+                }
+              : {}),
           }
         : options.bars?.maxWidth
           ? { barMaxWidth: options.bars.maxWidth }
@@ -197,6 +235,7 @@ export function cartesianOption(
       itemStyle: {
         color: colour,
         ...(kind === "bar" && options.bars?.radius ? { borderRadius: options.bars.radius } : {}),
+        ...(seriesOpacity ? { opacity: seriesOpacity } : {}),
       },
       ...typeSpecific,
       ...(stacked ? { stack: "total" } : {}),
@@ -237,10 +276,89 @@ export function cartesianOption(
   };
 }
 
+/** Columns for `y` and a line for `y2` over the categories of `x`, summed per category. */
+export function comboOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as CartesianOptions;
+  const enc = widget.encoding ?? {};
+  const xs = frame.columns[enc.x?.field ?? ""] ?? [];
+  const categories = [...new Set(xs.map((x) => String(x)))];
+  const sums = (field: string | undefined) => {
+    const ys = frame.columns[field ?? ""] ?? [];
+    const totals = new Map<string, number>();
+    xs.forEach((x, i) => {
+      const y = ys[i];
+      if (typeof y === "number") totals.set(String(x), (totals.get(String(x)) ?? 0) + y);
+    });
+    return categories.map((c) => totals.get(c) ?? null);
+  };
+  const secondary = options.combo?.secondaryAxis ?? true;
+  const labels = options.dataLabels;
+  const label = {
+    show: labels?.show ?? false,
+    position: "top",
+    color: theme.text,
+    formatter: (p: { value: unknown }) =>
+      formatNumber(p.value, labels?.format ?? { style: "compact" }),
+  };
+  const columnName = enc.y?.title ?? enc.y?.field ?? "columns";
+  const lineName = enc.y2?.title ?? enc.y2?.field ?? "line";
+  const series = [
+    {
+      name: columnName,
+      type: "bar",
+      data: sums(enc.y?.field).map((value, i) => {
+        const opacity = dimmed(selection, "x", categories[i] ?? "");
+        return opacity === undefined ? value : { value, itemStyle: { opacity } };
+      }),
+      itemStyle: {
+        color: seriesColor(columnName, 0, options, theme),
+        ...(options.combo?.radius ? { borderRadius: options.combo.radius } : {}),
+      },
+      label,
+    },
+    {
+      name: lineName,
+      type: "line",
+      yAxisIndex: secondary ? 1 : 0,
+      data: sums(enc.y2?.field),
+      smooth: options.combo?.smooth ?? false,
+      lineStyle: { width: 2, color: seriesColor(lineName, 1, options, theme) },
+      itemStyle: { color: seriesColor(lineName, 1, options, theme) },
+      label,
+    },
+  ];
+  const legend = legendOption(options.legend, 2, theme);
+  const valueAxes = [axisOption({ type: "value" }, options.yAxis, true, theme)];
+  // The line's axis draws no gridlines by default: two sets of lines would not align.
+  if (secondary)
+    valueAxes.push(
+      axisOption({ type: "value" }, { gridlines: false, ...options.y2Axis }, true, theme),
+    );
+  return {
+    ...base(theme),
+    grid: gridOption(legend.show, options.legend?.position ?? "top"),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "axis",
+      valueFormatter: (v: unknown) => formatNumber(v, options.yAxis?.format),
+    },
+    legend,
+    xAxis: axisOption({ type: "category", data: categories }, options.xAxis, false, theme),
+    yAxis: valueAxes,
+    series,
+  };
+}
+
 export function scatterOption(
   widget: Widget,
   frame: DataFrame,
   theme: ResolvedTheme,
+  selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as CartesianOptions;
   const xs = frame.columns[widget.encoding?.x?.field ?? ""] ?? [];
@@ -261,7 +379,7 @@ export function scatterOption(
       : baseSize,
     itemStyle: {
       color: seriesColor(name, index, options, theme),
-      opacity: options.points?.opacity ?? 0.8,
+      opacity: (options.points?.opacity ?? 0.8) * (dimmed(selection, "series", name) ?? 1),
     },
     label: {
       show: options.dataLabels?.show ?? false,
@@ -310,6 +428,7 @@ export function pieOption(
   widget: Widget,
   frame: DataFrame,
   theme: ResolvedTheme,
+  selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as PieOptions;
   const categories = frame.columns[widget.encoding?.category?.field ?? ""] ?? [];
@@ -325,6 +444,7 @@ export function pieOption(
     value,
     itemStyle: {
       color: options.seriesColors?.[name] ?? theme.palette[index % theme.palette.length],
+      ...(dimmed(selection, "category", name) ? { opacity: DIMMED } : {}),
     },
   }));
   if (options.slices?.sort === "asc") data.sort((a, b) => a.value - b.value);

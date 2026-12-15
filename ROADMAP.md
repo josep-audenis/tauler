@@ -15,6 +15,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 8     | Analytics: calculated fields, joins across sources, push-down                  | **Done** (first cut) |
 | 9     | Public release: npm, docs site, playground                                     | In progress          |
 | 10    | Agent interfaces: MCP over HTTP, permission policies, audit log, prompts       | **Done** (first cut) |
+| 11    | Visuals: area and combo charts, matrix, date-range slicer, selection highlight | **Done** (first cut) |
 
 ## Done
 
@@ -126,6 +127,18 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
 
+### Phase 11: visuals (first cut)
+
+- **Area chart** (`area-chart`): filled lines, optionally stacked, fill opacity.
+- **Line and column chart** (`combo-chart`): columns for `y`, a line for `y2`, the line on its
+  own axis by default.
+- **Matrix** (`matrix`): pivot of a measure by `rows` and optional `columns`, any aggregation,
+  row and column totals computed from the raw values, colour scale, row headers as click targets.
+- **Date-range slicer** (slicer `style: "date-range"`): two dates setting two variables (`variable`
+  and `endVariable`); datasets filter with `gte` / `lte`, and an empty date skips its filter.
+- **Selection highlight:** charts with a click interaction dim the categories, slices or series
+  that are not selected.
+
 ### Before the first release: dependency review
 
 - **`@tauler/agent`** (platform-free agent tools, policies, audit entries) and **`@tauler/mcp`**
@@ -162,11 +175,11 @@ Analytics left for later:
 
 Report features left for later:
 
-- **Visuals:** area/combo, matrix (pivot), date-range slicer.
+- **Visuals:** matrix row/column hierarchies and subtotals; relative date ranges ("last 30
+  days"); highlight for time-axis points.
 - **Editor polish:** multi-select, snapping guides, copy/paste between dashboards, drag-to-well
   field list, a transform builder (transforms are edited as JSON today), Studio connection to a
   gateway.
-- Visual highlighting of the selected point on charts (tables and slicers show the selection).
 
 ## Later phases (summary)
 

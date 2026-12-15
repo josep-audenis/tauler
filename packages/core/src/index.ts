@@ -82,14 +82,17 @@ export {
   variableValueProblem,
 } from "./variables.js";
 export {
+  areaChartWidget,
   barChartWidget,
   builtinWidgets,
   type ChannelDefinition,
+  comboChartWidget,
   createWidgetRegistry,
   describeWidget,
   gaugeWidget,
   kpiWidget,
   lineChartWidget,
+  matrixWidget,
   missingChannels,
   optionsJsonSchema,
   pieChartWidget,

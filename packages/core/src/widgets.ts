@@ -102,6 +102,28 @@ export const lineChartWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+export const areaChartWidget: WidgetDefinition = {
+  type: "area-chart",
+  displayName: "Area chart",
+  description: "Trend with the area under each line filled; stack series to show a total.",
+  requiresDataset: true,
+  channels: xyChannels,
+  options: z.strictObject({
+    line: z
+      .strictObject({
+        smooth: z.boolean().optional().meta({ title: "Smooth" }),
+        width: z.int().min(1).max(8).optional().meta({ title: "Stroke width" }),
+        opacity: z.number().min(0.05).max(1).optional().meta({ title: "Fill opacity" }),
+        markers: z.enum(["auto", "always", "never"]).optional().meta({ title: "Markers" }),
+        stacked: z.boolean().optional().meta({ title: "Stack series" }),
+      })
+      .optional()
+      .meta({ title: "Areas" }),
+    ...cartesianFormat,
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
 export const barChartWidget: WidgetDefinition = {
   type: "bar-chart",
   displayName: "Bar chart",
@@ -119,6 +141,44 @@ export const barChartWidget: WidgetDefinition = {
       .optional()
       .meta({ title: "Bars" }),
     ...cartesianFormat,
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+export const comboChartWidget: WidgetDefinition = {
+  type: "combo-chart",
+  displayName: "Line and column chart",
+  description: "Columns for one measure and a line for another over the same categories.",
+  requiresDataset: true,
+  channels: {
+    x: xyChannels.x as ChannelDefinition,
+    y: {
+      label: "Column values",
+      required: true,
+      description: "Measure drawn as columns, summed per category.",
+      accepts: ["quantitative"],
+    },
+    y2: {
+      label: "Line values",
+      required: true,
+      description: "Measure drawn as a line, summed per category.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    combo: z
+      .strictObject({
+        secondaryAxis: z
+          .boolean()
+          .optional()
+          .meta({ title: "Line on its own axis", description: "Default on." }),
+        smooth: z.boolean().optional().meta({ title: "Smooth line" }),
+        radius: z.int().min(0).max(16).optional().meta({ title: "Column corner radius" }),
+      })
+      .optional()
+      .meta({ title: "Columns and line" }),
+    ...cartesianFormat,
+    y2Axis: AxisSchema("Line axis").optional(),
   }),
   defaultSize: { w: 6, h: 4 },
 };
@@ -298,6 +358,50 @@ export const tableWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+export const matrixWidget: WidgetDefinition = {
+  type: "matrix",
+  displayName: "Matrix",
+  description: "Pivot table: a measure aggregated by row values and, optionally, column values.",
+  requiresDataset: true,
+  channels: {
+    rows: {
+      label: "Rows",
+      required: true,
+      description: "One row per distinct value.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    columns: {
+      label: "Columns",
+      required: false,
+      description: "One column per distinct value. Without it, a single value column.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    values: {
+      label: "Values",
+      required: true,
+      description: "Measure aggregated in each cell.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Defaults to sum.",
+    }),
+    format: numberFormat,
+    totals: z
+      .boolean()
+      .optional()
+      .meta({ title: "Totals", description: "Row and column totals. Default on." }),
+    maxRows: z.int().min(1).max(10_000).optional().meta({ title: "Max rows" }),
+    colorScale: ColorScaleSchema.optional().meta({
+      title: "Colour scale",
+      description: "Cell background shaded from lowest to highest value.",
+    }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
 export const gaugeWidget: WidgetDefinition = {
   type: "gauge",
   displayName: "Gauge",
@@ -353,10 +457,16 @@ export const slicerWidget: WidgetDefinition = {
       description: "The report variable this slicer sets.",
       control: "variable",
     }),
-    style: z
-      .enum(["list", "dropdown", "buttons"])
-      .optional()
-      .meta({ title: "Style", description: "Default: list." }),
+    style: z.enum(["list", "dropdown", "buttons", "date-range"]).optional().meta({
+      title: "Style",
+      description:
+        'Default: list. "date-range" offers two dates: the variable gets the start, "End variable" the end.',
+    }),
+    endVariable: z.string().optional().meta({
+      title: "End variable",
+      description: "For date ranges: the report variable that gets the end date.",
+      control: "variable",
+    }),
     showAll: z
       .boolean()
       .optional()
@@ -383,11 +493,14 @@ export const textWidget: WidgetDefinition = {
 
 export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   lineChartWidget,
+  areaChartWidget,
   barChartWidget,
+  comboChartWidget,
   scatterChartWidget,
   pieChartWidget,
   kpiWidget,
   tableWidget,
+  matrixWidget,
   textWidget,
   gaugeWidget,
   slicerWidget,

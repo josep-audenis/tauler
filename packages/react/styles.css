@@ -270,6 +270,62 @@
   height: 100%;
 }
 
+.tauler-slicer-range {
+  gap: 6px;
+}
+
+.tauler-slicer-range label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tauler-slicer-range label span {
+  min-width: 2.5em;
+  color: var(--tauler-muted);
+}
+
+.tauler-slicer-range input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--tauler-border);
+  border-radius: 4px;
+  background: var(--tauler-surface);
+  color: inherit;
+  font: inherit;
+}
+
+/* Matrix */
+.tauler-matrix tbody th,
+.tauler-matrix tfoot th {
+  position: static;
+  color: inherit;
+}
+
+.tauler-matrix tfoot th,
+.tauler-matrix .tauler-total {
+  font-weight: 600;
+}
+
+.tauler-matrix tr[aria-selected="true"] th {
+  color: var(--tauler-accent, #3b6fd8);
+}
+
+.tauler-matrix th .tauler-matrix-row {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tauler-matrix th .tauler-matrix-row:hover {
+  text-decoration: underline;
+}
+
 /* Click interactions */
 .tauler-chart[data-interactive] {
   cursor: pointer;
