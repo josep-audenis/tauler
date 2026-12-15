@@ -1,6 +1,6 @@
 {
   "name": "@tauler/cli",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Tauler command line: validate, inspect and change dashboard documents through validated commands, print JSON Schemas, preview datasets through a gateway, and serve documents to AI agents over MCP.",
   "license": "MIT",
   "author": "Josep Audenis",
