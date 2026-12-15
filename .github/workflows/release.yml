@@ -1,11 +1,12 @@
 name: Release
+# Manual and publish-only. Versioning happens in a normal pull request: run
+# `pnpm version-packages`, commit the bumped versions and changelogs, merge, then run this
+# workflow from the Actions tab to publish every @tauler/* version not yet on npm.
 on:
-  push:
-    branches: [main]
-concurrency: ${{ github.workflow }}-${{ github.ref }}
+  workflow_dispatch:
+concurrency: ${{ github.workflow }}
 permissions:
-  contents: write # push the version commit and tags
-  pull-requests: write # open the "Version Packages" pull request
+  contents: write # push the release tags
   id-token: write # npm trusted publishing (OIDC); npm adds provenance itself
 jobs:
   release:
@@ -21,13 +22,13 @@ jobs:
       # pnpm publish hands the tarball to the npm CLI; trusted publishing needs npm >= 11.5.1.
       - run: npm install -g npm@latest
       - run: pnpm install --frozen-lockfile
-      # With pending changesets: opens or updates the "Version Packages" PR.
-      # After that PR is merged: publishes every @tauler/* version not yet on npm.
-      - uses: changesets/action@v1
-        with:
-          version: pnpm version-packages
-          publish: pnpm release
-          title: Version Packages
-          commit: Version Packages
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse to publish with pending changesets
+        run: |
+          pending=$(find .changeset -name '*.md' ! -name README.md)
+          if [ -n "$pending" ]; then
+            echo "::error::Pending changesets: run pnpm version-packages and merge the result first."
+            echo "$pending"
+            exit 1
+          fi
+      - run: pnpm release
+      - run: git push --tags

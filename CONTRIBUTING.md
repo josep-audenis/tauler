@@ -18,10 +18,16 @@ Thanks for your interest. Tauler is early; issues describing use cases are as va
 
 ## Releasing
 
-All `@tauler/*` packages share one version. On every push to `main`, the Release workflow opens or
-updates a "Version Packages" pull request from the pending changesets; merging it publishes the new
-versions to npm with provenance. Always publish with pnpm (`pnpm release`), never `npm publish`:
-npm would ship `workspace:` ranges and source `exports`.
+All `@tauler/*` packages share one version. To release:
+
+1. On a branch, run `pnpm version-packages`: it turns the pending changesets into version bumps
+   and changelog entries. Open a pull request with the result and merge it.
+2. Run the Release workflow from the Actions tab (it only runs by hand). It refuses while
+   changesets are pending, publishes every version not yet on npm with provenance, and pushes
+   the release tags.
+
+Always publish with pnpm (`pnpm release`), never `npm publish`: npm would ship `workspace:`
+ranges and source `exports`.
 
 One-time setup, by a maintainer:
 
@@ -30,4 +36,3 @@ One-time setup, by a maintainer:
    packages that exist: `npm login`, then `pnpm release`.
 3. For each package on npmjs.com, add a trusted publisher: GitHub Actions, repository
    `josep-audenis/tauler`, workflow `release.yml`.
-4. In the GitHub repository settings, allow GitHub Actions to create pull requests.

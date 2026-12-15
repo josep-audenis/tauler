@@ -130,8 +130,8 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 
 Done:
 
-- Release tooling: package metadata, Changesets versioning, release workflow with npm trusted
-  publishing (see CONTRIBUTING.md).
+- Release tooling: package metadata, Changesets versioning, a manual publish-only release
+  workflow with npm trusted publishing (see CONTRIBUTING.md).
 - **Docs site** (`apps/docs`, VitePress) with the **playground** (Tauler Studio, browser-only) at
   `/playground/`, built by `pnpm build:site` and deployed by Cloudflare Pages at
   [tauler.josepaudenis.com](https://tauler.josepaudenis.com).
