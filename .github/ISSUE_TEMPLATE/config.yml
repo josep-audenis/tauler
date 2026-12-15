@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://tauler.josepaudenis.com
+    about: Guides, API reference and the playground.
+  - name: Questions and ideas
+    url: https://github.com/josep-audenis/tauler/discussions
+    about: Ask how to do something or discuss an idea before it becomes an issue.
+  - name: Security vulnerability
+    url: https://github.com/josep-audenis/tauler/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue.

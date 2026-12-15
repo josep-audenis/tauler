@@ -8,6 +8,17 @@
 <p align="center"><strong>The open-source dashboard framework for humans and AI agents.</strong></p>
 
 <p align="center">
+  <a href="https://github.com/josep-audenis/tauler/actions/workflows/ci.yml"><img src="https://github.com/josep-audenis/tauler/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/josep-audenis/tauler" alt="MIT license"></a>
+  <a href="https://tauler.josepaudenis.com"><img src="https://img.shields.io/badge/docs-tauler.josepaudenis.com-blue" alt="Docs"></a>
+  <a href="https://tauler.josepaudenis.com/playground/"><img src="https://img.shields.io/badge/try-playground-brightgreen" alt="Playground"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20.19-339933?logo=node.js&amp;logoColor=white" alt="Node.js 20.19 or later">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript">
+</p>
+
+<p align="center">
+  <a href="https://tauler.josepaudenis.com">Docs</a> ·
+  <a href="https://tauler.josepaudenis.com/playground/">Playground</a> ·
   <a href="#quick-start-from-source">Quick start</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
@@ -23,8 +34,9 @@ visual editor, a script, a CLI or an AI agent.
 > [!NOTE]
 > **Early development (v0.1, unreleased).** The core, data layer, database adapters, gateway,
 > React viewer and editor, Tauler Studio, CLI and MCP server work end to end (some as a first
-> cut). The docs site, playground and gateway Docker image are built but not published yet;
-> npm packages are **not published**, and package names are provisional. See [ROADMAP.md](ROADMAP.md).
+> cut). The [docs site and playground](https://tauler.josepaudenis.com) are live; the gateway
+> Docker image is built but not published yet; npm packages are **not published**, and package
+> names are provisional. See [ROADMAP.md](ROADMAP.md).
 
 ## Why
 
@@ -210,7 +222,7 @@ serve data from its own backend without using Tauler's adapters at all.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
 - [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics, 0012: agent interfaces).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.
-- [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md).
 - [docs/brand](docs/brand): the logo as SVG (lockup, mark, wordmark, app icon; light and dark).
 
 ## License

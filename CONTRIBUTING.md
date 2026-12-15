@@ -2,6 +2,10 @@
 
 Thanks for your interest. Tauler is early; issues describing use cases are as valuable as code.
 
+By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Ask questions in
+[Discussions](https://github.com/josep-audenis/tauler/discussions); open an issue for bugs and
+concrete feature requests; report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
 1. `pnpm install`, then `pnpm check` to confirm a green baseline.
 2. Read [AGENTS.md](AGENTS.md) (conventions) and [ARCHITECTURE.md](ARCHITECTURE.md).
 3. Keep changes focused; add tests for behaviour and failure paths.

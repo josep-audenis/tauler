@@ -1,6 +1,15 @@
 {
   "name": "tauler-monorepo",
   "private": true,
+  "description": "The open-source dashboard framework for humans and AI agents.",
+  "license": "MIT",
+  "author": "Josep Audenis",
+  "homepage": "https://tauler.josepaudenis.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
   "type": "module",
   "packageManager": "pnpm@10.28.1",
   "engines": {
