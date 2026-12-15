@@ -6,7 +6,7 @@ import {
   parseExpression,
   type Transform,
 } from "@tauler/core";
-import { type DataFrame, fromRows, type Row, toRows } from "./frame.js";
+import { type DataFrame, fromRows, inferType, type Row, sliceFrame, toRows } from "./frame.js";
 
 /** Thrown for transforms that reference missing fields; the engine reports it as a structured issue. */
 export class TransformError extends Error {
@@ -95,6 +95,18 @@ function aggregate(values: unknown[], operation: AggregateOperation): unknown {
 /** Public so the KPI widget and others aggregate exactly like the `aggregate` transform. */
 export { aggregate as aggregateValues };
 
+/** The rows at `index`, in that order, as a frame with the same fields. */
+function take(frame: DataFrame, index: readonly number[]): DataFrame {
+  const columns: Record<string, unknown[]> = {};
+  for (const f of frame.fields) {
+    const column = frame.columns[f.name] ?? [];
+    columns[f.name] = index.map((i) => column[i] ?? null);
+  }
+  return { fields: frame.fields, columns, rowCount: index.length };
+}
+
+// Filter, sort, limit, select and calculate work on the columns directly; the other transforms go
+// through row objects.
 // shortcut: row-based, in memory, single-threaded. Adapters with `pushDown` take the leading
 // transforms to the database; the rest run here. A columnar engine (DuckDB) is the upgrade path
 // once profiling shows large joins or calculations dominate.
@@ -109,40 +121,79 @@ export function applyTransforms(
     const need = (field: string) => {
       if (!names.includes(field)) throw new TransformError(index, field, names);
     };
+    const column = (field: string) => current.columns[field] ?? [];
+    switch (t.type) {
+      case "select": {
+        t.fields.forEach(need);
+        const keep = [...new Set(t.fields)];
+        current = {
+          fields: keep.flatMap((f) => current.fields.filter((x) => x.name === f)),
+          columns: Object.fromEntries(keep.map((f) => [f, column(f)])),
+          rowCount: current.rowCount,
+        };
+        return;
+      }
+      case "filter": {
+        need(t.field);
+        const values = column(t.field);
+        const keep: number[] = [];
+        for (let i = 0; i < current.rowCount; i++)
+          if (matches(values[i] ?? null, t.operator, t.value)) keep.push(i);
+        current = take(current, keep);
+        return;
+      }
+      case "sort": {
+        for (const s of t.by) need(s.field);
+        const keys = t.by.map((s) => ({ values: column(s.field), desc: s.order === "desc" }));
+        const index = Array.from({ length: current.rowCount }, (_, i) => i);
+        index.sort((a, b) => {
+          for (const k of keys) {
+            const c = compare(k.values[a] ?? null, k.values[b] ?? null);
+            if (c !== 0) return k.desc ? -c : c;
+          }
+          return a - b; // stable
+        });
+        current = take(current, index);
+        return;
+      }
+      case "limit":
+        current = sliceFrame(current, t.count);
+        return;
+      case "calculate": {
+        const expression = parseExpression(t.expression);
+        const inputs = [...expressionFields(expression)].map((f) => {
+          need(f);
+          return [f, column(f)] as const;
+        });
+        // One reused object holding only the fields the expression reads.
+        const scope: Row = {};
+        const values = new Array<unknown>(current.rowCount);
+        for (let i = 0; i < current.rowCount; i++) {
+          for (const [f, c] of inputs) scope[f] = c[i] ?? null;
+          values[i] = evaluateExpression(expression, scope) ?? null;
+        }
+        // The new value's type is inferred; it goes last, replacing a field of the same name.
+        const { [t.as]: _replaced, ...columns } = current.columns;
+        current = {
+          fields: [
+            ...current.fields.filter((f) => f.name !== t.as),
+            { name: t.as, ...inferType(values) },
+          ],
+          columns: { ...columns, [t.as]: values },
+          rowCount: current.rowCount,
+        };
+        return;
+      }
+    }
     let rows: Row[] = toRows(current);
     let hints = current.fields;
     switch (t.type) {
-      case "select":
-        t.fields.forEach(need);
-        rows = rows.map((r) => Object.fromEntries(t.fields.map((f) => [f, r[f]])));
-        hints = t.fields.flatMap((f) => current.fields.filter((x) => x.name === f));
-        break;
       case "rename":
         Object.keys(t.fields).forEach(need);
         rows = rows.map((r) =>
           Object.fromEntries(Object.entries(r).map(([k, v]) => [t.fields[k] ?? k, v])),
         );
         hints = current.fields.map((f) => ({ ...f, name: t.fields[f.name] ?? f.name }));
-        break;
-      case "filter":
-        need(t.field);
-        rows = rows.filter((r) => matches(r[t.field], t.operator, t.value));
-        break;
-      case "sort":
-        for (const s of t.by) need(s.field);
-        rows = rows
-          .map((r, i) => ({ r, i }))
-          .sort((a, b) => {
-            for (const s of t.by) {
-              const c = compare(a.r[s.field], b.r[s.field]);
-              if (c !== 0) return s.order === "desc" ? -c : c;
-            }
-            return a.i - b.i; // stable
-          })
-          .map(({ r }) => r);
-        break;
-      case "limit":
-        rows = rows.slice(0, t.count);
         break;
       case "aggregate": {
         t.groupBy.forEach(need);
@@ -169,14 +220,6 @@ export function applyTransforms(
           return out;
         });
         hints = current.fields.filter((f) => t.groupBy.includes(f.name));
-        break;
-      }
-      case "calculate": {
-        const expression = parseExpression(t.expression);
-        for (const f of expressionFields(expression)) need(f);
-        rows = rows.map((r) => ({ ...r, [t.as]: evaluateExpression(expression, r) }));
-        // The new value's type is inferred; a replaced field loses its old hint.
-        hints = current.fields.filter((f) => f.name !== t.as);
         break;
       }
       case "join": {

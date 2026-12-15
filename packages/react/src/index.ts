@@ -44,6 +44,7 @@ export {
   ScatterChartRenderer,
   SlicerRenderer,
   TABLE_DEFAULT_MAX_ROWS,
+  TABLE_VIRTUAL_FROM,
   TableRenderer,
   TextRenderer,
   textOn,

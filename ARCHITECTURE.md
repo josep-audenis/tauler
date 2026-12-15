@@ -205,7 +205,8 @@ DashboardViewer ──runDataset(doc, id, {signal})──▶ DatasetProvider
   structured errors (`QUERY_FAILED`, `QUERY_TIMEOUT`, `QUERY_CANCELLED`, `INVALID_QUERY`,
   `INVALID_FIELD_REFERENCE`, …), never echoing connection config.
 - **Transforms**: an adapter's optional `pushDown` folds the leading ones into the native query
-  (PostgreSQL, MongoDB); the rest run in memory, row-based. `calculate` evaluates a safe
+  (PostgreSQL, MongoDB); the rest run in memory (filter, sort, limit, select and calculate on
+  columns; rename, aggregate and join on row objects). `calculate` evaluates a safe
   expression (AST walker, no eval); `join` runs the other dataset and hash-joins it
   ([ADR-0011](docs/adr/0011-analytics.md)).
 
