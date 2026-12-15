@@ -6,7 +6,8 @@ privately through GitHub's "Report a vulnerability" on the
 
 - **Documents are untrusted.** They are parsed strictly and validated; they never contain code.
   Calculated fields use Tauler's own expression evaluator, never `eval`. Text widgets render
-  plain text, never HTML.
+  plain text or Markdown built as React elements, never HTML: raw HTML shows as text, links
+  must be `http(s)` or `mailto`, and images are not loaded.
 - **No credentials in documents.** Sources name a `connectionRef`; the host or the gateway
   resolves it. Credentials never reach browsers or agent tools, and are scrubbed from errors and
   logs.

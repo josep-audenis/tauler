@@ -10,7 +10,7 @@ import {
   type Widget,
 } from "@tauler/core";
 import { aggregateValues, type DataFrame } from "@tauler/data";
-import { type ComponentType, type CSSProperties, useMemo } from "react";
+import { type ComponentType, type CSSProperties, lazy, Suspense, useMemo } from "react";
 import {
   type ChartSelection,
   cartesianOption,
@@ -486,9 +486,16 @@ interface TextOptions {
   color?: string;
   align?: "left" | "center" | "right";
   bold?: boolean;
+  markdown?: boolean;
 }
 
-/** Plain text only: React escapes it, so documents cannot inject markup. */
+// The parser loads on first use, so dashboards without Markdown do not pay for it.
+const Markdown = lazy(async () => {
+  const { renderMarkdown } = await import("./markdown.js");
+  return { default: ({ text }: { text: string }) => <>{renderMarkdown(text)}</> };
+});
+
+/** Plain text or Markdown, built as React elements: documents cannot inject markup. */
 export const TextRenderer: WidgetRenderer = ({ widget }) => {
   const o = (widget.options ?? {}) as TextOptions;
   const style: CSSProperties = {
@@ -497,9 +504,18 @@ export const TextRenderer: WidgetRenderer = ({ widget }) => {
     ...(o.align ? { textAlign: o.align } : {}),
     ...(o.bold ? { fontWeight: 600 } : {}),
   };
+  const text = String(o.content ?? "");
+  if (o.markdown)
+    return (
+      <div className="tauler-text tauler-markdown" style={style}>
+        <Suspense fallback={text}>
+          <Markdown text={text} />
+        </Suspense>
+      </div>
+    );
   return (
     <p className="tauler-text" style={style}>
-      {String(o.content ?? "")}
+      {text}
     </p>
   );
 };

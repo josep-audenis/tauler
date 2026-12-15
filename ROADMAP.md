@@ -17,6 +17,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 10    | Agent interfaces: MCP over HTTP, permission policies, audit log, prompts       | **Done** (first cut) |
 | 11    | Visuals: area and combo charts, matrix, date-range slicer, selection highlight | **Done** (first cut) |
 | 12    | Studio with real data: gateway connection, transform builder, field drag       | **Done** (first cut) |
+| 13    | Markdown text boxes                                                            | **Done**             |
 
 ## Done
 
@@ -128,6 +129,13 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
 
+### Phase 13: Markdown text boxes
+
+- Text boxes take `"markdown": true`: CommonMark (via `mdast-util-from-markdown`, loaded on first
+  use) rendered as React elements. Raw HTML shows as text, links must be `http(s)` or `mailto`
+  and open with `noopener noreferrer`, images show their alt text (no third-party requests).
+- Not supported: GitHub extensions (tables, task lists, strikethrough).
+
 ### Phase 12: Studio with real data (first cut)
 
 - **Gateway connection** in Studio: URL and optional token (kept in the tab, never in the
@@ -226,7 +234,8 @@ execution in documents.
   same files re-imported, or a host resolver for its `file:` refs, elsewhere.
 - Bundle sizes: viewer example ~890 kB, Studio ~960 kB minified; no code splitting yet.
 - E2E covers one Chromium workflow; no cross-browser or touch-drag runs.
-- Text widgets are plain text; Markdown (with sanitization) is not implemented.
+- Markdown text boxes support CommonMark only (no tables or other GitHub extensions) and never
+  show images.
 - The MCP server edits one file per process. Over HTTP all clients share one bearer token, one
   policy and one undo history (`undo` reverts the latest change, whoever made it); there is no
   OAuth, no per-client identity and no audit log rotation.
