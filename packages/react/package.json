@@ -1,6 +1,6 @@
 {
   "name": "@tauler/react",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "React components for Tauler: DashboardViewer, widget renderers and the DashboardEditor (@tauler/react/editor).",
   "license": "MIT",
   "author": "Josep Audenis",
