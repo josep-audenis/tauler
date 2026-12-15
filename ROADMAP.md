@@ -16,6 +16,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 9     | Public release: npm, docs site, playground                                     | In progress          |
 | 10    | Agent interfaces: MCP over HTTP, permission policies, audit log, prompts       | **Done** (first cut) |
 | 11    | Visuals: area and combo charts, matrix, date-range slicer, selection highlight | **Done** (first cut) |
+| 12    | Studio with real data: gateway connection, transform builder, field drag       | **Done** (first cut) |
 
 ## Done
 
@@ -127,6 +128,18 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
 
+### Phase 12: Studio with real data (first cut)
+
+- **Gateway connection** in Studio: URL and optional token (kept in the tab, never in the
+  document); the gateway's connections become sources, browsed into datasets as before. File
+  sources keep running in the browser (`routeProviders` in `@tauler/data` sends each source to
+  its provider).
+- **Transform builder** in the data drawer: filter (typed value or a variable), sort, keep first
+  rows, calculated field, group and summarise, keep and rename fields, join; reorder and remove
+  steps. Each change is one undoable command; JSON editing stays available.
+- **Field drag:** the active dataset lists its fields; drop one on a visual's field well (it
+  brings its dataset along).
+
 ### Phase 11: visuals (first cut)
 
 - **Area chart** (`area-chart`): filled lines, optionally stacked, fill opacity.
@@ -177,9 +190,8 @@ Report features left for later:
 
 - **Visuals:** matrix row/column hierarchies and subtotals; relative date ranges ("last 30
   days"); highlight for time-axis points.
-- **Editor polish:** multi-select, snapping guides, copy/paste between dashboards, drag-to-well
-  field list, a transform builder (transforms are edited as JSON today), Studio connection to a
-  gateway.
+- **Editor polish:** multi-select, snapping guides, copy/paste between dashboards; joins across
+  a file and a gateway dataset in Studio.
 
 ## Later phases (summary)
 

@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+import { createDashboard, type Transform } from "@tauler/core";
+import { createDataEngine, memoryAdapter } from "@tauler/data";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { FIELD_MIME } from "./drag.js";
+import { DashboardEditor, parseValue, TransformBuilder } from "./index.js";
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+afterEach(cleanup);
+
+function builder(transforms: Transform[], variables: string[] = []) {
+  const onChange = vi.fn();
+  render(
+    <TransformBuilder
+      transforms={transforms}
+      fields={["region", "revenue"]}
+      datasets={["targets"]}
+      variables={variables}
+      onChange={onChange}
+    />,
+  );
+  return onChange;
+}
+
+describe("TransformBuilder", () => {
+  it("adds a harmless filter step on the first field", () => {
+    const onChange = builder([]);
+    fireEvent.change(screen.getByLabelText("Add a step"), { target: { value: "filter" } });
+    expect(onChange).toHaveBeenLastCalledWith([
+      { type: "filter", field: "region", operator: "notNull" },
+    ]);
+  });
+
+  it("edits a filter: operator, typed value on blur, or a variable", () => {
+    const step: Transform = { type: "filter", field: "revenue", operator: "gt", value: 10 };
+    const onChange = builder([step], ["minimum"]);
+    const value = screen.getByLabelText("Value");
+    fireEvent.change(value, { target: { value: "250" } });
+    expect(onChange).not.toHaveBeenCalled(); // commits on blur, one undo step
+    fireEvent.blur(value);
+    expect(onChange).toHaveBeenLastCalledWith([{ ...step, value: 250 }]);
+
+    fireEvent.change(screen.getByLabelText("Value from"), { target: { value: "minimum" } });
+    expect(onChange).toHaveBeenLastCalledWith([{ ...step, value: { $var: "minimum" } }]);
+
+    fireEvent.change(screen.getByLabelText("Operator"), { target: { value: "isNull" } });
+    expect(onChange).toHaveBeenLastCalledWith([
+      { type: "filter", field: "revenue", operator: "isNull" },
+    ]);
+  });
+
+  it("moves and removes steps", () => {
+    const a: Transform = { type: "limit", count: 5 };
+    const b: Transform = { type: "sort", by: [{ field: "revenue", order: "desc" }] };
+    const onChange = builder([a, b]);
+    fireEvent.click(screen.getByLabelText("Move step 2 up"));
+    expect(onChange).toHaveBeenLastCalledWith([b, a]);
+    fireEvent.click(screen.getByLabelText("Remove step 1"));
+    expect(onChange).toHaveBeenLastCalledWith([b]);
+  });
+
+  it("edits aggregates and joins", () => {
+    const onChange = builder([
+      { type: "aggregate", groupBy: ["region"], measures: [{ operation: "count", as: "n" }] },
+      { type: "join", dataset: "", on: [{ left: "region", right: "region" }] },
+    ]);
+    const group = screen.getByLabelText("Group by (comma-separated)");
+    fireEvent.change(group, { target: { value: "region, month" } });
+    fireEvent.blur(group);
+    expect(onChange.mock.lastCall?.[0][0]).toMatchObject({ groupBy: ["region", "month"] });
+
+    fireEvent.change(screen.getByLabelText("Dataset to join"), { target: { value: "targets" } });
+    expect(onChange.mock.lastCall?.[0][1]).toMatchObject({ dataset: "targets" });
+    const keys = screen.getByLabelText("Keys: this = other, comma-separated");
+    fireEvent.change(keys, { target: { value: "region = area" } });
+    fireEvent.blur(keys);
+    expect(onChange.mock.lastCall?.[0][1]).toMatchObject({
+      on: [{ left: "region", right: "area" }],
+    });
+  });
+
+  it("parses typed values as JSON where they parse", () => {
+    expect(parseValue("12", "eq")).toBe(12);
+    expect(parseValue("north", "eq")).toBe("north");
+    expect(parseValue("true", "eq")).toBe(true);
+    expect(parseValue("north, 2, south", "in")).toEqual(["north", 2, "south"]);
+  });
+});
+
+describe("editor data drawer and field drag", () => {
+  function setup() {
+    const dash = createDashboard({ title: "Edit me" });
+    const res = dash.transaction([
+      { type: "source.add", payload: { id: "mem", adapter: "memory", connectionRef: "main" } },
+      { type: "dataset.add", payload: { id: "sales", source: "mem", query: { table: "sales" } } },
+      { type: "widget.add", payload: { id: "chart", type: "bar-chart", title: "Chart" } },
+    ]);
+    if (!res.ok) throw new Error(JSON.stringify(res.errors));
+    const provider = createDataEngine({
+      adapters: [memoryAdapter],
+      connections: () => ({
+        tables: {
+          sales: [
+            { region: "north", revenue: 100 },
+            { region: "south", revenue: 50 },
+          ],
+        },
+      }),
+    });
+    render(<DashboardEditor dashboard={dash} provider={provider} />);
+    return dash;
+  }
+
+  it("builds transforms in the data drawer as undoable commands", async () => {
+    const dash = setup();
+    fireEvent.click(screen.getByRole("button", { name: /^sales/ }));
+    const drawer = await screen.findByRole("region", { name: "Dataset sales" });
+    await within(drawer).findAllByText("region");
+    fireEvent.change(within(drawer).getByLabelText("Add a step"), { target: { value: "limit" } });
+    expect(dash.document.datasets.sales?.transforms).toEqual([{ type: "limit", count: 100 }]);
+    fireEvent.click(within(drawer).getByLabelText("Remove step 1"));
+    expect(dash.document.datasets.sales?.transforms).toBeUndefined();
+  });
+
+  it("drops a field from the field list onto a well, bringing its dataset", async () => {
+    const dash = setup();
+    fireEvent.click(screen.getByRole("button", { name: /^sales/ }));
+    const list = await screen.findByRole("list", { name: "Fields of sales" });
+    const item = within(list).getByText("revenue");
+    const store = new Map<string, string>();
+    const dataTransfer = {
+      setData: (k: string, v: string) => store.set(k, v),
+      getData: (k: string) => store.get(k) ?? "",
+      get types() {
+        return [...store.keys()];
+      },
+    };
+    fireEvent.dragStart(item, { dataTransfer });
+    expect(store.has(FIELD_MIME)).toBe(true);
+
+    const frame = screen.getByText("Chart").closest("[aria-selected]");
+    if (!frame) throw new Error("no canvas item");
+    fireEvent.focus(frame); // selects the visual, as a click or Tab does
+    const well = (await screen.findByLabelText("Y-axis")).closest(".tauler-well");
+    if (!well) throw new Error("no well");
+    fireEvent.dragOver(well, { dataTransfer });
+    fireEvent.drop(well, { dataTransfer });
+    await waitFor(() =>
+      expect(dash.document.widgets.chart).toMatchObject({
+        dataset: "sales",
+        encoding: { y: { field: "revenue" } },
+      }),
+    );
+    dash.undo();
+    expect(dash.document.widgets.chart?.dataset).toBeUndefined();
+  });
+});

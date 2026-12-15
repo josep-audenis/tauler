@@ -2,6 +2,7 @@ import type { Command, Dashboard, DashboardDocument, WidgetRegistry } from "@tau
 import type { DatasetProvider, SourceDescription } from "@tauler/data";
 import { useId, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
+import { FIELD_MIME } from "./drag.js";
 import { friendlyId, suggestEncoding } from "./suggest.js";
 
 export interface DataPanelProps {
@@ -94,6 +95,27 @@ export function DataPanel(props: DataPanelProps) {
                         : ""}
                   </span>
                 </button>
+                {props.activeDataset === id && state?.status === "ready" && (
+                  <ul className="tauler-field-list" aria-label={`Fields of ${id}`}>
+                    {state.frame.fields.map((f) => (
+                      <li
+                        key={f.name}
+                        draggable
+                        title="Drag onto a field well in the inspector"
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(
+                            FIELD_MIME,
+                            JSON.stringify({ dataset: id, field: f.name }),
+                          );
+                          e.dataTransfer.setData("text/plain", f.name);
+                          e.dataTransfer.effectAllowed = "copy";
+                        }}
+                      >
+                        {f.name} <em>{f.type}</em>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {can.editData && (
                   <button
                     type="button"

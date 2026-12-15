@@ -20,3 +20,61 @@ body,
   white-space: nowrap;
   color: var(--te-muted);
 }
+
+.studio-popover {
+  position: fixed;
+  z-index: 20;
+  width: 320px;
+  padding: 12px;
+  border: 1px solid var(--te-border);
+  border-radius: 6px;
+  background: var(--te-panel);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+}
+
+.studio-popover form {
+  display: grid;
+  gap: 4px;
+}
+
+.studio-popover input {
+  padding: 5px 8px;
+  border: 1px solid var(--te-border);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.studio-popover-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.studio-muted {
+  margin: 10px 0 4px;
+  color: var(--te-muted);
+}
+
+.studio-error {
+  margin: 8px 0 0;
+  color: #b42318;
+}
+
+.studio-connections {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studio-connections li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.studio-connections em {
+  color: var(--te-muted);
+  font-style: normal;
+}

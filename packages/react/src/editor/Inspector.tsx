@@ -9,6 +9,7 @@ import {
 } from "@tauler/core";
 import { useId, useMemo, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
+import { droppedField, FIELD_MIME } from "./drag.js";
 import { type JsonSchema, SchemaForm } from "./SchemaForm.js";
 
 export interface InspectorProps {
@@ -156,7 +157,42 @@ function WidgetInspector({
             )}
             {def &&
               Object.entries(def.channels).map(([channel, spec]) => (
-                <div className="tauler-row" key={channel}>
+                // biome-ignore lint/a11y/noStaticElementInteractions: dropping a dragged field is a shortcut; the select in the row does the same from the keyboard.
+                <div
+                  className="tauler-row tauler-well"
+                  key={channel}
+                  onDragOver={(e) => {
+                    if (!e.dataTransfer.types.includes(FIELD_MIME)) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "copy";
+                  }}
+                  onDrop={(e) => {
+                    const dropped = droppedField(e.dataTransfer);
+                    if (!dropped) return;
+                    e.preventDefault();
+                    const setField = {
+                      type: "widget.setEncoding",
+                      payload: {
+                        id,
+                        channel,
+                        value: { ...widget.encoding?.[channel], field: dropped.field },
+                      },
+                    } as const;
+                    // A field from another dataset brings its dataset along, in one undo step.
+                    run(
+                      "Field changed",
+                      dropped.dataset === widget.dataset
+                        ? setField
+                        : [
+                            {
+                              type: "widget.update",
+                              payload: { id, changes: { dataset: dropped.dataset } },
+                            },
+                            setField,
+                          ],
+                    );
+                  }}
+                >
                   <label htmlFor={`${uid}-${channel}`} title={spec.description}>
                     {spec.label}
                     {spec.required ? "" : " (optional)"}

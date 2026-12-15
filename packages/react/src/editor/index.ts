@@ -10,3 +10,4 @@ export { Inspector, type InspectorProps } from "./Inspector.js";
 export { PageBar, type PageBarProps } from "./PageBar.js";
 export { defaultFor, type JsonSchema, SchemaForm, type SchemaFormProps } from "./SchemaForm.js";
 export { encodingTypeOf, friendlyId, suggestEncoding } from "./suggest.js";
+export { parseValue, TransformBuilder } from "./TransformBuilder.js";
