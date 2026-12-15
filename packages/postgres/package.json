@@ -1,6 +1,6 @@
 {
   "name": "@tauler/postgres",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "PostgreSQL adapter for Tauler: read-only native SQL with row limits, timeouts and schema discovery.",
   "license": "MIT",
   "author": "Josep Audenis",
