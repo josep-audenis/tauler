@@ -32,11 +32,11 @@ protocol that does not assume SQL, and React components that render it. The same
 visual editor, a script, a CLI or an AI agent.
 
 > [!NOTE]
-> **Early development (v0.1, unreleased).** The core, data layer, database adapters, gateway,
+> **Early development (v0.2).** The core, data layer, database adapters, gateway,
 > React viewer and editor, Tauler Studio, CLI and MCP server work end to end (some as a first
 > cut). The [docs site and playground](https://tauler.josepaudenis.com) are live; the gateway
-> Docker image is built but not published yet; npm packages are **not published**, and package
-> names are provisional. See [ROADMAP.md](ROADMAP.md).
+> Docker image is built but not published yet. Packages are on npm under `@tauler/*`; APIs may
+> still change between minor versions. See [ROADMAP.md](ROADMAP.md).
 
 ## Why
 
@@ -94,8 +94,8 @@ and with AI bolted on. Tauler starts from the document instead.
   gateway. The MCP server has no third-party runtime dependencies.
   viewer, with SDK-driven add/undo/redo/theme/import/export.
 
-Package names are provisional until the `@tauler` npm scope is reserved (unclaimed as of
-2026-12-14).
+Install from npm, e.g. `npm install @tauler/core @tauler/data @tauler/react` for an app, or
+`npm install -g @tauler/cli` for the command line.
 
 ## Quick start (from source)
 
