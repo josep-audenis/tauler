@@ -1,0 +1,11 @@
+{
+  "name": "@tauler/gateway-image",
+  "private": true,
+  "description": "What the gateway Docker image installs: the gateway and both database adapters.",
+  "type": "module",
+  "dependencies": {
+    "@tauler/gateway": "workspace:*",
+    "@tauler/mongodb": "workspace:*",
+    "@tauler/postgres": "workspace:*"
+  }
+}

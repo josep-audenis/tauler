@@ -1,5 +1,7 @@
 # CLI and MCP for agents
 
+Three packages, from the inside out: `@tauler/agent` holds the agent tools (platform-free: use
+them from your own assistant), `@tauler/mcp` serves them over the Model Context Protocol, and
 `@tauler/cli` provides the `tauler` command. It changes dashboards only through the same validated
 commands as the editor, and reads data only through a gateway, so agents inherit its read-only,
 credential-free guarantees.
@@ -18,11 +20,19 @@ tauler schema commands                      # every command payload as JSON Sche
 - `apply --expected-hash` refuses to write if the file changed since you read it; files are
   written atomically.
 - Data comes from a running gateway (`--gateway URL` with `TAULER_GATEWAY_TOKEN`) or one started
-  in-process from its config file (`--config`).
+  in-process from its config file (`--config`, which needs `@tauler/gateway` and the database
+  adapters it uses installed alongside).
 
 ## MCP server
 
-Register `tauler mcp <dashboard.json> --config <gateway.json>` as a stdio MCP server. Tools:
+Register `tauler-mcp <dashboard.json>` (package `@tauler/mcp`; `tauler mcp` is the same) as a
+stdio MCP server, adding `--gateway` or `--config` for data:
+
+```sh
+claude mcp add tauler -- npx -y @tauler/mcp dashboard.json --gateway http://127.0.0.1:4280
+```
+
+Tools:
 
 | Tool                                 | Purpose                                             |
 | ------------------------------------ | --------------------------------------------------- |

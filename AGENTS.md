@@ -21,9 +21,15 @@ structural changes and [ROADMAP.md](ROADMAP.md) for what is next.
 - `packages/data`: no DOM, no React, no Node-only APIs (it runs in browsers). Adapters validate
   their own config and query and must pass `adapterContractProblems`.
 - `packages/postgres`, `packages/mongodb`, `packages/gateway`: Node only. Database adapters must
-  stay read-only (tests prove it against real servers); never return or log config values.
-- `packages/cli`: Node only. Wraps the engines (`dashboard.transaction`, gateway for data); never
-  its own mutation or query logic. Exit codes and `--json` output are public API.
+  stay read-only (tests prove it against real servers); never return or log config values. The
+  gateway loads them on demand (optional peers): never import them statically from it.
+- `packages/agent`: no DOM, no Node built-ins (`"types": []`). Agent tools over the engines;
+  never its own mutation or query logic.
+- `packages/mcp`: Node only. The MCP protocol is written here (no MCP SDK at runtime; the SDK's
+  client is the test). Transports and the file host only; tools come from `@tauler/agent`.
+- `packages/cli`: Node only. Wraps the engines; `tauler mcp` is `@tauler/mcp`. Exit codes and
+  `--json` output are public API.
+- No new third-party runtime dependency without a decision record.
 - `packages/react`: rendering only. No mutation logic; the editor (`src/editor`, entry
   `@tauler/react/editor`) only issues commands, and viewer code must never import it.
 - Formatting options belong in the widget's Zod options schema with `.meta({ title, control })`;

@@ -13,19 +13,43 @@ import {
   jsonAdapter,
   restAdapter,
 } from "@tauler/data";
-import { mongodbAdapter } from "@tauler/mongodb";
-import { postgresAdapter } from "@tauler/postgres";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 
-/** Adapters a gateway offers unless told otherwise. */
-export const defaultAdapters: readonly AnyAdapter[] = [
-  postgresAdapter,
-  mongodbAdapter,
-  restAdapter,
-  jsonAdapter,
-  csvAdapter,
-];
+/** Adapters built into every gateway (no extra packages). */
+export const defaultAdapters: readonly AnyAdapter[] = [restAdapter, jsonAdapter, csvAdapter];
+
+/**
+ * Database adapters live in their own packages, optional peers of the gateway: install only the
+ * ones your connections use.
+ */
+const DATABASE_ADAPTERS: Record<string, { pkg: string; name: string }> = {
+  postgres: { pkg: "@tauler/postgres", name: "postgresAdapter" },
+  mongodb: { pkg: "@tauler/mongodb", name: "mongodbAdapter" },
+};
+
+/** The built-in adapters plus the database adapters the connections name, loaded on demand. */
+export async function loadAdapters(
+  connections: Record<string, ConnectionConfig>,
+  load: (pkg: string) => Promise<Record<string, unknown>> = (pkg) => import(pkg),
+): Promise<AnyAdapter[]> {
+  const adapters: AnyAdapter[] = [...defaultAdapters];
+  for (const id of new Set(Object.values(connections).map((c) => c.adapter))) {
+    const database = DATABASE_ADAPTERS[id];
+    if (!database) continue;
+    let module: Record<string, unknown>;
+    try {
+      module = await load(database.pkg);
+    } catch (error) {
+      if ((error as { code?: string }).code !== "ERR_MODULE_NOT_FOUND") throw error;
+      throw new Error(
+        `A connection uses the "${id}" adapter, but ${database.pkg} is not installed: npm install ${database.pkg}`,
+      );
+    }
+    adapters.push(module[database.name] as AnyAdapter);
+  }
+  return adapters;
+}
 
 export interface ConnectionConfig {
   /** Adapter id the connection is for; a document's source must use the same one. */
@@ -151,7 +175,7 @@ export function connectionProblems(
  * connection list, so credentials and connection details never leave the server.
  */
 export async function createGateway(options: GatewayOptions): Promise<FastifyInstance> {
-  const adapters = options.adapters ?? defaultAdapters;
+  const adapters = options.adapters ?? (await loadAdapters(options.connections));
   const problems = connectionProblems(options.connections, adapters);
   if (problems.length > 0)
     throw new Error(`Invalid gateway connections:\n- ${problems.join("\n- ")}`);

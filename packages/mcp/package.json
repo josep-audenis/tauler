@@ -1,0 +1,71 @@
+{
+  "name": "@tauler/mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Tauler: an AI agent inspects and changes a dashboard document through validated commands, over stdio or Streamable HTTP, with permission policies and an audit log. Node only; no third-party runtime dependencies.",
+  "license": "MIT",
+  "author": "Josep Audenis",
+  "keywords": [
+    "dashboard",
+    "bi",
+    "mcp",
+    "model-context-protocol",
+    "agent"
+  ],
+  "homepage": "https://github.com/josep-audenis/tauler/tree/main/packages/mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git",
+    "directory": "packages/mcp"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
+  "type": "module",
+  "sideEffects": false,
+  "bin": {
+    "tauler-mcp": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@tauler/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@tauler/agent": "workspace:^",
+    "@tauler/core": "workspace:^",
+    "@tauler/data": "workspace:^"
+  },
+  "peerDependencies": {
+    "@tauler/gateway": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@tauler/gateway": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@tauler/gateway": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  }
+}

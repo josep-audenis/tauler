@@ -14,6 +14,7 @@ export {
   defaultAdapters,
   type GatewayAction,
   type GatewayOptions,
+  loadAdapters,
   redact,
   secretsOf,
 } from "./gateway.js";

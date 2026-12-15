@@ -67,9 +67,7 @@ and with AI bolted on. Tauler starts from the document instead.
   never leave it. HTTP API, `tauler-gateway` CLI, token auth with per-connection hooks, error
   redaction, CORS allowlist.
 - [`@tauler/cli`](packages/cli): the `tauler` command line (validate, inspect, apply commands,
-  JSON Schemas, dataset previews; `--json`, stable exit codes) and an MCP server so AI agents can
-  inspect and edit dashboards through validated, undoable commands and preview data through a
-  gateway.
+  JSON Schemas, dataset previews; `--json`, stable exit codes; `tauler mcp`).
 
 ### Apps and examples
 
@@ -78,6 +76,10 @@ and with AI bolted on. Tauler starts from the document instead.
 - [`examples/gateway`](examples/gateway): a two-page report on PostgreSQL and MongoDB through the
   gateway, with a slicer that reaches SQL as a parameter, edited in the browser.
 - [`examples/basic-dashboard`](examples/basic-dashboard): local JSON file → adapter → document →
+- [`@tauler/agent`](packages/agent) and [`@tauler/mcp`](packages/mcp): agent tools (platform-free,
+  with permission policies and audit entries) and an MCP server over stdio or HTTP, so AI agents
+  can inspect and edit dashboards through validated, undoable commands and preview data through a
+  gateway. The MCP server has no third-party runtime dependencies.
   viewer, with SDK-driven add/undo/redo/theme/import/export.
 
 Package names are provisional until the `@tauler` npm scope is reserved (unclaimed as of
@@ -108,11 +110,12 @@ tauler query examples/gateway/src/dashboard.json monthly \
 tauler schema commands                                             # every command as JSON Schema
 ```
 
-For agents, register `tauler mcp <dashboard.json> --config <gateway.json>` as a stdio MCP server,
+For agents, register `tauler-mcp <dashboard.json> --config <gateway.json>` (or `tauler mcp`) as a stdio MCP server,
 or add `--http` to serve it over Streamable HTTP behind a bearer token. `--read-only`,
 `--policy <policy.json>` (which tools and command types an agent gets) and
 `--audit-log <file.jsonl>` control and record what it does. See
-[ADR-0010](docs/adr/0010-cli-and-mcp.md) and [ADR-0012](docs/adr/0012-agent-interfaces.md).
+[ADR-0010](docs/adr/0010-cli-and-mcp.md), [ADR-0012](docs/adr/0012-agent-interfaces.md) and
+[ADR-0013](docs/adr/0013-agent-and-mcp-packages.md).
 
 ### Live databases through the gateway
 
@@ -208,7 +211,7 @@ serve data from its own backend without using Tauler's adapters at all.
   (`pnpm --filter @tauler/docs dev`) by `pnpm build:site`.
 - [docker/gateway.Dockerfile](docker/gateway.Dockerfile): the gateway as a container image.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
-- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics, 0012: agent interfaces).
+- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics, 0012: agent interfaces, 0013: agent and MCP packages).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md).
 - [docs/brand](docs/brand): the logo as SVG (lockup, mark, wordmark, app icon; light and dark).

@@ -1,7 +1,7 @@
 {
   "name": "@tauler/gateway",
   "version": "0.1.0",
-  "description": "Tauler gateway: runs dashboard datasets on the server so credentials never reach browsers. HTTP API, auth hooks, PostgreSQL/MongoDB/REST.",
+  "description": "Tauler gateway: runs dashboard datasets on the server so credentials never reach browsers. HTTP API, auth hooks, REST/JSON/CSV built in, PostgreSQL and MongoDB through their optional packages.",
   "license": "MIT",
   "author": "Josep Audenis",
   "keywords": [
@@ -43,10 +43,20 @@
   "dependencies": {
     "@tauler/core": "workspace:^",
     "@tauler/data": "workspace:^",
-    "@tauler/mongodb": "workspace:^",
-    "@tauler/postgres": "workspace:^",
     "fastify": "^5.12.9",
     "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@tauler/mongodb": "workspace:^",
+    "@tauler/postgres": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@tauler/mongodb": {
+      "optional": true
+    },
+    "@tauler/postgres": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=20.19"
@@ -61,6 +71,8 @@
     }
   },
   "devDependencies": {
+    "@tauler/mongodb": "workspace:*",
+    "@tauler/postgres": "workspace:*",
     "@types/pg": "^8.15.0",
     "mongodb": "^7.10.0",
     "pg": "^8.16.0"

@@ -1,10 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createMcpServerFactory, type McpOptions } from "./mcp.js";
+import { ERRORS, errorResponse, type McpHandler } from "./protocol.js";
 
-export interface McpHttpOptions extends McpOptions {
+export interface McpHttpOptions {
   /** Interface to listen on. Default 127.0.0.1. */
   host?: string;
   /** Port; 0 picks a free one. Default 4290. */
@@ -23,11 +22,13 @@ export interface McpHttpServer {
 
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|localhost)$/;
 
-function send(res: ServerResponse, status: number, message: string, headers = {}) {
+function reply(res: ServerResponse, status: number, body: unknown, headers = {}) {
   if (res.headersSent) return;
   res.writeHead(status, { "content-type": "application/json", ...headers });
-  res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message }, id: null }));
+  res.end(JSON.stringify(body));
 }
+const send = (res: ServerResponse, status: number, message: string, headers = {}) =>
+  reply(res, status, errorResponse(-32000, message), headers);
 
 async function readBody(req: IncomingMessage, limit: number): Promise<string | undefined> {
   let size = 0;
@@ -41,14 +42,18 @@ async function readBody(req: IncomingMessage, limit: number): Promise<string | u
 }
 
 /**
- * MCP over Streamable HTTP (stateless, JSON responses) at `/mcp`. Every request gets a fresh
- * protocol server over the same document, history and call queue.
+ * MCP over Streamable HTTP at `/mcp`: stateless (no sessions), one JSON-RPC message per POST,
+ * answered with JSON (notifications with 202). All clients share the handler's session: one
+ * document, history and call queue.
  *
  * Guards: a bearer token (mandatory off loopback); on loopback, the Host header must name this
  * server, so a web page cannot reach it through DNS rebinding; requests that carry an Origin
  * header (that is, from browsers) are refused; bodies are size-limited.
  */
-export async function serveHttp(options: McpHttpOptions): Promise<McpHttpServer> {
+export async function serveHttp(
+  handle: McpHandler,
+  options: McpHttpOptions = {},
+): Promise<McpHttpServer> {
   const host = options.host ?? "127.0.0.1";
   const loopback = LOOPBACK.test(host);
   if (!options.token && !loopback)
@@ -64,7 +69,6 @@ export async function serveHttp(options: McpHttpOptions): Promise<McpHttpServer>
     );
   };
   const limit = options.bodyLimit ?? 1024 * 1024;
-  const factory = await createMcpServerFactory(options);
   let allowedHosts: string[] = [];
 
   const server = createServer(async (req, res) => {
@@ -87,18 +91,14 @@ export async function serveHttp(options: McpHttpOptions): Promise<McpHttpServer>
       try {
         body = JSON.parse(text);
       } catch {
-        return send(res, 400, "Request body is not JSON.");
+        return reply(res, 400, errorResponse(ERRORS.parse, "Parse error: not JSON."));
       }
-
-      const mcp = factory({ transport: "http", remote: req.socket.remoteAddress });
-      // No session id generator: stateless, each POST stands alone.
-      const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
-      res.on("close", () => {
-        void transport.close();
-        void mcp.close();
-      });
-      await mcp.connect(transport);
-      await transport.handleRequest(req, res, body);
+      const response = await handle(body, { transport: "http", remote: req.socket.remoteAddress });
+      if (!response) {
+        res.writeHead(202).end();
+        return;
+      }
+      reply(res, 200, response);
     } catch {
       send(res, 500, "Internal error.");
     }

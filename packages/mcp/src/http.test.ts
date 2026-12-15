@@ -5,7 +5,13 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createDashboard } from "@tauler/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { documentText, type McpHttpServer, serveHttp } from "./index.js";
+import {
+  createMcpHandler,
+  documentText,
+  type McpHttpServer,
+  openDocumentSession,
+  serveHttp,
+} from "./index.js";
 
 let dir: string;
 let file: string;
@@ -26,8 +32,13 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+async function handler() {
+  const session = await openDocumentSession({ path: file, audit: (e) => audit.push(e) });
+  return createMcpHandler(session, { name: "tauler", version: "test" });
+}
+
 async function start(token?: string) {
-  server = await serveHttp({ path: file, port: 0, token, audit: (e) => audit.push(e) });
+  server = await serveHttp(await handler(), { port: 0, token });
   return server.url;
 }
 
@@ -101,6 +112,8 @@ describe("MCP over HTTP", () => {
   it("refuses browser origins, foreign Host headers, other paths and methods, big bodies", async () => {
     const url = await start();
     expect((await post(url)).status).toBe(200); // loopback without a token
+    const note = await post(url, {}, { jsonrpc: "2.0", method: "notifications/initialized" });
+    expect([note.status, await note.text()]).toEqual([202, ""]);
     expect((await post(url, { origin: "https://evil.example" })).status).toBe(403);
     expect((await post(url.replace("/mcp", "/other"))).status).toBe(404);
     expect((await fetch(url)).status).toBe(405);
@@ -125,7 +138,7 @@ describe("MCP over HTTP", () => {
   });
 
   it("will not listen beyond loopback without a token", async () => {
-    await expect(serveHttp({ path: file, host: "0.0.0.0", port: 0 })).rejects.toThrow(
+    await expect(serveHttp(await handler(), { host: "0.0.0.0", port: 0 })).rejects.toThrow(
       /without a token/,
     );
   });
