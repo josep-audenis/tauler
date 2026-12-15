@@ -1,5 +1,15 @@
 # @tauler/cli
 
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies [fc8dd52]
+  - @tauler/data@0.6.0
+  - @tauler/agent@0.6.0
+  - @tauler/mcp@0.6.0
+  - @tauler/core@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes
