@@ -1,6 +1,6 @@
 {
   "name": "@tauler/gateway",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Tauler gateway: runs dashboard datasets on the server so credentials never reach browsers. HTTP API, auth hooks, REST/JSON/CSV built in, PostgreSQL and MongoDB through their optional packages.",
   "license": "MIT",
   "author": "Josep Audenis",
