@@ -1,20 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import {
-  builtinWidgets,
-  type Command,
-  createDashboard,
-  dashboardJsonSchema,
-  describeCommands,
-  describeWidget,
-  issue,
-  type TaulerIssue,
-  themeJsonSchema,
-} from "@tauler/core";
+import { type Command, issue, type TaulerIssue } from "@tauler/core";
 import { connectData, previewDataset } from "./data.js";
 import { loadDocument, saveDocument } from "./document.js";
+import { serveHttp } from "./http.js";
 import { inspectDashboard } from "./inspect.js";
-import { serveStdio } from "./mcp.js";
+import { auditToFile, serveStdio } from "./mcp.js";
+import { loadPolicy } from "./policy.js";
+import { SCHEMAS } from "./schemas.js";
 
 /** Exit codes, stable for scripts and agents. */
 export const EXIT = {
@@ -62,6 +55,12 @@ Commands:
       --timeout <ms>                 Query timeout (default 30000).
   mcp <file>                         Serve the document to an AI agent over MCP (stdio).
       --read-only                    Refuse changes (dry runs only).
+      --policy <policy.json>         Limit the tools offered and the command types accepted.
+      --audit-log <file.jsonl>       Append one JSON line per change attempt (default: stderr).
+      --http                         Serve MCP over Streamable HTTP at /mcp instead of stdio.
+      --host <address>               HTTP interface (default 127.0.0.1; others need a token).
+      --port <port>                  HTTP port (default 4290).
+                                     Clients send TAULER_MCP_TOKEN as a bearer token.
 
 Data access (query, mcp):
   --gateway <url>                    A running Tauler gateway (token from TAULER_GATEWAY_TOKEN).
@@ -124,13 +123,7 @@ export async function run(argv: readonly string[], io: Io = defaultIo): Promise<
 
   if (command === "schema") {
     const what = file ?? "document";
-    const schemas: Record<string, () => unknown> = {
-      document: dashboardJsonSchema,
-      commands: () => describeCommands(createDashboard({ title: "x" }).commands.values()),
-      widgets: () => [...builtinWidgets.values()].map(describeWidget),
-      theme: themeJsonSchema,
-    };
-    const schema = schemas[what];
+    const schema = SCHEMAS[what];
     if (!schema) return usage(`Unknown schema "${what}".`);
     io.stdout(`${JSON.stringify(schema(), null, 2)}\n`);
     return EXIT.ok;
@@ -141,12 +134,52 @@ export async function run(argv: readonly string[], io: Io = defaultIo): Promise<
   if (!file) return usage(`${command} needs a document file.`);
 
   if (command === "mcp") {
-    const data = await connectData({
-      gateway: o.gateway,
-      token: io.env.TAULER_GATEWAY_TOKEN,
-      config: o.config,
-    });
-    await serveStdio({ path: file, readOnly: o["read-only"] === true, data });
+    const port = o.port === undefined ? undefined : Number(o.port);
+    if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536))
+      return usage(`--port must be a port number, not "${o.port}".`);
+    let options: Parameters<typeof serveStdio>[0];
+    try {
+      const policy = o.policy ? await loadPolicy(o.policy) : undefined;
+      const audit = o["audit-log"] ? auditToFile(o["audit-log"]) : undefined;
+      // Fails early if the log cannot be written, and records how the server was started.
+      audit?.({
+        time: new Date().toISOString(),
+        event: "start",
+        file,
+        transport: o.http ? "http" : "stdio",
+        readOnly: o["read-only"] === true || policy?.readOnly === true,
+        ...(o.policy ? { policy: o.policy } : {}),
+      });
+      const data = await connectData({
+        gateway: o.gateway,
+        token: io.env.TAULER_GATEWAY_TOKEN,
+        config: o.config,
+      });
+      options = {
+        path: file,
+        readOnly: o["read-only"] === true,
+        policy,
+        data,
+        ...(audit ? { audit } : {}),
+      };
+    } catch (error) {
+      return failed((error as Error).message);
+    }
+    if (!o.http) {
+      await serveStdio(options);
+      return EXIT.ok;
+    }
+    try {
+      const http = await serveHttp({
+        ...options,
+        ...(o.host ? { host: o.host } : {}),
+        ...(port !== undefined ? { port } : {}),
+        token: io.env.TAULER_MCP_TOKEN,
+      });
+      io.stderr(`Tauler MCP server listening on ${http.url}\n`);
+    } catch (error) {
+      return failed((error as Error).message);
+    }
     return EXIT.ok;
   }
 
@@ -288,6 +321,11 @@ function parse(argv: readonly string[]) {
       gateway: { type: "string" },
       config: { type: "string" },
       "read-only": { type: "boolean" },
+      policy: { type: "string" },
+      "audit-log": { type: "string" },
+      http: { type: "boolean" },
+      host: { type: "string" },
+      port: { type: "string" },
     },
   });
 }

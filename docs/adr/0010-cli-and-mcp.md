@@ -37,4 +37,4 @@ undoable, dry-runnable) and a data protocol with a hardened server (ADR-0008).
 - The SDK brings its own dependency tree (HTTP server libraries included) into `@tauler/cli` only;
   core, data and the browser packages are unaffected.
 - No HTTP/SSE MCP transport, no per-tool permission policy beyond `--read-only`, and no
-  persistent audit store yet.
+  persistent audit store yet. (Added by [ADR-0012](0012-agent-interfaces.md).)

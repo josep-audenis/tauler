@@ -9,11 +9,13 @@ import { memoryAdapter } from "@tauler/data";
 import { createGateway } from "@tauler/gateway";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  auditToFile,
   connectData,
   createTaulerMcpServer,
   type DataAccess,
   documentText,
   type McpOptions,
+  parsePolicy,
 } from "./index.js";
 
 let dir: string;
@@ -129,6 +131,97 @@ describe("MCP server", () => {
     expect([refused.error, refused.value.errors[0].code]).toEqual([true, "READ_ONLY"]);
     expect((await call("execute", { commands: [addKpi], dryRun: true })).error).toBe(false);
     expect((await call("undo")).value.errors[0].code).toBe("READ_ONLY");
+  });
+
+  it("applies a policy: hides tools, refuses command types (dry runs too) and their undo", async () => {
+    await connect({
+      policy: { tools: { deny: ["redo"] }, commands: { allow: ["widget.*", "layout.*"] } },
+    });
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).not.toContain("redo");
+    const listed = (await call("list_commands")).value as { type: string }[];
+    expect(listed.every((c) => /^(widget|layout)\./.test(c.type))).toBe(true);
+
+    const removeSource = { type: "source.remove", payload: { id: "mem" } };
+    for (const dryRun of [true, false]) {
+      const refused = await call("execute", { commands: [addKpi, removeSource], dryRun });
+      expect(refused.value.errors).toMatchObject([
+        { code: "COMMAND_NOT_ALLOWED", path: "/commands/1/type" },
+      ]);
+    }
+    expect((await call("execute", { commands: [addKpi] })).value.ok).toBe(true);
+    expect((await call("undo")).value).toMatchObject({ ok: true });
+
+    // An edit made outside the server may contain anything: under a command policy it cannot be
+    // undone through the server.
+    const doc = JSON.parse(await readFile(file, "utf8"));
+    await writeFile(file, documentText({ ...doc, sources: {}, datasets: {} }));
+    const undo = await call("undo");
+    expect(undo.value.errors[0].code).toBe("COMMAND_NOT_ALLOWED");
+    expect(JSON.parse(await readFile(file, "utf8")).sources).toEqual({});
+    expect(audit.filter((e) => !e.ok).map((e) => [e.tool, e.errors])).toEqual([
+      ["execute", ["COMMAND_NOT_ALLOWED"]],
+      ["execute", ["COMMAND_NOT_ALLOWED"]],
+      ["undo", ["COMMAND_NOT_ALLOWED"]],
+    ]);
+  });
+
+  it("rejects policies naming unknown tools or command types", () => {
+    expect(() => parsePolicy({ tools: { deny: ["exec"] } })).toThrow(/"exec" matches no tool/);
+    expect(() => parsePolicy({ commands: { deny: ["sources.*"] } })).toThrow(
+      /"sources\.\*" matches no command type/,
+    );
+    expect(() => parsePolicy({ readonly: true })).toThrow(/Invalid MCP policy/);
+    expect(parsePolicy({ commands: { deny: ["source.*", "*"] } })).toBeTruthy();
+  });
+
+  it("serves the document and schemas as resources, and authoring prompts", async () => {
+    await connect();
+    const uris = (await client.listResources()).resources.map((r) => r.uri).sort();
+    expect(uris).toEqual([
+      "tauler://document",
+      "tauler://schema/commands",
+      "tauler://schema/document",
+      "tauler://schema/theme",
+      "tauler://schema/widgets",
+    ]);
+    const doc = await client.readResource({ uri: "tauler://document" });
+    expect(JSON.parse((doc.contents[0] as { text: string }).text).id).toBe("sales");
+
+    const prompts = (await client.listPrompts()).prompts.map((p) => p.name).sort();
+    expect(prompts).toEqual(["build_dashboard", "review_dashboard"]);
+    const built = await client.getPrompt({
+      name: "build_dashboard",
+      arguments: { goal: "Revenue by month" },
+    });
+    const text = (built.messages[0]?.content as { text?: string } | undefined)?.text ?? "";
+    expect(text).toContain("Revenue by month");
+    expect(text).toContain("dryRun: true");
+    expect(text).not.toContain("preview_dataset"); // no data access here
+  });
+
+  it("drops the build prompt and the document resource when the policy removes their tools", async () => {
+    await connect({ readOnly: true, policy: { tools: { deny: ["get_document"] } } });
+    const uris = (await client.listResources()).resources.map((r) => r.uri);
+    expect(uris).not.toContain("tauler://document");
+    const prompts = (await client.listPrompts()).prompts.map((p) => p.name);
+    expect(prompts).toEqual(["review_dashboard"]);
+  });
+
+  it("appends audit entries to a file", async () => {
+    const log = join(dir, "audit.jsonl");
+    await connect({ audit: auditToFile(log) });
+    await call("execute", { commands: [addKpi] });
+    await call("execute", { commands: [{ type: "nope", payload: {} }] });
+    const lines = (await readFile(log, "utf8"))
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(lines.map((l) => [l.tool, l.ok])).toEqual([
+      ["execute", true],
+      ["execute", false],
+    ]);
+    expect(lines[0]).toMatchObject({ commands: ["widget.add"], revision: 1 });
   });
 
   describe("with a gateway", () => {

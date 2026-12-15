@@ -14,6 +14,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 7     | CLI + MCP server                                                               | **Done** (first cut) |
 | 8     | Analytics: calculated fields, joins across sources, push-down                  | **Done** (first cut) |
 | 9     | Public release: npm, docs site, playground                                     | In progress          |
+| 10    | Agent interfaces: MCP over HTTP, permission policies, audit log, prompts       | **Done** (first cut) |
 
 ## Done
 
@@ -111,6 +112,20 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   in parameterized SQL) and MongoDB (`$match`/`$project`/`$sort`/`$limit`), with equivalence
   tests against live databases.
 
+### Phase 10: agent interfaces (first cut)
+
+- **MCP over Streamable HTTP** (`tauler mcp <file> --http`, [ADR-0012](docs/adr/0012-agent-interfaces.md)):
+  stateless JSON at `POST /mcp`; bearer token (`TAULER_MCP_TOKEN`) required off loopback; Host
+  check on loopback against DNS rebinding; browser (Origin) requests refused; 1 MiB bodies. All
+  clients share one document, history and call queue.
+- **Permission policies** (`--policy`): allow/deny lists for tools (hidden when not permitted) and
+  command types (`COMMAND_NOT_ALLOWED`, dry runs included); undo/redo cannot revert or replay a
+  step with a refused type or an outside edit. Unknown names are rejected at startup.
+- **Persistent audit log** (`--audit-log`): JSON lines, owner-only file, start entry, client
+  address over HTTP; no payloads or data.
+- **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
+  `review_dashboard`).
+
 ## Phase 9 (release), in progress
 
 Done:
@@ -145,8 +160,9 @@ Report features left for later:
 
 ## Later phases (summary)
 
-- **Agent interfaces, later:** MCP over HTTP, per-tool permission policies, a persistent audit
-  log, MCP resources/prompts for dashboard authoring.
+- **Agent interfaces, later:** OAuth and per-client identities and policies for MCP over HTTP,
+  SSE streaming and change notifications, audit log rotation, MCP for several documents per
+  server.
 
 ## Deliberately deferred
 
@@ -176,8 +192,9 @@ execution in documents.
 - Bundle sizes: viewer example ~890 kB, Studio ~960 kB minified; no code splitting yet.
 - E2E covers one Chromium workflow; no cross-browser or touch-drag runs.
 - Text widgets are plain text; Markdown (with sanitization) is not implemented.
-- The MCP server edits one file per process, over stdio only. Its audit trail is stderr lines;
-  keep them if you need a record. `--read-only` is the only permission switch.
+- The MCP server edits one file per process. Over HTTP all clients share one bearer token, one
+  policy and one undo history (`undo` reverts the latest change, whoever made it); there is no
+  OAuth, no per-client identity and no audit log rotation.
 - Variables are report-wide; there are no page-scoped filters or per-visual "edit interactions"
   overrides. A slicer whose own dataset is filtered by its variable narrows its own choices: give
   slicers an unfiltered dataset. Variable values live in viewer state (or the host's, through

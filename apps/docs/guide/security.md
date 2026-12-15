@@ -15,3 +15,7 @@ privately through GitHub's "Report a vulnerability" on the
 - **The gateway runs only what its operator configured**, read-only, with token authentication
   and a CORS allowlist. Run it with read-only database users, and behind a proxy that rate-limits
   before exposing it beyond a trusted network.
+- **Agents get what the operator grants.** The MCP server reads data only through a gateway;
+  `--policy` limits the tools it offers and the command types it accepts, and `--audit-log`
+  records every change attempt. Over HTTP it requires a bearer token off loopback and refuses
+  browser requests.

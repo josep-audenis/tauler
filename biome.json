@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!apps/docs/**/*.md"]
+    "includes": ["**", "!apps/docs/**/*.md", "!.changeset/*.md"]
   },
   "formatter": {
     "indentStyle": "space",
