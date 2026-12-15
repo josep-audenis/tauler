@@ -20,6 +20,7 @@ export interface JsonSchema {
   additionalProperties?: JsonSchema | boolean;
   minimum?: number;
   maximum?: number;
+  anyOf?: JsonSchema[];
 }
 
 export interface SchemaFormProps {
@@ -47,6 +48,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 /** A reasonable starting value when the user adds an item. */
 export function defaultFor(schema: JsonSchema): unknown {
   if (schema.enum) return schema.enum[0];
+  if (schema.anyOf?.[0]) return defaultFor(schema.anyOf[0]);
   switch (typeOf(schema)) {
     case "boolean":
       return false;
@@ -250,6 +252,24 @@ function Field({ name, schema, value, fields, required = false, onChange }: Fiel
             : {})}
           onCommit={(v) =>
             onChange(v === "" ? null : type === "integer" ? Math.round(Number(v)) : Number(v))
+          }
+        />
+      </Row>
+    );
+  }
+  // Number or text (e.g. a colour rule's value): numbers typed stay numbers.
+  if (
+    !type &&
+    schema.anyOf?.length &&
+    schema.anyOf.every((s) => s.type === "number" || s.type === "string")
+  ) {
+    return (
+      <Row label={label} help={help} htmlFor={id} onReset={reset}>
+        <CommitInput
+          id={id}
+          value={value === undefined || value === null ? "" : String(value)}
+          onCommit={(v) =>
+            onChange(v === "" ? null : /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : v)
           }
         />
       </Row>

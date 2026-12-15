@@ -19,6 +19,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 12    | Studio with real data: gateway connection, transform builder, field drag       | **Done** (first cut) |
 | 13    | Markdown text boxes                                                            | **Done**             |
 | 14    | Performance: column-based transforms, windowed tables                          | **Done**             |
+| 15    | Data: distinct count, date periods, Top N + Other, contains                    | **Done**             |
 
 ## Done
 
@@ -129,6 +130,20 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   address over HTTP; no payloads or data.
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
+
+### Phase 15: data for business dashboards
+
+From [#27](https://github.com/josep-audenis/tauler/issues/27):
+
+- `countDistinct` aggregate (pushed down to PostgreSQL as `count(distinct …)`).
+- `date_trunc('year' | 'quarter' | 'month', date)` and `quarter(date)` for grouping by period;
+  a click on a period filters other datasets through a period field and an `eq` filter.
+- `top` transform: keep the top N rows by a measure and merge the rest into "Other".
+- `contains` for filters (case-insensitive) and colour rules; colour rules also match text
+  with `eq`.
+- Next from the same issue: shared labels for empty and true/false values, slicer values with row
+  counts, relative date presets, number range slicers; then KPI comparisons, compact currency,
+  per-column table formats, automatic titles, field groups and hints.
 
 ### Phase 14: performance
 

@@ -60,6 +60,13 @@ function matches(value: unknown, operator: ComparisonOperator, operand: unknown)
       return value === null || value === undefined;
     case "notNull":
       return value !== null && value !== undefined;
+    case "contains":
+      return (
+        value !== null &&
+        value !== undefined &&
+        (typeof operand === "string" || typeof operand === "number") &&
+        String(value).toLowerCase().includes(String(operand).toLowerCase())
+      );
     default: {
       if (value === null || value === undefined) return false;
       const c = compare(value, operand);
@@ -76,6 +83,8 @@ function matches(value: unknown, operator: ComparisonOperator, operand: unknown)
 
 function aggregate(values: unknown[], operation: AggregateOperation): unknown {
   if (operation === "count") return values.filter((v) => v !== null && v !== undefined).length;
+  if (operation === "countDistinct")
+    return new Set(values.filter((v) => v !== null && v !== undefined)).size;
   if (operation === "first") return values[0] ?? null;
   if (operation === "last") return values.at(-1) ?? null;
   const numbers = values.filter((v): v is number => typeof v === "number" && !Number.isNaN(v));
@@ -159,6 +168,49 @@ export function applyTransforms(
       case "limit":
         current = sliceFrame(current, t.count);
         return;
+      case "top": {
+        need(t.field);
+        need(t.by);
+        const by = column(t.by);
+        const empty = (i: number) => by[i] === null || by[i] === undefined;
+        // Highest first, empty values last, ties in input order.
+        const order = Array.from({ length: current.rowCount }, (_, i) => i).sort(
+          (a, b) =>
+            Number(empty(a)) - Number(empty(b)) || compare(by[b] ?? null, by[a] ?? null) || a - b,
+        );
+        const rest = order.slice(t.count);
+        const kept = take(current, order.slice(0, t.count));
+        if (rest.length === 0) {
+          current = kept;
+          return;
+        }
+        const numbers = rest.map((i) => by[i]).filter((v): v is number => typeof v === "number");
+        const other: Row = {
+          [t.field]: t.other ?? "Other",
+          [t.by]: numbers.length ? numbers.reduce((sum, n) => sum + n, 0) : null,
+        };
+        const columns = Object.fromEntries(
+          kept.fields.map((f) => [
+            f.name,
+            [...(kept.columns[f.name] ?? []), other[f.name] ?? null],
+          ]),
+        );
+        // Categories become text with the label, so charts keep one category type.
+        columns[t.field] = (columns[t.field] ?? []).map((v) =>
+          v === null || v === undefined ? null : String(v),
+        );
+        current = {
+          // Other columns are empty on the merged row.
+          fields: kept.fields.map((f) =>
+            f.name === t.field || f.name === t.by
+              ? { name: f.name, ...inferType(columns[f.name] ?? []) }
+              : { ...f, nullable: true },
+          ),
+          columns,
+          rowCount: kept.rowCount + 1,
+        };
+        return;
+      }
       case "calculate": {
         const expression = parseExpression(t.expression);
         const inputs = [...expressionFields(expression)].map((f) => {

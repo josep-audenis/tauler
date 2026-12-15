@@ -39,9 +39,49 @@ A dataset may list declarative transforms, applied in order:
 | `aggregate` | `{ "type": "aggregate", "groupBy": ["region"], "measures": [{ "field": "revenue", "operation": "sum", "as": "revenue" }] }` |
 | `calculate` | `{ "type": "calculate", "as": "margin", "expression": "(revenue - cost) / revenue" }`                                       |
 | `join`      | `{ "type": "join", "dataset": "customers", "on": [{ "left": "customer", "right": "id" }], "how": "left" }`                  |
+| `top`       | `{ "type": "top", "field": "region", "by": "revenue", "count": 5, "other": "Other" }`                                       |
 
-Filter operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `isNull`, `notNull`. Aggregate
-operations: `sum`, `avg`, `min`, `max`, `count`, `first`, `last`.
+Filter operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `isNull`, `notNull`, and
+`contains` (case-insensitive text match; never matches empty values). Aggregate operations: `sum`,
+`avg`, `min`, `max`, `count`, `countDistinct` (number of different non-empty values), `first`,
+`last`.
+
+**Top N + Other.** `top` keeps the `count` rows with the highest `by` and merges the rest into one
+row labelled `other` (default `"Other"`), whose `by` is their sum and whose other fields are empty.
+Use it after an `aggregate`, so there is one row per category:
+
+```json
+[
+  { "type": "aggregate", "groupBy": ["region"], "measures": [{ "field": "value", "operation": "sum", "as": "value" }] },
+  { "type": "top", "field": "region", "by": "value", "count": 5 }
+]
+```
+
+Rows come out highest first, with "Other" last. Category values become text.
+
+**Periods.** `date_trunc('quarter', signed)` turns a date into the first day of its year, quarter
+or month (`'year'`, `'quarter'`, `'month'`), so grouping by it gives one row per period that still
+sorts and filters as a date. `quarter(signed)` gives 1 to 4.
+
+```json
+[
+  { "type": "calculate", "as": "quarter", "expression": "date_trunc('quarter', signed)" },
+  { "type": "aggregate", "groupBy": ["quarter"], "measures": [{ "field": "id", "operation": "countDistinct", "as": "contracts" }] }
+]
+```
+
+To make a click on a period filter other visuals, give the chart a click interaction that sets a
+`date` variable, and add the same period field to the other datasets with a filter on it:
+
+```json
+[
+  { "type": "calculate", "as": "quarter", "expression": "date_trunc('quarter', signed)" },
+  { "type": "filter", "field": "quarter", "operator": "eq", "value": { "$var": "period" } }
+]
+```
+
+The PostgreSQL adapter pushes `countDistinct` down as `count(distinct …)`; `contains` and `top`
+run in memory.
 
 ## Calculated fields
 
@@ -59,7 +99,8 @@ concat(upper([sales region]), " ", year(month))
 - **Literals:** numbers, `'strings'` or `"strings"`, `true`, `false`, `null`.
 - **Operators:** `+ - * / %`, `= != < <= > >=` (also `==`, `<>`), `and`, `or`, `not`, parentheses.
 - **Functions:** `if`, `coalesce`, `is_null`, `round`, `abs`, `floor`, `ceil`, `sqrt`, `min`,
-  `max`, `lower`, `upper`, `trim`, `length`, `concat`, `year`, `month`, `day`.
+  `max`, `lower`, `upper`, `trim`, `length`, `concat`, `year`, `month`, `day`, `quarter`,
+  `date_trunc`.
 - **Nulls behave like SQL:** `null + 1` is `null`, division by zero is `null`, comparisons with
   `null` are `null`. Results are never `NaN` or `Infinity`.
 

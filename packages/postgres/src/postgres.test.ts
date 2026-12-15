@@ -34,7 +34,20 @@ const CASES: Transform[][] = [
     { type: "limit", count: 4 },
   ],
   [{ type: "sort", by: [{ field: "qty", order: "desc" }, { field: "id" }] }],
-  // Partly pushed: the calculate and everything after it runs in memory.
+  // Partly pushed: contains, top and calculate run in memory, with everything after them.
+  [
+    { type: "filter", field: "region", operator: "notNull" },
+    { type: "filter", field: "region", operator: "contains", value: "OR" },
+    { type: "sort", by: [{ field: "id" }] },
+  ],
+  [
+    {
+      type: "aggregate",
+      groupBy: ["region"],
+      measures: [{ field: "qty", operation: "sum", as: "total" }],
+    },
+    { type: "top", field: "region", by: "total", count: 2 },
+  ],
   [
     { type: "filter", field: "qty", operator: "notNull" },
     { type: "calculate", as: "double", expression: "qty * 2" },
@@ -48,6 +61,7 @@ const ROWS = [
   { id: 4, region: "east", qty: 3 },
   { id: 5, region: "north", qty: 3 },
   { id: 6, region: "south", qty: 8 },
+  { id: 7, region: "north", qty: 5 },
 ];
 
 it("limits rows in the database and survives trailing semicolons and comments", () => {
@@ -141,6 +155,7 @@ describe.skipIf(!url)("postgres (integration, TAULER_PG_URL)", () => {
           { operation: "count", as: "n" },
           { field: "qty", operation: "sum", as: "total" },
           { field: "qty", operation: "max", as: "top" },
+          { field: "qty", operation: "countDistinct", as: "kinds" },
         ],
       },
       { type: "sort", by: [{ field: "region" }] },

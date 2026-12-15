@@ -140,8 +140,11 @@ export const SeriesColorsSchema = z
 /** Conditional formatting rule: first matching rule wins. */
 export const ColorRuleSchema = z
   .strictObject({
-    operator: z.enum(["gt", "gte", "lt", "lte", "eq"]).meta({ title: "When value is" }),
-    value: z.number().meta({ title: "Than" }),
+    operator: z
+      .enum(["gt", "gte", "lt", "lte", "eq", "contains"])
+      .meta({ title: "When value is", description: "contains: case-insensitive text match." }),
+    /** A number, or text for eq and contains. */
+    value: z.union([z.number(), z.string().max(200)]).meta({ title: "Than" }),
     color: ColorSchema.meta({ title: "Colour", control: "color" }),
   })
   .meta({ title: "Rule" });
@@ -199,19 +202,25 @@ export function matchColorRule(
   value: unknown,
   rules: readonly ColorRule[] | undefined,
 ): string | undefined {
-  if (typeof value !== "number" || !rules) return undefined;
+  if (value === null || value === undefined || !rules) return undefined;
   for (const rule of rules) {
     const v = rule.value;
     const hit =
-      rule.operator === "gt"
-        ? value > v
-        : rule.operator === "gte"
-          ? value >= v
-          : rule.operator === "lt"
-            ? value < v
-            : rule.operator === "lte"
-              ? value <= v
-              : value === v;
+      rule.operator === "contains"
+        ? String(value).toLowerCase().includes(String(v).toLowerCase())
+        : rule.operator === "eq"
+          ? value === v
+          : typeof value !== "number" || typeof v !== "number"
+            ? false
+            : rule.operator === "gt"
+              ? value > v
+              : rule.operator === "gte"
+                ? value >= v
+                : rule.operator === "lt"
+                  ? value < v
+                  : rule.operator === "lte"
+                    ? value <= v
+                    : value === v;
     if (hit) return rule.color;
   }
   return undefined;

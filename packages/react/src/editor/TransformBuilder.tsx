@@ -12,10 +12,11 @@ const OPERATORS = [
   ["lt", "<"],
   ["lte", "≤"],
   ["in", "in list"],
+  ["contains", "contains"],
   ["notNull", "is not empty"],
   ["isNull", "is empty"],
 ] as const;
-const OPERATIONS = ["sum", "avg", "min", "max", "count", "first", "last"] as const;
+const OPERATIONS = ["sum", "avg", "min", "max", "count", "countDistinct", "first", "last"] as const;
 
 /** A new step of each type, with the first field filled in where one is needed. */
 const NEW_STEP: Record<Step["type"], (field: string) => Step> = {
@@ -23,6 +24,7 @@ const NEW_STEP: Record<Step["type"], (field: string) => Step> = {
   filter: (field) => ({ type: "filter", field, operator: "notNull" }),
   sort: (field) => ({ type: "sort", by: [{ field, order: "asc" }] }),
   limit: () => ({ type: "limit", count: 100 }),
+  top: (field) => ({ type: "top", field, by: field, count: 5 }),
   calculate: () => ({ type: "calculate", as: "new_field", expression: "1" }),
   aggregate: (field) => ({
     type: "aggregate",
@@ -37,6 +39,7 @@ const STEP_LABELS: Record<Step["type"], string> = {
   filter: "Filter rows",
   sort: "Sort",
   limit: "Keep first rows",
+  top: "Top N + Other",
   calculate: "Calculated field",
   aggregate: "Group and summarise",
   select: "Keep fields",
@@ -243,6 +246,34 @@ export function TransformBuilder({
             width="6em"
             onCommit={(text) => update({ count: Number.parseInt(text, 10) || 0 })}
           />
+        );
+      case "top":
+        return (
+          <>
+            <Text
+              label="Top rows"
+              value={String(step.count)}
+              width="5em"
+              onCommit={(text) => update({ count: Math.max(1, Number.parseInt(text, 10) || 1) })}
+            />
+            <Text
+              label="Category field"
+              value={step.field}
+              listId={listId}
+              onCommit={(field) => update({ field })}
+            />
+            <Text
+              label="Ranked by"
+              value={step.by}
+              listId={listId}
+              onCommit={(by) => update({ by })}
+            />
+            <Text
+              label="Label for the rest"
+              value={step.other ?? "Other"}
+              onCommit={(other) => update({ other })}
+            />
+          </>
         );
       case "calculate":
         return (
