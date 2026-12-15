@@ -1,6 +1,13 @@
 # Getting started
 
-Tauler is not on npm yet, so you run it from source. You need Node ≥ 20.19 and pnpm 10.
+Install the packages you need from npm (Node ≥ 20.19):
+
+```sh
+npm install @tauler/core @tauler/data @tauler/react   # viewer in a React app
+npm install -g @tauler/cli                            # the tauler command
+```
+
+Or run everything from source, with pnpm 10:
 
 ```sh
 git clone https://github.com/josep-audenis/tauler.git
