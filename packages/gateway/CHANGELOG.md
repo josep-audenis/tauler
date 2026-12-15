@@ -1,5 +1,15 @@
 # @tauler/gateway
 
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies [aa28cfb]
+  - @tauler/core@0.7.0
+  - @tauler/data@0.7.0
+  - @tauler/postgres@0.7.0
+  - @tauler/mongodb@0.7.0
+
 ## 0.6.0
 
 ### Patch Changes
