@@ -39,4 +39,18 @@ One-time setup, by a maintainer:
 2. First publish from a local machine, since trusted publishing can only be configured for
    packages that exist: `npm login`, then `pnpm release`.
 3. For each package on npmjs.com, add a trusted publisher: GitHub Actions, repository
-   `josep-audenis/tauler`, workflow `release.yml`.
+   `josep-audenis/tauler`, workflow `release.yml`, no environment, permission "npm publish" only.
+
+Adding a package: its first version has to be published by hand, the same way (`npm login`, then
+`pnpm publish --access public` in the built package; never `npm publish`), before it can get a
+trusted publisher. Merge the version pull request, publish the new package, configure it, then run
+the Release workflow for the rest.
+
+When a release looks stuck:
+
+- A version just published can take a few minutes to show in `npm view` and on npmjs.com; the
+  workflow can be re-run safely, it skips versions already on npm.
+- A publish may be held as **staged**, waiting for a maintainer to approve it on npmjs.com. A
+  re-run then fails with `E409 … Cannot publish over previously staged version`: approve it.
+- `E404 Not Found - PUT` on publish means npm did not accept the credentials: no trusted publisher
+  for that package (in CI), or not logged in (`npm whoami`, locally).
