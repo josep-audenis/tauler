@@ -478,11 +478,13 @@ export const slicerWidget: WidgetDefinition = {
 export const textWidget: WidgetDefinition = {
   type: "text",
   displayName: "Text box",
-  description: "Static plain text (rendered as text, never as HTML).",
+  description:
+    "Static text, plain or Markdown. Never rendered as HTML: raw HTML shows as text, links must be http(s) or mailto, images show their alt text.",
   requiresDataset: false,
   channels: {},
   options: z.strictObject({
     content: z.string().max(20_000).meta({ title: "Text", control: "textarea" }),
+    markdown: z.boolean().optional().meta({ title: "Markdown" }),
     fontSize: z.int().min(9).max(72).optional().meta({ title: "Font size" }),
     color: color("Colour"),
     align: z.enum(["left", "center", "right"]).optional().meta({ title: "Alignment" }),

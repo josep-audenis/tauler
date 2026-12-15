@@ -139,6 +139,84 @@
   overflow-wrap: anywhere;
 }
 
+.tauler-markdown {
+  height: 100%;
+  overflow: auto;
+  white-space: normal;
+}
+
+.tauler-markdown > :first-child {
+  margin-top: 0;
+}
+
+.tauler-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.tauler-markdown :is(p, ul, ol, blockquote, pre) {
+  margin: 0 0 0.6em;
+}
+
+.tauler-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.8em 0 0.4em;
+  line-height: 1.25;
+}
+
+.tauler-markdown h1 {
+  font-size: 1.5em;
+}
+
+.tauler-markdown h2 {
+  font-size: 1.3em;
+}
+
+.tauler-markdown h3 {
+  font-size: 1.15em;
+}
+
+.tauler-markdown :is(h4, h5, h6) {
+  font-size: 1em;
+}
+
+.tauler-markdown :is(ul, ol) {
+  padding-left: 1.4em;
+}
+
+.tauler-markdown blockquote {
+  padding-left: 0.8em;
+  border-left: 3px solid var(--tauler-border);
+  color: var(--tauler-muted);
+}
+
+.tauler-markdown code {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--tauler-bg);
+  font-size: 0.9em;
+}
+
+.tauler-markdown pre {
+  padding: 0.6em 0.8em;
+  overflow: auto;
+  border-radius: 4px;
+  background: var(--tauler-bg);
+}
+
+.tauler-markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.tauler-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--tauler-border);
+}
+
+.tauler-markdown a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .tauler-problem {
   height: 100%;
   overflow: auto;

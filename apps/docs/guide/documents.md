@@ -49,6 +49,16 @@ Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, K
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
+A **text** box shows plain text, or Markdown (CommonMark) with `"markdown": true`:
+
+```json
+{ "type": "text", "options": { "content": "## Notes\n\nFigures **exclude** VAT.", "markdown": true } }
+```
+
+Markdown never becomes HTML: raw HTML shows as text, links open in a new tab and must be
+`http(s)` or `mailto` (others show as plain text), and images show their alt text instead of
+loading. Tables, task lists and strikethrough (GitHub extensions) are not supported.
+
 A **date range** is a slicer with `style: "date-range"` that sets two `date` variables, one for
 the start (`variable`) and one for the end (`endVariable`). Datasets filter on them like any other
 variable, and an empty date skips its filter:

@@ -48,7 +48,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "echarts": "^6.1.0"
+    "echarts": "^6.1.0",
+    "mdast-util-from-markdown": "^2.1.0"
   },
   "peerDependencies": {
     "@tauler/core": "workspace:^",
