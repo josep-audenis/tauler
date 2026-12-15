@@ -1,6 +1,6 @@
 {
   "name": "@tauler/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tauler command line and MCP server: validate, inspect and change dashboard documents, preview datasets through a gateway.",
   "license": "MIT",
   "author": "Josep Audenis",
