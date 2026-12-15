@@ -1,5 +1,19 @@
 # @tauler/react
 
+## 0.3.0
+
+### Minor Changes
+
+- ef4b461: New visuals: `area-chart`, `combo-chart` (columns and a line, optional second axis) and `matrix`
+  (pivot with totals and a colour scale). Slicers get `style: "date-range"`, setting a start and an
+  end date variable. Charts with a click interaction dim what is not selected.
+
+### Patch Changes
+
+- Updated dependencies [ef4b461]
+  - @tauler/core@0.3.0
+  - @tauler/data@0.3.0
+
 ## 0.2.0
 
 ### Patch Changes
