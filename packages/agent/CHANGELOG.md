@@ -1,5 +1,13 @@
 # @tauler/agent
 
+## 0.4.0
+
+### Patch Changes
+
+- Updated dependencies [5169284]
+  - @tauler/data@0.4.0
+  - @tauler/core@0.4.0
+
 ## 0.3.0
 
 ### Patch Changes
