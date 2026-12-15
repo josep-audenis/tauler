@@ -1,0 +1,24 @@
+# @tauler/cli
+
+## 0.2.0
+
+### Minor Changes
+
+- c6e46d1: MCP server: Streamable HTTP transport (`tauler mcp --http`, bearer token, loopback by default,
+  Host and Origin checks), permission policies (`--policy`: tools offered, command types accepted,
+  undo held to the same rules), a persistent audit log (`--audit-log`), the document and JSON
+  Schemas as MCP resources, and `build_dashboard` / `review_dashboard` prompts.
+- 4274eb6: New `@tauler/agent` (platform-free agent tools: JSON Schemas, checked arguments, permission
+  policies, audit entries, prompts) and `@tauler/mcp` (the MCP server, `tauler-mcp`, with a
+  hand-written protocol and no third-party runtime dependencies). `@tauler/cli` uses them and no
+  longer depends on the MCP SDK or the gateway (`query --config` needs `@tauler/gateway`
+  installed). `@tauler/gateway` loads the PostgreSQL and MongoDB adapters on demand: they are
+  optional peers now, install the ones your connections use.
+
+### Patch Changes
+
+- Updated dependencies [4274eb6]
+  - @tauler/agent@0.2.0
+  - @tauler/mcp@0.2.0
+  - @tauler/core@0.2.0
+  - @tauler/data@0.2.0
