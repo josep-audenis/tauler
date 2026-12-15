@@ -1,0 +1,19 @@
+# @tauler/gateway
+
+## 0.2.0
+
+### Minor Changes
+
+- 4274eb6: New `@tauler/agent` (platform-free agent tools: JSON Schemas, checked arguments, permission
+  policies, audit entries, prompts) and `@tauler/mcp` (the MCP server, `tauler-mcp`, with a
+  hand-written protocol and no third-party runtime dependencies). `@tauler/cli` uses them and no
+  longer depends on the MCP SDK or the gateway (`query --config` needs `@tauler/gateway`
+  installed). `@tauler/gateway` loads the PostgreSQL and MongoDB adapters on demand: they are
+  optional peers now, install the ones your connections use.
+
+### Patch Changes
+
+- @tauler/core@0.2.0
+  - @tauler/data@0.2.0
+  - @tauler/mongodb@0.2.0
+  - @tauler/postgres@0.2.0

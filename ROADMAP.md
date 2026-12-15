@@ -149,8 +149,10 @@ Done:
 - ECharts is loaded with the first chart (initial bundle 968 → 394 kB minified for the basic
   example). E2E now runs against a production build of Studio.
 
-Left, needing the maintainer: reserve the `@tauler` npm scope and publish; decide whether to
-publish the gateway image to a registry (GHCR).
+- **npm:** 0.1.0 of core, data, react, postgres, mongodb, gateway and cli published
+  (2026-12-14); 0.2.0 adds `@tauler/agent` and `@tauler/mcp`.
+
+Left, needing the maintainer: decide whether to publish the gateway image to a registry (GHCR).
 
 Analytics left for later:
 
