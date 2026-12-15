@@ -10,7 +10,16 @@ import {
   type Widget,
 } from "@tauler/core";
 import { aggregateValues, type DataFrame } from "@tauler/data";
-import { type ComponentType, type CSSProperties, lazy, Suspense, useMemo } from "react";
+import {
+  type ComponentType,
+  type CSSProperties,
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type ChartSelection,
   cartesianOption,
@@ -180,6 +189,42 @@ export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
 
 /** Rows rendered before "N more". shortcut: no virtualization; add it when tables need thousands of rows. */
 export const TABLE_DEFAULT_MAX_ROWS = 200;
+/** Tables with more rows than this render only the rows in view (plus OVERSCAN either side). */
+export const TABLE_VIRTUAL_FROM = 100;
+const OVERSCAN = 10;
+
+/**
+ * Which rows of a scrolling table to render. Row height is measured from a rendered row, so
+ * density and font size need no configuration; until measured it is estimated.
+ */
+function useRowWindow(count: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const virtual = count > TABLE_VIRTUAL_FROM;
+  const [view, setView] = useState({ top: 0, height: 600, row: 28 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!virtual || !el) return;
+    const update = () => {
+      const row = el.querySelector<HTMLElement>("tbody tr[aria-rowindex]")?.offsetHeight;
+      setView((v) => {
+        const next = { top: el.scrollTop, height: el.clientHeight || v.height, row: row || v.row };
+        return next.top === v.top && next.height === v.height && next.row === v.row ? v : next;
+      });
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [virtual]);
+  if (!virtual) return { ref, virtual, start: 0, end: count, before: 0, after: 0 };
+  const start = Math.max(0, Math.floor(view.top / view.row) - OVERSCAN);
+  const end = Math.min(count, Math.ceil((view.top + view.height) / view.row) + OVERSCAN);
+  return { ref, virtual, start, end, before: start * view.row, after: (count - end) * view.row };
+}
 
 interface TableOptions {
   columns?: string[];
@@ -218,18 +263,27 @@ function numericRange(values: readonly unknown[] | undefined) {
 }
 
 export const TableRenderer: WidgetRenderer = ({ widget, frame, variables, setVariable }) => {
+  const options = (widget.options ?? {}) as TableOptions;
+  const shown = Math.min(frame?.rowCount ?? 0, options.maxRows ?? TABLE_DEFAULT_MAX_ROWS);
+  const rows = useRowWindow(shown);
   if (!frame) return null;
   const click = widget.interactions?.click;
   // For tables the click "channel" is a column name.
   const clickColumn =
     click && setVariable && frame.columns[click.channel] ? click.channel : undefined;
   const current = click ? variables?.[click.variable] : undefined;
-  const options = (widget.options ?? {}) as TableOptions;
   const ranges = Object.fromEntries(
     Object.keys(options.colorScales ?? {}).map((c) => [c, numericRange(frame.columns[c])]),
   );
   const columns = options.columns ?? frame.fields.map((f) => f.name);
-  const shown = Math.min(frame.rowCount, options.maxRows ?? TABLE_DEFAULT_MAX_ROWS);
+  // Keeps the scroll height of the rows not rendered.
+  const spacer = (height: number) =>
+    height > 0 && (
+      // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a layout-only row, never focusable; hidden so it is not read as an empty row.
+      <tr aria-hidden="true" className="tauler-spacer">
+        <td colSpan={columns.length} style={{ height, padding: 0, border: 0 }} />
+      </tr>
+    );
   const numeric = new Set(
     frame.fields.filter((f) => f.type === "integer" || f.type === "number").map((f) => f.name),
   );
@@ -240,9 +294,10 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, variables, setVar
     ...(options.header?.bold === false ? { fontWeight: 400 } : {}),
   };
   return (
-    <div className="tauler-table-wrap">
+    <div className="tauler-table-wrap" ref={rows.ref}>
       <table
         className="tauler-table"
+        aria-rowcount={rows.virtual ? shown + 1 : undefined}
         data-density={grid.density ?? "normal"}
         data-striped={grid.striped ? "" : undefined}
         data-gridlines={grid.gridlines === false ? "off" : undefined}
@@ -263,7 +318,9 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, variables, setVar
           </tr>
         </thead>
         <tbody>
-          {Array.from({ length: shown }, (_, row) => {
+          {spacer(rows.before)}
+          {Array.from({ length: rows.end - rows.start }, (_, i) => {
+            const row = rows.start + i;
             const key = clickColumn ? (frame.columns[clickColumn]?.[row] as JsonValue) : undefined;
             const select =
               click && clickColumn && setVariable && key !== undefined
@@ -272,9 +329,13 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, variables, setVar
                 : undefined;
             return (
               <tr
-                // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity; order is the data's.
                 key={row}
-                className={select ? "tauler-clickable" : undefined}
+                aria-rowindex={rows.virtual ? row + 2 : undefined}
+                className={
+                  [select && "tauler-clickable", row % 2 === 1 && "tauler-stripe"]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
                 aria-selected={select ? isSelected(current, key) : undefined}
                 tabIndex={select ? 0 : undefined}
                 onClick={select}
@@ -316,6 +377,7 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, variables, setVar
               </tr>
             );
           })}
+          {spacer(rows.after)}
         </tbody>
       </table>
       {frame.rowCount > shown && <p className="tauler-more">{frame.rowCount - shown} more rows</p>}

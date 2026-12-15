@@ -246,7 +246,7 @@
   padding: 8px 10px;
 }
 
-.tauler-table[data-striped] tbody tr:nth-child(even) td {
+.tauler-table[data-striped] tbody tr.tauler-stripe td {
   background: color-mix(in srgb, var(--tauler-text) 4%, transparent);
 }
 

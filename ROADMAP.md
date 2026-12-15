@@ -18,6 +18,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 11    | Visuals: area and combo charts, matrix, date-range slicer, selection highlight | **Done** (first cut) |
 | 12    | Studio with real data: gateway connection, transform builder, field drag       | **Done** (first cut) |
 | 13    | Markdown text boxes                                                            | **Done**             |
+| 14    | Performance: column-based transforms, windowed tables                          | **Done**             |
 
 ## Done
 
@@ -129,6 +130,14 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
 
+### Phase 14: performance
+
+- Filter, sort, limit, keep fields and calculated fields work on columns instead of row objects:
+  on 100,000 rows, filter 24 → 3 ms, sort 135 → 47 ms, calculate 95 → 37 ms (same machine).
+- Tables past 100 rows render only the rows in view (`aria-rowcount` keeps the full count).
+- Measured and not kept: splitting ECharts per chart type (saves 3–12 kB gzip for dashboards with
+  an axis chart, costs more with every type). The main bundle is mostly React DOM and Zod.
+
 ### Phase 13: Markdown text boxes
 
 - Text boxes take `"markdown": true`: CommonMark (via `mdast-util-from-markdown`, loaded on first
@@ -215,11 +224,12 @@ execution in documents.
 
 ## Known limitations
 
-- Transforms that are not pushed down run in memory, row-based; joins are in-memory hash joins
+- Transforms that are not pushed down run in memory (rename, aggregate and join through row
+  objects); joins are in-memory hash joins
   capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
 - ECharts is one 575 kB (196 kB gzip) chunk covering every built-in chart type; it is not split
   per chart type.
-- Tables are not virtualized (first 200 rows shown by default).
+- Tables show at most 10,000 rows (200 by default); row heights are assumed equal when windowing.
 - Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the
   operator's config and are trusted; there is no DNS/IP allowlist against a config that points at
   internal hosts. Documents can only choose among configured connections and REST paths below the
