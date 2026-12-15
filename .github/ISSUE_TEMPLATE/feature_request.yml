@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a capability or describe a use case Tauler does not cover yet.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [roadmap](https://github.com/josep-audenis/tauler/blob/main/ROADMAP.md) first:
+        it lists what is planned and what is deliberately deferred.
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: What you are trying to do and why the current API does not get you there.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How you would like it to work. A sketch of the document, command or API is welcome.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

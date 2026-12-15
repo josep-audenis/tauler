@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in Tauler does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For security issues, do not open an issue: use
+        [Report a vulnerability](https://github.com/josep-audenis/tauler/security/advisories/new).
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - "@tauler/core"
+        - "@tauler/data"
+        - "@tauler/react"
+        - "@tauler/gateway"
+        - "@tauler/postgres"
+        - "@tauler/mongodb"
+        - "@tauler/cli"
+        - "@tauler/agent"
+        - Tauler Studio / playground
+        - Docs site
+        - Gateway Docker image
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: A minimal dashboard document, command or code snippet helps most.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Tauler version or commit, Node.js version, OS, browser if relevant.
+      placeholder: "Tauler 0.1.0 (commit abc1234), Node 22, Ubuntu 24.04, Chrome 140"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or issues output
+      description: Error messages or the structured issues Tauler returned. Remove credentials first.
+      render: text
