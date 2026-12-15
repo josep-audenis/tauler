@@ -217,7 +217,8 @@ describe.skipIf(!uri)("mongodb (integration, TAULER_MONGO_URL)", () => {
 
   it("stops on abort", async () => {
     const controller = new AbortController();
-    setTimeout(() => controller.abort(new Error("stop")), 100);
+    // Early enough that even a fast runner cannot finish the slow pipeline first.
+    setTimeout(() => controller.abort(new Error("stop")), 10);
     const slow = mongodbAdapter.querySchema.parse({
       collection: "orders",
       pipeline: [{ $match: { $expr: { $gt: [{ $size: { $range: [0, 5_000_000] } }, 0] } } }],
