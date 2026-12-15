@@ -68,8 +68,9 @@ and with AI bolted on. Tauler starts from the document instead.
   safe expression language, join across sources) with adapter push-down; a data engine with
   timeouts, cancellation, row limits and connection reuse.
 - [`@tauler/react`](packages/react): `<DashboardViewer>` with CSS-grid layout, report pages,
-  line/bar/scatter/pie charts (ECharts), KPI, gauge, table, text and slicers; variables with
-  cross-filtering on click; Power BI-style formatting, colour scales and report themes;
+  line/area/bar/combo/scatter/pie charts (ECharts), KPI, gauge, table, matrix (pivot), text and
+  slicers (including date ranges); variables with cross-filtering on click and highlight of the
+  selection; Power BI-style formatting, colour scales and report themes;
   per-widget loading and error states. `@tauler/react/editor`: `<DashboardEditor>` with a
   drag/resize canvas, field wells and a format pane generated from widget schemas.
 - [`@tauler/postgres`](packages/postgres) and [`@tauler/mongodb`](packages/mongodb): database

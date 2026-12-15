@@ -1,5 +1,8 @@
 export {
+  type ChartSelection,
   cartesianOption,
+  comboOption,
+  DIMMED,
   encodingType,
   gaugeOption,
   niceMax,
@@ -25,14 +28,19 @@ export {
   themeVariables,
 } from "./format.js";
 export {
+  AreaChartRenderer,
   BarChartRenderer,
   builtinRenderers,
+  ComboChartRenderer,
   formatCell,
   GaugeRenderer,
   isSelected,
   KpiRenderer,
   LineChartRenderer,
+  MatrixRenderer,
   PieChartRenderer,
+  type Pivot,
+  pivot,
   ScatterChartRenderer,
   SlicerRenderer,
   TABLE_DEFAULT_MAX_ROWS,

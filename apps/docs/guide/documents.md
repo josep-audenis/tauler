@@ -45,8 +45,26 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, bar, scatter, pie/doughnut, KPI, gauge, table, text and slicer. Each has a
-JSON Schema for its options; `describeWidget()` returns it for editors and agents.
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, KPI, gauge,
+table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
+`describeWidget()` returns it for editors and agents.
+
+A **date range** is a slicer with `style: "date-range"` that sets two `date` variables, one for
+the start (`variable`) and one for the end (`endVariable`). Datasets filter on them like any other
+variable, and an empty date skips its filter:
+
+```json
+"transforms": [
+  { "type": "filter", "field": "day", "operator": "gte", "value": { "$var": "from" } },
+  { "type": "filter", "field": "day", "operator": "lte", "value": { "$var": "to" } }
+]
+```
+
+Dates compare as text, so the end is inclusive for date fields; for timestamps, filter on a
+calculated date field.
+
+Charts with a click interaction dim what is not selected; matrix row headers set the variable
+when the click channel is `rows`.
 
 ## Commands
 

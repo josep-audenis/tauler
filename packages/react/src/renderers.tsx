@@ -11,7 +11,14 @@ import {
 } from "@tauler/core";
 import { aggregateValues, type DataFrame } from "@tauler/data";
 import { type ComponentType, type CSSProperties, useMemo } from "react";
-import { cartesianOption, gaugeOption, pieOption, scatterOption } from "./chartOptions.js";
+import {
+  type ChartSelection,
+  cartesianOption,
+  comboOption,
+  gaugeOption,
+  pieOption,
+  scatterOption,
+} from "./chartOptions.js";
 import { type ChartClick, EChart } from "./EChart.js";
 import { formatNumber, type ResolvedTheme } from "./format.js";
 
@@ -86,25 +93,41 @@ type OptionBuilder = (
   widget: Widget,
   frame: DataFrame,
   theme: ResolvedTheme,
+  selection?: ChartSelection,
 ) => Record<string, unknown>;
+
+/** What the chart's click interaction currently selects, for dimming the rest. */
+function chartSelection(
+  widget: Widget,
+  current: JsonValue | undefined,
+): ChartSelection | undefined {
+  const click = widget.interactions?.click;
+  if (!click || isUnset(current)) return undefined;
+  // Charts report categories as text, so compare as text.
+  const texts = new Set((Array.isArray(current) ? current : [current]).map((v) => String(v)));
+  return { channel: click.channel, isSelected: (text) => texts.has(text) };
+}
 
 function chartRenderer(build: OptionBuilder): WidgetRenderer {
   // biome-ignore lint/correctness/noComponentHookFactories: called once per chart type at module load, never during render.
   return function ChartRenderer(props) {
     const { widget, frame, theme, variables } = props;
+    const target = widget.interactions?.click?.variable;
+    const current = target === undefined ? undefined : variables?.[target];
     const option = useMemo(
-      () => (frame ? build(widget, frame, theme) : {}),
-      [widget, frame, theme],
+      () => (frame ? build(widget, frame, theme, chartSelection(widget, current)) : {}),
+      [widget, frame, theme, current],
     );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
-    const target = widget.interactions?.click?.variable;
-    const multiple = target !== undefined && Array.isArray(variables?.[target]);
+    const multiple = Array.isArray(current);
     return <EChart option={option} dark={theme.dark} onClick={chartClick(props, multiple)} />;
   };
 }
 
-export const LineChartRenderer = chartRenderer((w, f, t) => cartesianOption("line", w, f, t));
-export const BarChartRenderer = chartRenderer((w, f, t) => cartesianOption("bar", w, f, t));
+export const LineChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("line", w, f, t, s));
+export const AreaChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("area", w, f, t, s));
+export const BarChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("bar", w, f, t, s));
+export const ComboChartRenderer = chartRenderer(comboOption);
 export const ScatterChartRenderer = chartRenderer(scatterOption);
 export const PieChartRenderer = chartRenderer(pieOption);
 export const GaugeRenderer = chartRenderer(gaugeOption);
@@ -300,6 +323,163 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, variables, setVar
   );
 };
 
+interface MatrixOptions {
+  aggregate?: Parameters<typeof aggregateValues>[1];
+  format?: NumberFormat;
+  totals?: boolean;
+  maxRows?: number;
+  colorScale?: ColorScale;
+}
+
+export interface Pivot {
+  rows: JsonValue[];
+  /** Column values; a single `null` key when there is no columns field. */
+  columns: JsonValue[];
+  cell(row: JsonValue, column: JsonValue): unknown;
+  rowTotal(row: JsonValue): unknown;
+  columnTotal(column: JsonValue): unknown;
+  total: unknown;
+}
+
+/**
+ * Aggregate `values` by distinct `rows` (and `columns`) values. Totals aggregate the raw values,
+ * not the cells, so averages and counts stay right.
+ */
+export function pivot(
+  frame: DataFrame,
+  rowsField: string,
+  columnsField: string | undefined,
+  valuesField: string,
+  operation: Parameters<typeof aggregateValues>[1] = "sum",
+): Pivot {
+  const rowCol = frame.columns[rowsField] ?? [];
+  const colCol = columnsField ? (frame.columns[columnsField] ?? []) : [];
+  const valCol = frame.columns[valuesField] ?? [];
+  const key = (v: unknown) => `${typeof v}:${String(v)}`;
+  const groups = new Map<string, unknown[]>();
+  const add = (k: string, v: unknown) => {
+    const list = groups.get(k);
+    if (list) list.push(v);
+    else groups.set(k, [v]);
+  };
+  for (let i = 0; i < frame.rowCount; i++) {
+    const r = key(rowCol[i] ?? null);
+    const c = key(columnsField ? (colCol[i] ?? null) : null);
+    add(`${r}|${c}`, valCol[i]);
+    add(`${r}|*`, valCol[i]);
+    add(`*|${c}`, valCol[i]);
+    add("*|*", valCol[i]);
+  }
+  const value = (k: string) => {
+    const list = groups.get(k);
+    return list ? aggregateValues(list, operation) : null;
+  };
+  return {
+    rows: distinctValues(rowCol, true),
+    columns: columnsField ? distinctValues(colCol, true) : [null],
+    cell: (r, c) => value(`${key(r)}|${key(c)}`),
+    rowTotal: (r) => value(`${key(r)}|*`),
+    columnTotal: (c) => value(`*|${key(c)}`),
+    total: value("*|*"),
+  };
+}
+
+/** Pivot table. Row headers set the click variable when the click channel is `rows`. */
+export const MatrixRenderer: WidgetRenderer = ({ widget, frame, variables, setVariable }) => {
+  if (!frame) return null;
+  const o = (widget.options ?? {}) as MatrixOptions;
+  const enc = widget.encoding ?? {};
+  const rowsField = enc.rows?.field ?? "";
+  const columnsField = enc.columns?.field;
+  const valuesField = enc.values?.field ?? "";
+  const p = pivot(frame, rowsField, columnsField, valuesField, o.aggregate);
+  const totals = o.totals !== false;
+  const shown = p.rows.slice(0, o.maxRows ?? TABLE_DEFAULT_MAX_ROWS);
+  const cells = shown.flatMap((r) => p.columns.map((c) => p.cell(r, c)));
+  const range = o.colorScale ? numericRange(cells) : undefined;
+  const click = widget.interactions?.click;
+  const current = click ? variables?.[click.variable] : undefined;
+  const clickable = click?.channel === "rows" && setVariable !== undefined;
+  const fmt = (v: unknown) => formatNumber(v, o.format);
+  const multiColumn = columnsField !== undefined;
+  return (
+    <div className="tauler-table-wrap">
+      <table className="tauler-table tauler-matrix">
+        <thead>
+          <tr>
+            <th scope="col">{enc.rows?.title ?? rowsField}</th>
+            {p.columns.map((c) => (
+              <th key={String(c)} scope="col" className="tauler-num">
+                {multiColumn ? formatCell(c) : (enc.values?.title ?? valuesField)}
+              </th>
+            ))}
+            {totals && multiColumn && (
+              <th scope="col" className="tauler-num">
+                Total
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r) => {
+            const select =
+              clickable && click
+                ? () =>
+                    setVariable?.(click.variable, toggledValue(current, r, Array.isArray(current)))
+                : undefined;
+            return (
+              <tr key={String(r)} aria-selected={select ? isSelected(current, r) : undefined}>
+                <th scope="row">
+                  {select ? (
+                    <button type="button" className="tauler-matrix-row" onClick={select}>
+                      {formatCell(r)}
+                    </button>
+                  ) : (
+                    formatCell(r)
+                  )}
+                </th>
+                {p.columns.map((c) => {
+                  const v = p.cell(r, c);
+                  const background =
+                    o.colorScale && range ? scaleColor(v, o.colorScale, range) : undefined;
+                  return (
+                    <td
+                      key={String(c)}
+                      className="tauler-num"
+                      style={background ? { background, color: textOn(background) } : undefined}
+                    >
+                      {fmt(v)}
+                    </td>
+                  );
+                })}
+                {totals && multiColumn && (
+                  <td className="tauler-num tauler-total">{fmt(p.rowTotal(r))}</td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+        {totals && (
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              {p.columns.map((c) => (
+                <td key={String(c)} className="tauler-num tauler-total">
+                  {fmt(p.columnTotal(c))}
+                </td>
+              ))}
+              {multiColumn && <td className="tauler-num tauler-total">{fmt(p.total)}</td>}
+            </tr>
+          </tfoot>
+        )}
+      </table>
+      {p.rows.length > shown.length && (
+        <p className="tauler-more">{p.rows.length - shown.length} more rows</p>
+      )}
+    </div>
+  );
+};
+
 interface TextOptions {
   content?: string;
   fontSize?: number;
@@ -326,15 +506,19 @@ export const TextRenderer: WidgetRenderer = ({ widget }) => {
 
 interface SlicerOptions {
   variable?: string;
-  style?: "list" | "dropdown" | "buttons";
+  style?: "list" | "dropdown" | "buttons" | "date-range";
+  endVariable?: string;
   showAll?: boolean;
 }
 
-/** Distinct non-null values of a column, sorted (numbers numerically, the rest as text). */
-function distinctValues(values: readonly unknown[] | undefined): JsonValue[] {
+/** Distinct values of a column, sorted (numbers numerically, the rest as text); nulls only if asked. */
+function distinctValues(values: readonly unknown[] | undefined, keepNull = false): JsonValue[] {
   const seen = new Map<string, JsonValue>();
   for (const v of values ?? []) {
-    if (v === null || v === undefined || typeof v === "object") continue;
+    if (v === undefined || typeof v === "object") {
+      if (keepNull && (v === null || v === undefined)) seen.set("null", null);
+      continue;
+    }
     seen.set(`${typeof v}:${String(v)}`, v as JsonValue);
   }
   return [...seen.values()].sort((a, b) =>
@@ -359,6 +543,35 @@ export const SlicerRenderer: WidgetRenderer = ({ widget, frame, variables, setVa
   const pick = (value: JsonValue) => set(toggledValue(current, value, multiple));
   const showAll = o.showAll !== false;
   const disabled = !setVariable;
+
+  if (o.style === "date-range") {
+    const end = o.endVariable;
+    const input = (id: string, which: string) => {
+      const value = variables?.[id];
+      return (
+        <label>
+          <span>{which}</span>
+          <input
+            type="date"
+            aria-label={`${label}: ${which.toLowerCase()}`}
+            disabled={disabled}
+            value={typeof value === "string" ? value.slice(0, 10) : ""}
+            onChange={(e) => setVariable?.(id, e.currentTarget.value || null)}
+          />
+        </label>
+      );
+    };
+    return (
+      <fieldset className="tauler-slicer tauler-slicer-range" aria-label={label}>
+        {input(variable, "From")}
+        {end ? (
+          input(end, "To")
+        ) : (
+          <span className="tauler-empty tauler-incomplete">Choose an end variable</span>
+        )}
+      </fieldset>
+    );
+  }
 
   if (!field) {
     // No field: free input, applied on Enter or blur.
@@ -440,11 +653,14 @@ export const SlicerRenderer: WidgetRenderer = ({ widget, frame, variables, setVa
 
 export const builtinRenderers: WidgetRenderers = {
   "line-chart": LineChartRenderer,
+  "area-chart": AreaChartRenderer,
   "bar-chart": BarChartRenderer,
+  "combo-chart": ComboChartRenderer,
   "scatter-chart": ScatterChartRenderer,
   "pie-chart": PieChartRenderer,
   kpi: KpiRenderer,
   table: TableRenderer,
+  matrix: MatrixRenderer,
   text: TextRenderer,
   gauge: GaugeRenderer,
   slicer: SlicerRenderer,
