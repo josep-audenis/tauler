@@ -69,6 +69,7 @@ describe("table", () => {
     const index = Number(rendered(root)[0]?.getAttribute("aria-rowindex"));
     expect(index).toBeGreaterThan(1900);
     expect(index).toBeLessThan(2002);
-    expect(rendered(root)[0]?.textContent).toBe(String(index - 2));
+    // Digits only: numbers are formatted for the machine's locale ("1,990", "1990", "1.990").
+    expect(rendered(root)[0]?.textContent?.replace(/\D/g, "")).toBe(String(index - 2));
   });
 });
