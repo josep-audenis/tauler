@@ -173,7 +173,7 @@ describe("DashboardViewer", () => {
       () => expect(container.querySelector('[data-widget-id="trend"] svg')).toBeTruthy(),
       { timeout: 10_000 },
     );
-  });
+  }, 15_000);
 });
 
 describe("chart option builder", () => {

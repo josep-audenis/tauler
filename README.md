@@ -108,8 +108,11 @@ tauler query examples/gateway/src/dashboard.json monthly \
 tauler schema commands                                             # every command as JSON Schema
 ```
 
-For agents, register `tauler mcp <dashboard.json> --config <gateway.json>` as a stdio MCP server
-(add `--read-only` to allow dry runs only). See [ADR-0010](docs/adr/0010-cli-and-mcp.md).
+For agents, register `tauler mcp <dashboard.json> --config <gateway.json>` as a stdio MCP server,
+or add `--http` to serve it over Streamable HTTP behind a bearer token. `--read-only`,
+`--policy <policy.json>` (which tools and command types an agent gets) and
+`--audit-log <file.jsonl>` control and record what it does. See
+[ADR-0010](docs/adr/0010-cli-and-mcp.md) and [ADR-0012](docs/adr/0012-agent-interfaces.md).
 
 ### Live databases through the gateway
 
@@ -205,7 +208,7 @@ serve data from its own backend without using Tauler's adapters at all.
   (`pnpm --filter @tauler/docs dev`) by `pnpm build:site`.
 - [docker/gateway.Dockerfile](docker/gateway.Dockerfile): the gateway as a container image.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
-- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics).
+- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics, 0012: agent interfaces).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md).
 - [docs/brand](docs/brand): the logo as SVG (lockup, mark, wordmark, app icon; light and dark).
