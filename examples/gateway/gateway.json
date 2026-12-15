@@ -2,15 +2,24 @@
   "host": "127.0.0.1",
   "port": 4280,
   "auth": "none",
-  "corsOrigins": ["http://localhost:5174"],
+  "corsOrigins": ["http://localhost:5174", "http://localhost:5173"],
   "connections": {
     "warehouse": {
       "adapter": "postgres",
-      "config": { "connectionString": { "$env": "TAULER_EXAMPLE_PG_URL" } }
+      "config": {
+        "connectionString": {
+          "$env": "TAULER_EXAMPLE_PG_URL"
+        }
+      }
     },
     "shop": {
       "adapter": "mongodb",
-      "config": { "uri": { "$env": "TAULER_EXAMPLE_MONGO_URL" }, "database": "tauler" }
+      "config": {
+        "uri": {
+          "$env": "TAULER_EXAMPLE_MONGO_URL"
+        },
+        "database": "tauler"
+      }
     }
   }
 }

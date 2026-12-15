@@ -41,6 +41,7 @@ export {
   toRows,
 } from "./frame.js";
 export { createHttpProvider, type HttpProviderOptions } from "./http.js";
+export { routeProviders } from "./route.js";
 export {
   aggregateValues,
   applyTransforms,

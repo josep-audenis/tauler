@@ -40,6 +40,19 @@ const provider = createHttpProvider({
 
 Run it with `tauler-gateway --config tauler-gateway.json`.
 
+## Tauler Studio
+
+Studio (and the playground) can build dashboards on a gateway's data. Allow Studio's origin in
+`corsOrigins` (`http://localhost:5173` for `pnpm dev`, `https://tauler.josepaudenis.com` for the
+playground; browsers allow an `http://localhost` gateway from an `https` page), then use the
+**Gateway** button: enter the URL and, if the gateway needs one, a token. Studio lists the
+connections the token may use; **+ Source** adds one, and **Browse** under Sources turns its
+tables or collections into datasets.
+
+Datasets on imported files keep running in the browser; every other source runs on the gateway.
+A join therefore needs both datasets on the same side. The token stays in the browser tab
+(session storage) and never goes into the document; the URL is remembered for the next visit.
+
 ## Docker
 
 ```sh

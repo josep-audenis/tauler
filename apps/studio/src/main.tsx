@@ -1,18 +1,19 @@
 import { createDashboard, type Dashboard, openDashboard } from "@tauler/core";
-import { createDataEngine, csvAdapter, jsonAdapter } from "@tauler/data";
+import { createDataEngine, csvAdapter, jsonAdapter, routeProviders } from "@tauler/data";
 import { DashboardEditor, friendlyId } from "@tauler/react/editor";
 import "@tauler/react/styles.css";
 import "@tauler/react/editor.css";
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { files, resolveFile } from "./files.js";
+import { disconnected, type GatewayConnection, GatewayControl, isFileRef } from "./gateway.js";
 import "./studio.css";
 
 const STORAGE_KEY = "tauler-studio:document";
 const SAVE_DELAY_MS = 300;
 
-/** Browser-only: files come from IndexedDB through the connection resolver. No backend. */
-const provider = createDataEngine({
+/** Files come from IndexedDB through the connection resolver; everything else needs a gateway. */
+const local = createDataEngine({
   adapters: [csvAdapter, jsonAdapter],
   connections: resolveFile,
 });
@@ -37,6 +38,14 @@ function download(name: string, text: string) {
 function Studio() {
   const [dashboard] = useState(loadInitial);
   const [notice, setNotice] = useState("");
+  const [gateway, setGateway] = useState<GatewayConnection | null>(null);
+  const provider = useMemo(
+    () =>
+      routeProviders((source) =>
+        !source || isFileRef(source.connectionRef) ? local : (gateway?.provider ?? disconnected),
+      ),
+    [gateway],
+  );
   const dataInput = useRef<HTMLInputElement>(null);
   const docInput = useRef<HTMLInputElement>(null);
 
@@ -72,7 +81,7 @@ function Studio() {
     // Discover against a dry-run document to pick the dataset's query (JSON files may nest arrays).
     const preview = dashboard.execute(addSource, { dryRun: true });
     if (!preview.ok) return setNotice(preview.errors[0]?.message ?? "Import failed");
-    const described = await provider.describeSource(preview.document, sourceId);
+    const described = await local.describeSource(preview.document, sourceId);
     if (!described.ok) return setNotice(`Could not read ${name}: ${described.errors[0]?.message}`);
     const first = described.description.collections[0];
     if (!first) return setNotice(`${name} contains no table.`);
@@ -129,6 +138,15 @@ function Studio() {
       <button type="button" onClick={loadSample}>
         Sample data
       </button>
+      <GatewayControl
+        dashboard={dashboard}
+        gateway={gateway}
+        onChange={(next) => {
+          setGateway(next);
+          setNotice(next ? `Connected to ${next.url}` : "Disconnected from the gateway");
+        }}
+        setNotice={setNotice}
+      />
       <button type="button" onClick={() => docInput.current?.click()}>
         Open
       </button>

@@ -588,6 +588,49 @@
   align-self: flex-end;
 }
 
+/* Transform steps */
+.tauler-steps ol {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tauler-step {
+  padding: 6px 8px;
+  border: 1px solid var(--te-border);
+  border-radius: 4px;
+}
+
+.tauler-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tauler-step-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.tauler-step-body input,
+.tauler-step-body select,
+.tauler-steps > select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tauler-step-pair {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
 /* Page tabs above the canvas */
 .tauler-editor-pages {
   --tauler-border: var(--te-border);
@@ -618,4 +661,31 @@
 
 .tauler-editable .tauler-chart {
   user-select: none;
+}
+
+/* Field list under the active dataset, dragged onto field wells */
+.tauler-list li:has(.tauler-field-list) {
+  flex-wrap: wrap;
+}
+
+.tauler-field-list {
+  flex-basis: 100%;
+  margin: 2px 0 4px 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.tauler-field-list li {
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: grab;
+}
+
+.tauler-field-list li:hover {
+  background: var(--te-bg);
+}
+
+.tauler-field-list em {
+  color: var(--te-muted);
+  font-style: normal;
 }

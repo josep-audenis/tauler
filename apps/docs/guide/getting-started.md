@@ -20,7 +20,12 @@ pnpm check      # lint + typecheck + test + build
 
 Or try Tauler Studio in the browser without installing anything: the
 <a href="/playground/" target="_self">playground</a> keeps your files in the browser
-(IndexedDB) and never uploads them.
+(IndexedDB) and never uploads them. To use databases, connect it to a
+[gateway](./gateway#tauler-studio).
+
+In Studio, open a dataset to see its rows and build its transforms step by step (filter, sort,
+calculated fields, group and summarise, join…), and drag fields from the dataset's field list
+onto a visual's wells.
 
 ## The packages
 

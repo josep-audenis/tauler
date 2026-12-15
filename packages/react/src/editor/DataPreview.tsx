@@ -4,6 +4,7 @@ import type { ResolvedTheme } from "../format.js";
 import { TableRenderer } from "../renderers.js";
 import type { DatasetState } from "../useDatasets.js";
 import { Problem } from "../widgetFrame.js";
+import { TransformBuilder } from "./TransformBuilder.js";
 
 /** Rows shown in the data preview drawer. */
 export const PREVIEW_ROWS = 50;
@@ -52,9 +53,8 @@ function JsonEditor({
 }
 
 /**
- * Bottom drawer for one dataset: its fields and types, the first rows, and its query and
- * transforms as JSON. shortcut: transforms are edited as JSON (validated by the command); a
- * step-by-step transform builder is a later editor task.
+ * Bottom drawer for one dataset: its fields and types, the first rows, its query (JSON: each
+ * adapter has its own) and its transforms, step by step or as JSON.
  */
 export function DataPreview({
   doc,
@@ -73,8 +73,14 @@ export function DataPreview({
   onClose: () => void;
   canEdit: boolean;
 }) {
+  const [asJson, setAsJson] = useState(false);
   const dataset = doc.datasets[id];
   if (!dataset) return null;
+  const setTransforms = (v: unknown) =>
+    run("Transforms changed", {
+      type: "dataset.update",
+      payload: { id, changes: { transforms: v as never } },
+    });
   return (
     <section className="tauler-preview" aria-label={`Dataset ${id}`}>
       <header className="tauler-panel-header">
@@ -127,16 +133,29 @@ export function DataPreview({
                 })
               }
             />
-            <JsonEditor
-              label="Transforms"
-              value={dataset.transforms}
-              onApply={(v) =>
-                run("Transforms changed", {
-                  type: "dataset.update",
-                  payload: { id, changes: { transforms: v } },
-                })
-              }
-            />
+            <div className="tauler-json">
+              <div className="tauler-step-head">
+                <span>Transforms</span>
+                <button type="button" className="tauler-link" onClick={() => setAsJson(!asJson)}>
+                  {asJson ? "Edit as steps" : "Edit as JSON"}
+                </button>
+              </div>
+              {asJson ? (
+                <JsonEditor
+                  label="Transforms (JSON)"
+                  value={dataset.transforms}
+                  onApply={setTransforms}
+                />
+              ) : (
+                <TransformBuilder
+                  transforms={dataset.transforms ?? []}
+                  fields={state?.status === "ready" ? state.frame.fields.map((f) => f.name) : []}
+                  datasets={Object.keys(doc.datasets).filter((d) => d !== id)}
+                  variables={Object.keys(doc.variables ?? {})}
+                  onChange={(next) => setTransforms(next.length ? next : null)}
+                />
+              )}
+            </div>
           </div>
         )}
       </div>
