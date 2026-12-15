@@ -1,5 +1,13 @@
 # @tauler/core
 
+## 0.5.0
+
+### Minor Changes
+
+- 37c6b22: Text boxes render Markdown (CommonMark) with `"markdown": true`. Output is built as React
+  elements, never HTML: raw HTML shows as text, links must be http(s) or mailto, and images show
+  their alt text. The parser loads on first use.
+
 ## 0.4.0
 
 No changes in this release.

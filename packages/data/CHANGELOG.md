@@ -1,5 +1,12 @@
 # @tauler/data
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [37c6b22]
+  - @tauler/core@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

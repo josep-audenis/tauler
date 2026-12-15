@@ -1,5 +1,15 @@
 # @tauler/gateway
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [37c6b22]
+  - @tauler/core@0.5.0
+  - @tauler/data@0.5.0
+  - @tauler/mongodb@0.5.0
+  - @tauler/postgres@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

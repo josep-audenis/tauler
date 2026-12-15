@@ -1,6 +1,6 @@
 {
   "name": "@tauler/agent",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Agent tools for Tauler: a session over a dashboard with tool definitions (JSON Schema, checked arguments), permission policies, audit entries and authoring prompts. No DOM, no Node built-ins: use it from an MCP server, an in-app assistant or a worker.",
   "license": "MIT",
   "author": "Josep Audenis",

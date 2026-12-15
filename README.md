@@ -32,7 +32,7 @@ protocol that does not assume SQL, and React components that render it. The same
 visual editor, a script, a CLI or an AI agent.
 
 > [!NOTE]
-> **Early development (v0.4).** The core, data layer, database adapters, gateway,
+> **Early development (v0.5).** The core, data layer, database adapters, gateway,
 > React viewer and editor, Tauler Studio, CLI and MCP server work end to end (some as a first
 > cut). The [docs site and playground](https://tauler.josepaudenis.com) are live; the gateway
 > Docker image is built but not published yet. Packages are on npm under `@tauler/*`; APIs may
