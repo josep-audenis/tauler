@@ -111,7 +111,28 @@ const FUNCTIONS: Record<string, [number, number, (args: Value[]) => Value]> = {
   year: [1, 1, ([d]) => datePart(d, 0, 4)],
   month: [1, 1, ([d]) => datePart(d, 5, 7)],
   day: [1, 1, ([d]) => datePart(d, 8, 10)],
+  quarter: [1, 1, ([d]) => mapNum(datePart(d, 5, 7), (m) => Math.ceil(m / 3))],
+  date_trunc: [2, 2, ([unit, d]) => truncateDate(unit ?? null, d ?? null)],
 };
+
+/** Units date_trunc() accepts, for its parse-time check. */
+const DATE_UNITS = ["year", "quarter", "month"];
+
+/** The first day of the date's year, quarter or month, as an ISO date ("2026-04-01"). */
+function truncateDate(unit: Value, d: Value): Value {
+  const year = datePart(d, 0, 4);
+  const month = datePart(d, 5, 7);
+  if (year === null || month === null || typeof unit !== "string") return null;
+  const first =
+    unit === "year"
+      ? 1
+      : unit === "quarter"
+        ? month - ((month - 1) % 3)
+        : unit === "month"
+          ? month
+          : 0;
+  return first ? `${String(year).padStart(4, "0")}-${String(first).padStart(2, "0")}-01` : null;
+}
 
 /** Names of the functions expressions may call, for editors and agents. */
 export const EXPRESSION_FUNCTIONS: readonly string[] = Object.keys(FUNCTIONS);
@@ -221,6 +242,16 @@ export function parseExpression(text: string): Expression {
         if (args.length < spec[0] || args.length > spec[1])
           throw new ExpressionError(
             `${lower}() takes ${spec[0] === spec[1] ? spec[0] : `${spec[0]} to ${spec[1]}`} arguments, got ${args.length}.`,
+            t.at,
+          );
+        const unit = args[0];
+        if (
+          lower === "date_trunc" &&
+          unit?.kind === "literal" &&
+          !DATE_UNITS.includes(String(unit.value))
+        )
+          throw new ExpressionError(
+            `date_trunc() unit must be one of ${DATE_UNITS.map((u) => `'${u}'`).join(", ")}.`,
             t.at,
           );
         return { kind: "call", name: lower, args };

@@ -75,6 +75,7 @@ const AGGREGATES: Partial<Record<string, (field: string | undefined) => string>>
   min: (f) => `min(${ident(f ?? "")})`,
   max: (f) => `max(${ident(f ?? "")})`,
   count: (f) => (f ? `count(${ident(f)})` : "count(*)"),
+  countDistinct: (f) => (f ? `count(distinct ${ident(f)})` : "count(*)"),
 };
 
 /**

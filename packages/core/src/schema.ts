@@ -38,6 +38,8 @@ export const ComparisonOperatorSchema = z.enum([
   "in",
   "notNull",
   "isNull",
+  /** Case-insensitive text match: the value, as text, includes the operand. */
+  "contains",
 ]);
 export const AggregateOperationSchema = z.enum([
   "sum",
@@ -45,6 +47,8 @@ export const AggregateOperationSchema = z.enum([
   "min",
   "max",
   "count",
+  /** Number of different non-empty values. */
+  "countDistinct",
   "first",
   "last",
 ]);
@@ -71,6 +75,17 @@ export const TransformSchema = z.discriminatedUnion("type", [
       .min(1),
   }),
   z.strictObject({ type: z.literal("limit"), count: z.int().min(0) }),
+  /**
+   * Keep the `count` rows with the highest `by` and merge the rest into one row, labelled
+   * `other` in `field`, whose `by` is their sum. Use after an aggregate: one row per category.
+   */
+  z.strictObject({
+    type: z.literal("top"),
+    field: z.string().min(1),
+    by: z.string().min(1),
+    count: z.int().min(1).max(1000),
+    other: z.string().max(200).optional(),
+  }),
   z.strictObject({
     type: z.literal("calculate"),
     /** Name of the new (or replaced) field. */
