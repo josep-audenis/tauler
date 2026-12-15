@@ -12,6 +12,8 @@
     "@tauler/core": "workspace:*",
     "@tauler/data": "workspace:*",
     "@tauler/gateway": "workspace:*",
+    "@tauler/mongodb": "workspace:*",
+    "@tauler/postgres": "workspace:*",
     "@tauler/react": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

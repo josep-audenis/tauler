@@ -3,6 +3,7 @@
 **/*.tsbuildinfo
 .git
 apps
+!apps/gateway-image
 examples
 tests
 test-results

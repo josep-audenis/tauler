@@ -22,9 +22,11 @@ Or try Tauler Studio in the browser without installing anything: the
 | `@tauler/core`                        | Document schema, validation, commands, transactions, undo/redo. No DOM.                |
 | `@tauler/data`                        | `DataFrame`, adapter protocol, memory/JSON/CSV/REST adapters, transforms, data engine. |
 | `@tauler/react`                       | `<DashboardViewer>` and, from `@tauler/react/editor`, `<DashboardEditor>`.             |
-| `@tauler/postgres`, `@tauler/mongodb` | Database adapters with native queries.                                                 |
+| `@tauler/postgres`, `@tauler/mongodb` | Database adapters with native queries; install the ones the gateway's connections use. |
 | `@tauler/gateway`                     | HTTP server that runs datasets so credentials never reach browsers.                    |
-| `@tauler/cli`                         | The `tauler` command line and an MCP server for AI agents.                             |
+| `@tauler/agent`                       | Agent tools over a dashboard, with policies and audit entries. No DOM, no Node APIs.   |
+| `@tauler/mcp`                         | MCP server (`tauler-mcp`) over stdio or HTTP. No third-party runtime dependencies.     |
+| `@tauler/cli`                         | The `tauler` command line.                                                             |
 
 ## Change a dashboard from code
 

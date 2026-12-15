@@ -7,23 +7,26 @@ developer gets. This file describes what exists; planned parts are marked _(plan
 ## Packages and dependencies
 
 ```
-   apps/studio, examples/*                         @tauler/gateway ── fastify
-            │                                        │         │
-     @tauler/react ── echarts        @tauler/postgres ── pg    @tauler/mongodb ── mongodb
-        │      │                              │                      │
-        │   @tauler/data (adapters, engine, HTTP client) ◀───────────┘
+   apps/studio, examples/*                  @tauler/gateway ── fastify
+            │                                 ┆ (optional)  ┆
+     @tauler/react ── echarts   @tauler/postgres ── pg    @tauler/mongodb ── mongodb
+        │      │                         │                      │
+        │   @tauler/data (adapters, engine, HTTP client) ◀──────┘
         │      │
-        └── @tauler/core ── zod                 @tauler/cli ── gateway, MCP SDK
+        └── @tauler/core ── zod      @tauler/cli ── @tauler/mcp ── @tauler/agent
+                                                       ┆ (optional) gateway
 ```
 
-| Package                               | Depends on                                       | Must not depend on                                  |
-| ------------------------------------- | ------------------------------------------------ | --------------------------------------------------- |
-| `@tauler/core`                        | `zod`                                            | DOM, React, data access, chart libraries, Node APIs |
-| `@tauler/data`                        | `@tauler/core` (peer), `zod`                     | DOM, React                                          |
-| `@tauler/react`                       | core + data (peers), `react`, `echarts`          | editor code (the viewer must stay light)            |
-| `@tauler/postgres`, `@tauler/mongodb` | core + data (peers), the driver, `zod`           | DOM, React                                          |
-| `@tauler/gateway`                     | core, data, postgres, mongodb, `fastify`, `zod`  | DOM, React; never imported by browser code          |
-| `@tauler/cli`                         | core, data, gateway, `@modelcontextprotocol/sdk` | DOM, React; own mutation or query logic             |
+| Package                               | Depends on                                                                             | Must not depend on                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `@tauler/core`                        | `zod`                                                                                  | DOM, React, data access, chart libraries, Node APIs |
+| `@tauler/data`                        | `@tauler/core` (peer), `zod`                                                           | DOM, React                                          |
+| `@tauler/react`                       | core + data (peers), `react`, `echarts`                                                | editor code (the viewer must stay light)            |
+| `@tauler/postgres`, `@tauler/mongodb` | core + data (peers), the driver, `zod`                                                 | DOM, React                                          |
+| `@tauler/gateway`                     | core, data, `fastify`, `zod`; postgres and mongodb as optional peers, loaded on demand | DOM, React; never imported by browser code          |
+| `@tauler/agent`                       | core + data (peers), `zod`                                                             | DOM, Node APIs; own mutation or query logic         |
+| `@tauler/mcp`                         | agent, core, data; gateway as optional peer (`--config`)                               | DOM, React; the MCP SDK at runtime                  |
+| `@tauler/cli`                         | agent, mcp, core, data                                                                 | DOM, React; own mutation or query logic             |
 
 No circular dependencies. Packages import each other by name; the `@tauler/source` export
 condition resolves names to `src/` during development, tests and typechecking, and published
@@ -234,18 +237,20 @@ not refetch; superseded runs are aborted and their late results ignored.
 
 ## Interfaces
 
-| Interface                                          | Status      |
-| -------------------------------------------------- | ----------- |
-| TypeScript SDK (`@tauler/core`, `@tauler/data`)    | Implemented |
-| React viewer (`@tauler/react`)                     | Implemented |
-| Visual editor (Studio, `DashboardEditor`)          | Implemented |
-| HTTP gateway (`@tauler/gateway`, `tauler-gateway`) | Implemented |
-| CLI (`@tauler/cli`, `tauler`)                      | Implemented |
-| MCP server (`tauler mcp`, stdio)                   | Implemented |
+| Interface                                                | Status      |
+| -------------------------------------------------------- | ----------- |
+| TypeScript SDK (`@tauler/core`, `@tauler/data`)          | Implemented |
+| React viewer (`@tauler/react`)                           | Implemented |
+| Visual editor (Studio, `DashboardEditor`)                | Implemented |
+| HTTP gateway (`@tauler/gateway`, `tauler-gateway`)       | Implemented |
+| CLI (`@tauler/cli`, `tauler`)                            | Implemented |
+| Agent tools (`@tauler/agent`)                            | Implemented |
+| MCP server (`@tauler/mcp`, `tauler-mcp`, stdio and HTTP) | Implemented |
 
 All interfaces wrap the same `Dashboard` engine and data engine. None may implement its own
 mutation logic. The CLI and MCP server reach data only through a gateway (remote, or started
-in-process from its config), so they inherit its guarantees ([ADR-0010](docs/adr/0010-cli-and-mcp.md)).
+in-process from its config), so they inherit its guarantees ([ADR-0010](docs/adr/0010-cli-and-mcp.md),
+[ADR-0013](docs/adr/0013-agent-and-mcp-packages.md)).
 
 ## Security boundaries
 

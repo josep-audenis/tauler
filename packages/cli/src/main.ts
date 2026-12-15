@@ -1,13 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { inspectDashboard, previewDataset, SCHEMAS } from "@tauler/agent";
 import { type Command, issue, type TaulerIssue } from "@tauler/core";
-import { connectData, previewDataset } from "./data.js";
-import { loadDocument, saveDocument } from "./document.js";
-import { serveHttp } from "./http.js";
-import { inspectDashboard } from "./inspect.js";
-import { auditToFile, serveStdio } from "./mcp.js";
-import { loadPolicy } from "./policy.js";
-import { SCHEMAS } from "./schemas.js";
+import { connectData, loadDocument, runMcp, saveDocument } from "@tauler/mcp";
 
 /** Exit codes, stable for scripts and agents. */
 export const EXIT = {
@@ -53,18 +48,12 @@ Commands:
       --var name=value               Set a report variable (value parsed as JSON, else text). Repeatable.
       --limit <rows>                 Rows to show (default 20, max 1000).
       --timeout <ms>                 Query timeout (default 30000).
-  mcp <file>                         Serve the document to an AI agent over MCP (stdio).
-      --read-only                    Refuse changes (dry runs only).
-      --policy <policy.json>         Limit the tools offered and the command types accepted.
-      --audit-log <file.jsonl>       Append one JSON line per change attempt (default: stderr).
-      --http                         Serve MCP over Streamable HTTP at /mcp instead of stdio.
-      --host <address>               HTTP interface (default 127.0.0.1; others need a token).
-      --port <port>                  HTTP port (default 4290).
-                                     Clients send TAULER_MCP_TOKEN as a bearer token.
+  mcp <file> [options]               Serve the document to an AI agent over MCP (see tauler mcp --help).
 
 Data access (query, mcp):
   --gateway <url>                    A running Tauler gateway (token from TAULER_GATEWAY_TOKEN).
-  --config <gateway.json>            Run a gateway in-process from its config file.
+  --config <gateway.json>            Run a gateway in-process from its config file
+                                     (needs @tauler/gateway installed).
 
 Global: --json for machine-readable output, -h/--help.
 Exit codes: 0 ok, 1 invalid document or change, 2 usage or I/O error, 3 query failed.`;
@@ -94,6 +83,14 @@ export function parseVars(pairs: readonly string[]): Record<string, unknown> {
 
 /** Run one CLI invocation; resolves to the exit code. */
 export async function run(argv: readonly string[], io: Io = defaultIo): Promise<number> {
+  // `tauler mcp …` is `tauler-mcp …`: it has its own options.
+  if (argv[0] === "mcp")
+    return runMcp(argv.slice(1), {
+      stdin: process.stdin,
+      stdout: process.stdout,
+      stderr: io.stderr,
+      env: io.env,
+    });
   let parsed: ReturnType<typeof parse>;
   try {
     parsed = parse(argv);
@@ -129,59 +126,9 @@ export async function run(argv: readonly string[], io: Io = defaultIo): Promise<
     return EXIT.ok;
   }
 
-  if (!["validate", "inspect", "apply", "query", "mcp"].includes(command))
+  if (!["validate", "inspect", "apply", "query"].includes(command))
     return usage(`Unknown command "${command}".`);
   if (!file) return usage(`${command} needs a document file.`);
-
-  if (command === "mcp") {
-    const port = o.port === undefined ? undefined : Number(o.port);
-    if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536))
-      return usage(`--port must be a port number, not "${o.port}".`);
-    let options: Parameters<typeof serveStdio>[0];
-    try {
-      const policy = o.policy ? await loadPolicy(o.policy) : undefined;
-      const audit = o["audit-log"] ? auditToFile(o["audit-log"]) : undefined;
-      // Fails early if the log cannot be written, and records how the server was started.
-      audit?.({
-        time: new Date().toISOString(),
-        event: "start",
-        file,
-        transport: o.http ? "http" : "stdio",
-        readOnly: o["read-only"] === true || policy?.readOnly === true,
-        ...(o.policy ? { policy: o.policy } : {}),
-      });
-      const data = await connectData({
-        gateway: o.gateway,
-        token: io.env.TAULER_GATEWAY_TOKEN,
-        config: o.config,
-      });
-      options = {
-        path: file,
-        readOnly: o["read-only"] === true,
-        policy,
-        data,
-        ...(audit ? { audit } : {}),
-      };
-    } catch (error) {
-      return failed((error as Error).message);
-    }
-    if (!o.http) {
-      await serveStdio(options);
-      return EXIT.ok;
-    }
-    try {
-      const http = await serveHttp({
-        ...options,
-        ...(o.host ? { host: o.host } : {}),
-        ...(port !== undefined ? { port } : {}),
-        token: io.env.TAULER_MCP_TOKEN,
-      });
-      io.stderr(`Tauler MCP server listening on ${http.url}\n`);
-    } catch (error) {
-      return failed((error as Error).message);
-    }
-    return EXIT.ok;
-  }
 
   const loaded = await loadDocument(file);
   if (!loaded.ok) {
@@ -320,12 +267,6 @@ function parse(argv: readonly string[]) {
       timeout: { type: "string" },
       gateway: { type: "string" },
       config: { type: "string" },
-      "read-only": { type: "boolean" },
-      policy: { type: "string" },
-      "audit-log": { type: "string" },
-      http: { type: "boolean" },
-      host: { type: "string" },
-      port: { type: "string" },
     },
   });
 }

@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { createDashboard } from "@tauler/core";
 import { memoryAdapter } from "@tauler/data";
 import { createGateway } from "@tauler/gateway";
+import { documentText } from "@tauler/mcp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { documentText, EXIT, type Io, parseVars, run } from "./index.js";
+import { EXIT, type Io, parseVars, run } from "./index.js";
 
 let dir: string;
 let file: string;

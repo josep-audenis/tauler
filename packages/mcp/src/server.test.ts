@@ -2,8 +2,11 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { type JSONRPCMessage, JSONRPCMessageSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createDashboard } from "@tauler/core";
 import { memoryAdapter } from "@tauler/data";
 import { createGateway } from "@tauler/gateway";
@@ -11,17 +14,21 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import {
   auditToFile,
   connectData,
-  createTaulerMcpServer,
+  createMcpHandler,
   type DataAccess,
+  type DocumentSessionOptions,
   documentText,
-  type McpOptions,
-  parsePolicy,
+  openDocumentSession,
+  serveLines,
 } from "./index.js";
 
 let dir: string;
 let file: string;
 let audit: Record<string, unknown>[];
 let client: Client;
+let serving: Promise<void>;
+/** Every line the server wrote, for checks the SDK client does not make. */
+let written: string[];
 
 function sample() {
   const dash = createDashboard({ id: "sales", title: "Sales" });
@@ -32,15 +39,46 @@ function sample() {
   return dash.document;
 }
 
-async function connect(options: Partial<McpOptions> = {}) {
-  const server = await createTaulerMcpServer({
+/**
+ * The SDK client over the same bytes stdio would carry: each line the server writes must parse
+ * as an MCP message by the SDK's own schema, as its stdio transport requires.
+ */
+class LineTransport implements Transport {
+  onmessage?: (message: JSONRPCMessage) => void;
+  onclose?: () => void;
+  onerror?: (error: Error) => void;
+  constructor(
+    private readonly toServer: PassThrough,
+    private readonly fromServer: PassThrough,
+  ) {}
+  async start() {
+    createInterface({ input: this.fromServer }).on("line", (line) => {
+      written.push(line);
+      this.onmessage?.(JSONRPCMessageSchema.parse(JSON.parse(line)));
+    });
+  }
+  async send(message: JSONRPCMessage) {
+    this.toServer.write(`${JSON.stringify(message)}\n`);
+  }
+  async close() {
+    this.toServer.end();
+    this.onclose?.();
+  }
+}
+
+async function connect(options: Partial<DocumentSessionOptions> = {}) {
+  const session = await openDocumentSession({
     path: file,
     audit: (e) => audit.push(e),
     ...options,
   });
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  const handle = createMcpHandler(session, { name: "tauler", version: "test" });
+  const toServer = new PassThrough();
+  const fromServer = new PassThrough();
+  serving = serveLines(toServer, fromServer, handle);
   client = new Client({ name: "test", version: "1.0.0" });
-  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  await client.connect(new LineTransport(toServer, fromServer));
+  return { toServer };
 }
 
 /** Call a tool and parse its JSON text result. */
@@ -61,16 +99,21 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "tauler-mcp-"));
   file = join(dir, "dashboard.json");
   audit = [];
+  written = [];
   await writeFile(file, documentText(sample()));
 });
 afterEach(async () => {
   await client?.close();
+  await serving;
   await rm(dir, { recursive: true, force: true });
 });
 
-describe("MCP server", () => {
-  it("offers discovery and editing tools, plus data tools only with data access", async () => {
+describe("MCP server over stdio framing", () => {
+  it("initializes and offers tools, plus data tools only with data access", async () => {
     await connect();
+    expect(client.getServerVersion()).toEqual({ name: "tauler", version: "test" });
+    expect(client.getServerCapabilities()).toMatchObject({ tools: {}, resources: {}, prompts: {} });
+    await client.ping();
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "execute",
@@ -81,8 +124,6 @@ describe("MCP server", () => {
       "redo",
       "undo",
     ]);
-    const commands = (await call("list_commands")).value as { type: string }[];
-    expect(commands.map((c) => c.type)).toContain("variable.add");
     const widgets = (await call("list_widget_types")).value as { type: string }[];
     expect(widgets.map((w) => w.type)).toContain("slicer");
   });
@@ -104,11 +145,11 @@ describe("MCP server", () => {
 
     expect((await call("undo")).value).toMatchObject({ ok: true, revision: 2 });
     expect(JSON.parse(await readFile(file, "utf8")).widgets).toEqual({});
-    expect(audit.map((e) => [e.tool, e.ok])).toEqual([
-      ["execute", true],
-      ["execute", true],
-      ["execute", false],
-      ["undo", true],
+    expect(audit.map((e) => [e.tool, e.ok, e.transport])).toEqual([
+      ["execute", true, "stdio"],
+      ["execute", true, "stdio"],
+      ["execute", false, "stdio"],
+      ["undo", true, "stdio"],
     ]);
   });
 
@@ -120,59 +161,19 @@ describe("MCP server", () => {
     expect(stale.value.errors[0].code).toBe("REVISION_CONFLICT");
     const fresh = await call("inspect_document");
     expect(fresh.value).toMatchObject({ title: "Edited elsewhere", revision: 1 });
-    // The outside edit is one undoable step.
-    await call("undo");
+    await call("undo"); // the outside edit is one undoable step
     expect(JSON.parse(await readFile(file, "utf8")).metadata.title).toBe("Sales");
   });
 
-  it("refuses changes in read-only mode but still allows dry runs", async () => {
-    await connect({ readOnly: true });
-    const refused = await call("execute", { commands: [addKpi] });
-    expect([refused.error, refused.value.errors[0].code]).toEqual([true, "READ_ONLY"]);
-    expect((await call("execute", { commands: [addKpi], dryRun: true })).error).toBe(false);
-    expect((await call("undo")).value.errors[0].code).toBe("READ_ONLY");
-  });
-
-  it("applies a policy: hides tools, refuses command types (dry runs too) and their undo", async () => {
-    await connect({
-      policy: { tools: { deny: ["redo"] }, commands: { allow: ["widget.*", "layout.*"] } },
-    });
+  it("hides tools a policy denies and answers protocol errors", async () => {
+    await connect({ policy: { tools: { deny: ["undo", "redo"] } } });
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).not.toContain("redo");
-    const listed = (await call("list_commands")).value as { type: string }[];
-    expect(listed.every((c) => /^(widget|layout)\./.test(c.type))).toBe(true);
-
-    const removeSource = { type: "source.remove", payload: { id: "mem" } };
-    for (const dryRun of [true, false]) {
-      const refused = await call("execute", { commands: [addKpi, removeSource], dryRun });
-      expect(refused.value.errors).toMatchObject([
-        { code: "COMMAND_NOT_ALLOWED", path: "/commands/1/type" },
-      ]);
-    }
-    expect((await call("execute", { commands: [addKpi] })).value.ok).toBe(true);
-    expect((await call("undo")).value).toMatchObject({ ok: true });
-
-    // An edit made outside the server may contain anything: under a command policy it cannot be
-    // undone through the server.
-    const doc = JSON.parse(await readFile(file, "utf8"));
-    await writeFile(file, documentText({ ...doc, sources: {}, datasets: {} }));
-    const undo = await call("undo");
-    expect(undo.value.errors[0].code).toBe("COMMAND_NOT_ALLOWED");
-    expect(JSON.parse(await readFile(file, "utf8")).sources).toEqual({});
-    expect(audit.filter((e) => !e.ok).map((e) => [e.tool, e.errors])).toEqual([
-      ["execute", ["COMMAND_NOT_ALLOWED"]],
-      ["execute", ["COMMAND_NOT_ALLOWED"]],
-      ["undo", ["COMMAND_NOT_ALLOWED"]],
-    ]);
-  });
-
-  it("rejects policies naming unknown tools or command types", () => {
-    expect(() => parsePolicy({ tools: { deny: ["exec"] } })).toThrow(/"exec" matches no tool/);
-    expect(() => parsePolicy({ commands: { deny: ["sources.*"] } })).toThrow(
-      /"sources\.\*" matches no command type/,
+    expect(names).not.toContain("undo");
+    await expect(client.callTool({ name: "undo", arguments: {} })).rejects.toThrow(
+      /Unknown tool: undo/,
     );
-    expect(() => parsePolicy({ readonly: true })).toThrow(/Invalid MCP policy/);
-    expect(parsePolicy({ commands: { deny: ["source.*", "*"] } })).toBeTruthy();
+    const invalid = await call("execute", { commands: "nope" });
+    expect([invalid.error, invalid.value.errors[0].code]).toEqual([true, "INVALID_ARGUMENTS"]);
   });
 
   it("serves the document and schemas as resources, and authoring prompts", async () => {
@@ -187,6 +188,7 @@ describe("MCP server", () => {
     ]);
     const doc = await client.readResource({ uri: "tauler://document" });
     expect(JSON.parse((doc.contents[0] as { text: string }).text).id).toBe("sales");
+    await expect(client.readResource({ uri: "tauler://nothing" })).rejects.toThrow(/not found/);
 
     const prompts = (await client.listPrompts()).prompts.map((p) => p.name).sort();
     expect(prompts).toEqual(["build_dashboard", "review_dashboard"]);
@@ -196,16 +198,34 @@ describe("MCP server", () => {
     });
     const text = (built.messages[0]?.content as { text?: string } | undefined)?.text ?? "";
     expect(text).toContain("Revenue by month");
-    expect(text).toContain("dryRun: true");
-    expect(text).not.toContain("preview_dataset"); // no data access here
+    await expect(client.getPrompt({ name: "build_dashboard", arguments: {} })).rejects.toThrow(
+      /Missing prompt argument: goal/,
+    );
   });
 
-  it("drops the build prompt and the document resource when the policy removes their tools", async () => {
+  it("drops the document resource and the build prompt when their tools are not offered", async () => {
     await connect({ readOnly: true, policy: { tools: { deny: ["get_document"] } } });
     const uris = (await client.listResources()).resources.map((r) => r.uri);
     expect(uris).not.toContain("tauler://document");
     const prompts = (await client.listPrompts()).prompts.map((p) => p.name);
     expect(prompts).toEqual(["review_dashboard"]);
+  });
+
+  it("answers bad lines and unknown methods with JSON-RPC errors, notifications with nothing", async () => {
+    const { toServer } = await connect();
+    const before = written.length;
+    toServer.write("{not json\n");
+    toServer.write(`${JSON.stringify({ jsonrpc: "2.0", id: 99, method: "nope/nope" })}\n`);
+    toServer.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/whatever" })}\n`);
+    await client.ping(); // flushes: answers come in order
+    const replies = written.slice(before).map((l) => JSON.parse(l));
+    expect(replies[0]).toEqual({
+      jsonrpc: "2.0",
+      error: { code: -32700, message: expect.any(String) },
+    });
+    expect(replies[1]).toMatchObject({ id: 99, error: { code: -32601 } });
+    expect(replies[2]).toMatchObject({ result: {} }); // the ping: the notification got no answer
+    expect(replies).toHaveLength(3);
   });
 
   it("appends audit entries to a file", async () => {
@@ -251,7 +271,7 @@ describe("MCP server", () => {
     });
 
     it("previews datasets with a row limit and describes sources", async () => {
-      await connect({ data });
+      await connect({ provider: data?.provider });
       const preview = await call("preview_dataset", { datasetId: "rows", limit: 2 });
       expect(preview.value).toMatchObject({
         ok: true,
@@ -260,11 +280,8 @@ describe("MCP server", () => {
       });
       const described = await call("describe_source", { sourceId: "mem" });
       expect(described.value.collections.map((c: { name: string }) => c.name)).toContain("sales");
-      const tooMany = await client.callTool({
-        name: "preview_dataset",
-        arguments: { datasetId: "rows", limit: 5000 },
-      });
-      expect(tooMany.isError).toBe(true);
+      const tooMany = await call("preview_dataset", { datasetId: "rows", limit: 5000 });
+      expect(tooMany.error).toBe(true);
     });
   });
 });

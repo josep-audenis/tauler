@@ -9,9 +9,11 @@ WORKDIR /repo
 RUN corepack enable
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 COPY packages ./packages
-RUN pnpm install --frozen-lockfile --filter "@tauler/gateway..." \
- && pnpm --filter "@tauler/gateway..." build \
- && pnpm --filter @tauler/gateway deploy --prod --legacy /out
+# apps/gateway-image: the gateway plus both database adapters (optional peers of the gateway).
+COPY apps/gateway-image ./apps/gateway-image
+RUN pnpm install --frozen-lockfile --filter "@tauler/gateway-image..." \
+ && pnpm --filter "@tauler/gateway-image..." build \
+ && pnpm --filter @tauler/gateway-image deploy --prod --legacy /out
 
 FROM node:24-alpine
 ENV NODE_ENV=production
@@ -21,5 +23,5 @@ USER node
 EXPOSE 4280
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD node -e "fetch('http://127.0.0.1:4280/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-ENTRYPOINT ["node", "dist/cli.js"]
+ENTRYPOINT ["node", "node_modules/@tauler/gateway/dist/cli.js"]
 CMD ["--config", "/etc/tauler/gateway.json"]

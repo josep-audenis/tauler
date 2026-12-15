@@ -126,6 +126,14 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
 
+### Before the first release: dependency review
+
+- **`@tauler/agent`** (platform-free agent tools, policies, audit entries) and **`@tauler/mcp`**
+  (hand-written MCP protocol over stdio and HTTP, `tauler-mcp`), split out of the CLI
+  ([ADR-0013](docs/adr/0013-agent-and-mcp-packages.md)). The MCP SDK is only a test dependency.
+- PostgreSQL and MongoDB adapters are optional peers of the gateway, loaded on demand.
+- Third-party packages installed: CLI and MCP 159 → 1, gateway 74 → 49 plus the drivers used.
+
 ## Phase 9 (release), in progress
 
 Done:

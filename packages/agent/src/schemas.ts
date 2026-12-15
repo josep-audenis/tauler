@@ -7,7 +7,7 @@ import {
   themeJsonSchema,
 } from "@tauler/core";
 
-/** Discovery schemas for agents and editors (`tauler schema <name>`, MCP `tauler://schema/<name>`). */
+/** JSON Schemas for agents and editors: the document, every command, widget types, the theme. */
 export const SCHEMAS: Record<string, () => unknown> = {
   document: dashboardJsonSchema,
   commands: () => describeCommands(createDashboard({ title: "x" }).commands.values()),
