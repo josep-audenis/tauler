@@ -1,5 +1,12 @@
 # @tauler/data
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [2deacfb]
+  - @tauler/core@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
