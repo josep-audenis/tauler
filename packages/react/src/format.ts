@@ -1,12 +1,22 @@
 import type { NumberFormat, Theme } from "@tauler/core";
 import type { CSSProperties } from "react";
 
-/** Format a number per a document NumberFormat. Non-numbers fall back to cell formatting. */
-export function formatNumber(value: unknown, format: NumberFormat | undefined = {}): string {
-  if (typeof value !== "number" || Number.isNaN(value)) {
-    if (value === null || value === undefined) return "—";
-    return typeof value === "object" ? JSON.stringify(value) : String(value);
-  }
+export type ValueLabels = NonNullable<Theme["labels"]>;
+
+/** Text for a category, series, header or slicer value: empty and true/false use the report's labels. */
+export function valueText(value: unknown, labels: ValueLabels = {}, empty = "(Blank)"): string {
+  if (value === null || value === undefined) return labels.empty ?? empty;
+  if (typeof value === "boolean") return (value ? labels.true : labels.false) ?? String(value);
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+/** Format a number per a document NumberFormat. Non-numbers fall back to cell text ("—" if empty). */
+export function formatNumber(
+  value: unknown,
+  format: NumberFormat | undefined = {},
+  labels?: ValueLabels,
+): string {
+  if (typeof value !== "number" || Number.isNaN(value)) return valueText(value, labels, "—");
   const digits =
     format.decimals !== undefined
       ? { minimumFractionDigits: format.decimals, maximumFractionDigits: format.decimals }
@@ -41,6 +51,7 @@ export interface ResolvedTheme {
   mutedText: string;
   gridline: string;
   fontFamily: string | undefined;
+  labels: ValueLabels;
 }
 
 export function resolveTheme(theme: Theme | undefined, dark: boolean): ResolvedTheme {
@@ -51,6 +62,7 @@ export function resolveTheme(theme: Theme | undefined, dark: boolean): ResolvedT
     mutedText: theme?.mutedText ?? (dark ? "#9097a3" : "#6b7180"),
     gridline: dark ? "#2a2e36" : "#e8eaee",
     fontFamily: theme?.fontFamily,
+    labels: theme?.labels ?? {},
   };
 }
 

@@ -98,6 +98,29 @@ export const ThemeSchema = z
     border: color("Widget border colour"),
     radius: z.int().min(0).max(32).optional().meta({ title: "Widget corner radius" }),
     gap: z.int().min(0).max(48).optional().meta({ title: "Spacing between widgets" }),
+    labels: z
+      .strictObject({
+        empty: z.string().max(60).optional().meta({
+          title: "Empty values",
+          description: 'Default: "—" in table cells, "(Blank)" in charts and headers.',
+        }),
+        true: z
+          .string()
+          .max(60)
+          .optional()
+          .meta({ title: "True", description: 'Default: "true".' }),
+        false: z
+          .string()
+          .max(60)
+          .optional()
+          .meta({ title: "False", description: 'Default: "false".' }),
+      })
+      .optional()
+      .meta({
+        title: "Value labels",
+        description:
+          "How empty and true/false values read in tables, matrices, charts and slicers.",
+      }),
   })
   .meta({ title: "Theme" });
 

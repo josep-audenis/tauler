@@ -8,7 +8,14 @@ import {
   variableValueProblem,
 } from "@tauler/core";
 import type { DatasetProvider } from "@tauler/data";
-import { type CSSProperties, useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { type ResolvedTheme, resolveTheme, themeVariables } from "./format.js";
 import { builtinRenderers, type WidgetRenderers } from "./renderers.js";
 import { useDatasets } from "./useDatasets.js";
@@ -83,9 +90,15 @@ export function useReportVariables(
     props.onVariablesChange,
   );
   const values = useMemo(() => currentVariables(doc, runtime), [doc, runtime]);
+  // Builds on the latest value, so two calls in one event (a range's start and end) both apply.
+  const latest = useRef(runtime);
+  latest.current = runtime;
   const setVariable = useCallback(
-    (id: string, value: JsonValue) => setRuntime({ ...runtime, [id]: value }),
-    [runtime, setRuntime],
+    (id: string, value: JsonValue) => {
+      latest.current = { ...latest.current, [id]: value };
+      setRuntime(latest.current);
+    },
+    [setRuntime],
   );
   return { values, setVariable, runtime, setRuntime };
 }
