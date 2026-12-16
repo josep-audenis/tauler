@@ -25,6 +25,24 @@ Each declares its capabilities and validates its config and queries with a schem
 adds timeouts, cancellation, a row limit (100,000 by default, truncation is reported) and shared
 connections.
 
+## Field groups and hints
+
+A dataset may describe its fields for editors: `fieldInfo` puts fields in groups and gives each a
+short hint. The editor's field list and field wells show the groups, in the order they first
+appear, with ungrouped fields last. The hint shows under the field name.
+
+```json
+"datasets": {
+  "contracts": {
+    "source": "clm",
+    "fieldInfo": {
+      "status": { "group": "Contract: Status", "hint": "Where the contract is in its lifecycle." },
+      "value": { "group": "Contract: Value", "hint": "Total contract value in EUR." }
+    }
+  }
+}
+```
+
 ## Transforms
 
 A dataset may list declarative transforms, applied in order:

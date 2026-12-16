@@ -155,13 +155,79 @@ interface KpiOptions {
   };
   label?: { show?: boolean; text?: string; color?: string };
   conditionalColors?: ColorRule[];
+  comparison?: { period?: ComparisonPeriod; target?: number; higherIsBetter?: boolean };
+}
+
+export type ComparisonPeriod = "month" | "quarter" | "year";
+const MONTHS: Record<ComparisonPeriod, number> = { month: 1, quarter: 3, year: 12 };
+
+/**
+ * Date windows [start, end) for "this period so far" and the same span of the previous period,
+ * in the viewer's local calendar. The previous window never runs past the current period's start.
+ */
+export function periodWindows(
+  period: ComparisonPeriod,
+  today = new Date(),
+): { current: [string, string]; previous: [string, string] } {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  const startMonth = period === "year" ? 0 : period === "quarter" ? m - (m % 3) : m;
+  const start = new Date(y, startMonth, 1);
+  const prevStart = new Date(y, startMonth - MONTHS[period], 1);
+  const midnight = new Date(y, m, today.getDate());
+  const elapsed = Math.round((midnight.getTime() - start.getTime()) / 86_400_000);
+  const prevEnd = new Date(prevStart.getFullYear(), prevStart.getMonth(), 1 + elapsed + 1);
+  const iso = (d: Date) => isoDate(d.getFullYear(), d.getMonth(), d.getDate());
+  return {
+    current: [iso(start), isoDate(y, m, today.getDate() + 1)],
+    previous: [iso(prevStart), iso(prevEnd < start ? prevEnd : start)],
+  };
+}
+
+/** "▲ 12.5% vs last quarter": percent change, or the plain difference when the base is 0. */
+function KpiChange(props: {
+  value: unknown;
+  base: unknown;
+  versus: string;
+  higherIsBetter: boolean;
+  format: NumberFormat | undefined;
+  title?: string;
+}) {
+  const { value, base } = props;
+  if (typeof value !== "number" || typeof base !== "number") return null;
+  const diff = value - base;
+  const amount =
+    base !== 0
+      ? formatNumber(Math.abs(diff / base), { style: "percent", decimals: 1 })
+      : formatNumber(Math.abs(diff), props.format);
+  const tone = diff === 0 ? "" : diff > 0 === props.higherIsBetter ? " tauler-good" : " tauler-bad";
+  return (
+    <span className={`tauler-kpi-change${tone}`} title={props.title}>
+      {diff > 0 ? "▲" : diff < 0 ? "▼" : "="} {amount} {props.versus}
+    </span>
+  );
 }
 
 export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
   const options = (widget.options ?? {}) as KpiOptions;
   const field = widget.encoding?.value?.field ?? "";
   const aggregate = options.aggregate ?? "sum";
-  const value = aggregateValues(frame?.columns[field] ?? [], aggregate);
+  const values = frame?.columns[field] ?? [];
+  const dateField = widget.encoding?.date?.field;
+  const period = dateField ? options.comparison?.period : undefined;
+  const windows = period ? periodWindows(period) : undefined;
+  const within = ([start, end]: [string, string]) => {
+    const dates = frame?.columns[dateField ?? ""] ?? [];
+    return values.filter((_, i) => {
+      const d = dates[i];
+      if (typeof d !== "string") return false;
+      const day = d.slice(0, 10);
+      return day >= start && day < end;
+    });
+  };
+  const value = aggregateValues(windows ? within(windows.current) : values, aggregate);
+  const higherIsBetter = options.comparison?.higherIsBetter !== false;
+  const target = options.comparison?.target;
   const colour = matchColorRule(value, options.conditionalColors) ?? options.value?.color;
   const align = options.value?.align ?? "left";
   const valueStyle: CSSProperties = {
@@ -186,6 +252,25 @@ export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
         >
           {options.label?.text ?? widget.encoding?.value?.title ?? `${aggregate} of ${field}`}
         </span>
+      )}
+      {period && windows && (
+        <KpiChange
+          value={value}
+          base={aggregateValues(within(windows.previous), aggregate)}
+          versus={`vs last ${period}`}
+          higherIsBetter={higherIsBetter}
+          format={options.value?.format}
+          title={`This ${period} so far, compared with the same days of the previous ${period} (from ${windows.previous[0]}).`}
+        />
+      )}
+      {target !== undefined && (
+        <KpiChange
+          value={value}
+          base={target}
+          versus="vs target"
+          higherIsBetter={higherIsBetter}
+          format={options.value?.format}
+        />
       )}
     </div>
   );
@@ -241,6 +326,7 @@ interface TableOptions {
   };
   header?: { background?: string; color?: string; bold?: boolean };
   numberFormat?: NumberFormat;
+  columnFormats?: Record<string, NumberFormat>;
   conditionalColors?: Record<string, ColorRule[]>;
   colorScales?: Record<string, ColorScale>;
 }
@@ -372,9 +458,12 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, theme, variables,
                           : undefined
                       }
                     >
-                      {numeric.has(c)
-                        ? formatNumber(value, options.numberFormat, theme.labels)
-                        : formatCell(value, undefined, theme.labels)}
+                      {formatNumber(
+                        value,
+                        options.columnFormats?.[c] ??
+                          (numeric.has(c) ? options.numberFormat : undefined),
+                        theme.labels,
+                      )}
                     </td>
                   );
                 })}

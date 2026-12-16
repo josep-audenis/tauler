@@ -55,6 +55,13 @@
   }
 }
 
+.tauler-widget-description {
+  margin: 2px 0 0;
+  padding: 0 var(--tauler-widget-padding, 12px);
+  font-size: 11px;
+  color: var(--tauler-muted);
+}
+
 .tauler-widget-title {
   margin: 0;
   padding: 10px var(--tauler-widget-padding, 12px) 0;
@@ -91,6 +98,20 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+
+.tauler-kpi-change {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--tauler-muted);
+}
+
+.tauler-kpi-change.tauler-good {
+  color: var(--tauler-good, #2f9e77);
+}
+
+.tauler-kpi-change.tauler-bad {
+  color: var(--tauler-bad, #d14343);
 }
 
 .tauler-kpi-label,

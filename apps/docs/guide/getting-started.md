@@ -92,3 +92,20 @@ function Page() {
 `provider` is any object with `runDataset(document, datasetId, { signal, variables })`, so a host
 app can serve data from its own backend without using Tauler's adapters at all. To read from
 databases, point it at a [gateway](./gateway).
+
+## Edit it, with Cancel
+
+`<DashboardEditor>` from `@tauler/react/editor` edits the same `Dashboard`. For a view mode and
+an edit mode with Cancel, remember the document when editing starts:
+
+```tsx
+import { beginEdit } from "@tauler/core";
+
+const edit = beginEdit(dashboard); // when the user clicks Edit
+// … <DashboardEditor dashboard={dashboard} provider={provider} /> …
+if (edit.changed) edit.cancel(); // Cancel: back to the document as it was (undoable)
+```
+
+In the editor, new visuals get a title built from their fields, e.g. "Revenue by region". It
+follows the fields as they change until someone types a title of their own. Visuals can be
+clicked in the palette or dragged onto the canvas.

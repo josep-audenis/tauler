@@ -238,3 +238,37 @@ function engine(initial: DashboardDocument, options: DashboardOptions): Dashboar
     toJSON: () => current,
   };
 }
+
+/** An editing session started with `beginEdit`: cancel it to get the document back. */
+export interface EditSession {
+  /** True when the document differs from the one the session started with. */
+  readonly changed: boolean;
+  /** Restore the starting document as one undoable change; nothing happens when unchanged. */
+  cancel(): CommandResult;
+}
+
+/**
+ * Remember the document now, for an edit mode with Cancel: `const edit = beginEdit(dashboard)`
+ * when editing starts, `edit.cancel()` to throw the changes away. Undo still works across it.
+ */
+export function beginEdit(dashboard: Dashboard): EditSession {
+  let start = dashboard.document;
+  return {
+    get changed() {
+      return dashboard.document !== start;
+    },
+    cancel() {
+      if (dashboard.document === start)
+        return {
+          ok: true,
+          document: start,
+          revision: dashboard.revision,
+          results: [],
+          warnings: [],
+        };
+      const result = dashboard.replace(start);
+      if (result.ok) start = dashboard.document;
+      return result;
+    },
+  };
+}

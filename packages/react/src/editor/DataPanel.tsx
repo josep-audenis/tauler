@@ -1,9 +1,15 @@
-import type { Command, Dashboard, DashboardDocument, WidgetRegistry } from "@tauler/core";
+import {
+  autoTitle,
+  type Command,
+  type Dashboard,
+  type DashboardDocument,
+  type WidgetRegistry,
+} from "@tauler/core";
 import type { DatasetProvider, SourceDescription } from "@tauler/data";
 import { useId, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
-import { FIELD_MIME } from "./drag.js";
-import { friendlyId, suggestEncoding } from "./suggest.js";
+import { FIELD_MIME, VISUAL_MIME } from "./drag.js";
+import { friendlyId, groupFields, suggestEncoding } from "./suggest.js";
 
 export interface DataPanelProps {
   doc: DashboardDocument;
@@ -20,36 +26,60 @@ export interface DataPanelProps {
   can: { addWidgets: boolean; editData: boolean };
   /** Page new visuals go on. */
   page?: string | undefined;
+  /** Adds a visual of a type, on the page, with data suggested from the current dataset. */
+  addVisual: (type: string) => void;
+}
+
+export type AddVisualContext = Pick<
+  DataPanelProps,
+  "doc" | "dashboard" | "datasets" | "widgets" | "selected" | "onSelect" | "activeDataset" | "run"
+> & { page?: string | undefined };
+
+/**
+ * Add a visual of `type`: on the dataset of the selected visual, else the open or first dataset,
+ * with suggested fields and an automatic title, at `position` or below the others.
+ */
+export function addVisual(
+  ctx: AddVisualContext,
+  type: string,
+  position?: { x: number; y: number },
+): void {
+  const { doc, dashboard, datasets, widgets, selected } = ctx;
+  const def = widgets.get(type);
+  if (!def) return;
+  const selectedDataset = selected ? doc.widgets[selected]?.dataset : undefined;
+  const usesData = def.requiresDataset || Object.keys(def.channels).length > 0;
+  const dataset = usesData
+    ? (selectedDataset ?? ctx.activeDataset ?? Object.keys(doc.datasets)[0])
+    : undefined;
+  const state = dataset ? datasets[dataset] : undefined;
+  const encoding = suggestEncoding(def, state?.status === "ready" ? state.frame : undefined);
+  const before = new Set(Object.keys(dashboard.document.widgets));
+  const ok = ctx.run(`Added ${def.displayName}`, {
+    type: "widget.add",
+    payload: {
+      type,
+      title: autoTitle({ type, encoding, ...(dataset ? { dataset } : {}) }) ?? def.displayName,
+      ...(dataset ? { dataset } : {}),
+      ...(Object.keys(encoding).length ? { encoding } : {}),
+      ...(type === "text" ? { options: { content: "Text" } } : {}),
+      ...(ctx.page ? { page: ctx.page } : {}),
+      ...(position ? { position: placed(position, def.defaultSize, doc.layout.columns) } : {}),
+    },
+  });
+  if (ok)
+    ctx.onSelect(Object.keys(dashboard.document.widgets).find((id) => !before.has(id)) ?? null);
+}
+
+/** A default-size box at a grid cell, kept inside the grid's columns. */
+function placed(at: { x: number; y: number }, size: { w: number; h: number }, columns: number) {
+  const w = Math.min(size.w, columns);
+  return { x: Math.max(0, Math.min(at.x, columns - w)), y: Math.max(0, at.y), w, h: size.h };
 }
 
 /** Left panel: visuals to add, then the data model (sources → datasets), like a fields pane. */
 export function DataPanel(props: DataPanelProps) {
-  const { doc, dashboard, datasets, widgets, selected, onSelect, run, can } = props;
-
-  function addVisual(type: string) {
-    const def = widgets.get(type);
-    if (!def) return;
-    const selectedDataset = selected ? doc.widgets[selected]?.dataset : undefined;
-    const usesData = def.requiresDataset || Object.keys(def.channels).length > 0;
-    const dataset = usesData
-      ? (selectedDataset ?? props.activeDataset ?? Object.keys(doc.datasets)[0])
-      : undefined;
-    const state = dataset ? datasets[dataset] : undefined;
-    const encoding = suggestEncoding(def, state?.status === "ready" ? state.frame : undefined);
-    const before = new Set(Object.keys(dashboard.document.widgets));
-    const ok = run(`Added ${def.displayName}`, {
-      type: "widget.add",
-      payload: {
-        type,
-        title: def.displayName,
-        ...(dataset ? { dataset } : {}),
-        ...(Object.keys(encoding).length ? { encoding } : {}),
-        ...(type === "text" ? { options: { content: "Text" } } : {}),
-        ...(props.page ? { page: props.page } : {}),
-      },
-    });
-    if (ok) onSelect(Object.keys(dashboard.document.widgets).find((id) => !before.has(id)) ?? null);
-  }
+  const { doc, datasets, widgets, run, can } = props;
 
   return (
     <nav className="tauler-sidebar" aria-label="Visuals and data">
@@ -61,8 +91,13 @@ export function DataPanel(props: DataPanelProps) {
               <button
                 key={def.type}
                 type="button"
-                title={def.description}
-                onClick={() => addVisual(def.type)}
+                title={`${def.description} Click to add, or drag onto the canvas.`}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(VISUAL_MIME, def.type);
+                  e.dataTransfer.effectAllowed = "copy";
+                }}
+                onClick={() => props.addVisual(def.type)}
               >
                 {def.displayName}
               </button>
@@ -97,23 +132,34 @@ export function DataPanel(props: DataPanelProps) {
                 </button>
                 {props.activeDataset === id && state?.status === "ready" && (
                   <ul className="tauler-field-list" aria-label={`Fields of ${id}`}>
-                    {state.frame.fields.map((f) => (
-                      <li
-                        key={f.name}
-                        draggable
-                        title="Drag onto a field well in the inspector"
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData(
-                            FIELD_MIME,
-                            JSON.stringify({ dataset: id, field: f.name }),
-                          );
-                          e.dataTransfer.setData("text/plain", f.name);
-                          e.dataTransfer.effectAllowed = "copy";
-                        }}
-                      >
-                        {f.name} <em>{f.type}</em>
-                      </li>
-                    ))}
+                    {groupFields(state.frame.fields, ds.fieldInfo).map(([group, fields]) => [
+                      group !== undefined && (
+                        <li key={`group:${group}`} className="tauler-field-group">
+                          {group}
+                        </li>
+                      ),
+                      ...fields.map((f) => {
+                        const hint = ds.fieldInfo?.[f.name]?.hint;
+                        return (
+                          <li
+                            key={f.name}
+                            draggable
+                            title={`${hint ? `${hint}\n` : ""}Drag onto a field well in the inspector`}
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData(
+                                FIELD_MIME,
+                                JSON.stringify({ dataset: id, field: f.name }),
+                              );
+                              e.dataTransfer.setData("text/plain", f.name);
+                              e.dataTransfer.effectAllowed = "copy";
+                            }}
+                          >
+                            {f.name} <em>{f.type}</em>
+                            {hint && <small className="tauler-field-hint">{hint}</small>}
+                          </li>
+                        );
+                      }),
+                    ])}
                   </ul>
                 )}
                 {can.editData && (

@@ -14,6 +14,7 @@ import type { ResolvedTheme } from "../format.js";
 import type { WidgetRenderers } from "../renderers.js";
 import type { DatasetState } from "../useDatasets.js";
 import { WidgetFrame } from "../widgetFrame.js";
+import { VISUAL_MIME } from "./drag.js";
 
 interface Drag {
   id: string;
@@ -42,6 +43,8 @@ export interface CanvasProps {
   /** Live variable values, so slicers and click filters work while editing. */
   variables?: VariableValues;
   setVariable?: (id: string, value: JsonValue) => void;
+  /** A visual type dropped from the palette at a grid cell. */
+  onDropVisual?: (type: string, at: { x: number; y: number }) => void;
 }
 
 /** Grid metrics in pixels, read from the rendered grid so CSS stays the single source of truth. */
@@ -70,6 +73,7 @@ export function Canvas({
   page,
   variables,
   setVariable,
+  onDropVisual,
 }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -176,6 +180,26 @@ export function Canvas({
       ref={root}
       {...dashboardRootProps(doc, theme, "tauler-canvas")}
       onClick={(e) => e.target === e.currentTarget && onSelect(null)}
+      onDragOver={(e) => {
+        if (!onDropVisual || !editable.add || !e.dataTransfer.types.includes(VISUAL_MIME)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDrop={(e) => {
+        const type = e.dataTransfer.getData(VISUAL_MIME);
+        const el = root.current;
+        if (!type || !el || !onDropVisual || !editable.add) return;
+        e.preventDefault();
+        const { colStep, rowStep } = metrics(el, columns, rowHeight);
+        const css = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        const left = e.clientX - rect.left - (Number.parseFloat(css.paddingLeft) || 0);
+        const top = e.clientY - rect.top - (Number.parseFloat(css.paddingTop) || 0);
+        onDropVisual(type, {
+          x: Math.max(0, Math.floor(left / colStep)),
+          y: Math.max(0, Math.floor(top / rowStep)),
+        });
+      }}
       data-dragging={drag ? drag.mode : undefined}
     >
       {items.map((stored) => {

@@ -1,3 +1,6 @@
+/** Drag payload for a visual type, from the palette to the canvas. */
+export const VISUAL_MIME = "application/x-tauler-visual";
+
 /** Drag payload for a dataset field, from the data panel's field list to a visual's wells. */
 export const FIELD_MIME = "application/x-tauler-field";
 

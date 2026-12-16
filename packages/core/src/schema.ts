@@ -132,6 +132,16 @@ export const DatasetSchema = z.strictObject({
   /** Adapter-specific native query (SQL, pipeline, path…). Opaque to the core. */
   query: z.json().optional(),
   transforms: z.array(TransformSchema).optional(),
+  /** Editor hints per field name: a group to list it under and a short explanation. */
+  fieldInfo: z
+    .record(
+      z.string().min(1),
+      z.strictObject({
+        group: z.string().max(100).optional(),
+        hint: z.string().max(300).optional(),
+      }),
+    )
+    .optional(),
 });
 
 /** Visual-encoding semantics, independent of any chart library (Vega-Lite vocabulary). */
@@ -177,6 +187,8 @@ export const InteractionsSchema = z.strictObject({
 export const WidgetSchema = z.strictObject({
   type: z.string().min(1).max(100),
   title: z.string().max(200).optional(),
+  /** Short text under the title. */
+  description: z.string().max(500).optional(),
   dataset: IdSchema.optional(),
   encoding: z.record(z.string().min(1), EncodingChannelSchema).optional(),
   /** Widget-type specific options, validated by the widget definition. */

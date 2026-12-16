@@ -11,6 +11,7 @@ import { useId, useMemo, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
 import { droppedField, FIELD_MIME } from "./drag.js";
 import { type JsonSchema, SchemaForm } from "./SchemaForm.js";
+import { groupFields } from "./suggest.js";
 
 export interface InspectorProps {
   doc: DashboardDocument;
@@ -65,6 +66,7 @@ function WidgetInspector({
   const def = widget ? widgets.get(widget.type) : undefined;
   const state = widget?.dataset ? datasets[widget.dataset] : undefined;
   const fields = state?.status === "ready" ? state.frame.fields : [];
+  const fieldInfo = widget?.dataset ? doc.datasets[widget.dataset]?.fieldInfo : undefined;
   const optionsSchema = useMemo(
     () => (def ? (optionsJsonSchema(def) as JsonSchema) : undefined),
     [def],
@@ -138,6 +140,16 @@ function WidgetInspector({
                 id={`${uid}-title`}
                 value={widget.title ?? ""}
                 onCommit={(v) => update("Renamed", { title: v === "" ? null : v })}
+              />
+            </div>
+            <div className="tauler-row">
+              <label htmlFor={`${uid}-description`}>Description</label>
+              <TitleInput
+                id={`${uid}-description`}
+                value={widget.description ?? ""}
+                onCommit={(v) =>
+                  update("Changed description", { description: v === "" ? null : v })
+                }
               />
             </div>
             {(def ? def.requiresDataset || Object.keys(def.channels).length > 0 : true) && (
@@ -214,11 +226,20 @@ function WidgetInspector({
                     }
                   >
                     <option value="">—</option>
-                    {fields.map((f) => (
-                      <option key={f.name} value={f.name}>
-                        {f.name} · {f.type}
-                      </option>
-                    ))}
+                    {groupFields(fields, fieldInfo).map(([group, list]) => {
+                      const options = list.map((f) => (
+                        <option key={f.name} value={f.name} title={fieldInfo?.[f.name]?.hint}>
+                          {f.name} · {f.type}
+                        </option>
+                      ));
+                      return group === undefined ? (
+                        options
+                      ) : (
+                        <optgroup key={group} label={group}>
+                          {options}
+                        </optgroup>
+                      );
+                    })}
                     {widget.encoding?.[channel] &&
                       !fields.some((f) => f.name === widget.encoding?.[channel]?.field) && (
                         <option>{widget.encoding[channel].field}</option>
