@@ -44,6 +44,7 @@ export {
   MatrixRenderer,
   PieChartRenderer,
   type Pivot,
+  periodWindows,
   pivot,
   relativeRange,
   ScatterChartRenderer,

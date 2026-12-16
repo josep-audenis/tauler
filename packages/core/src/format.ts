@@ -29,13 +29,20 @@ const bool = (title: string, description?: string) =>
 
 export const NumberFormatSchema = z
   .strictObject({
-    style: z.enum(["number", "percent", "currency", "compact"]).optional().meta({ title: "Style" }),
+    style: z
+      .enum(["number", "percent", "currency", "compact", "date"])
+      .optional()
+      .meta({ title: "Style", description: '"date" shows dates in the reader\'s locale.' }),
     currency: z
       .string()
       .regex(/^[A-Z]{3}$/)
       .optional()
       .meta({ title: "Currency", description: "ISO 4217 code, e.g. EUR." }),
     decimals: z.int().min(0).max(10).optional().meta({ title: "Decimals" }),
+    compact: z
+      .boolean()
+      .optional()
+      .meta({ title: "Shorten", description: "Large numbers as 1.2K, 3.4M; works with currency." }),
     prefix: z.string().max(20).optional().meta({ title: "Prefix" }),
     suffix: z.string().max(20).optional().meta({ title: "Suffix" }),
   })

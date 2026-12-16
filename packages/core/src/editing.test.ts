@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { autoTitle, beginEdit, createDashboard, parseDashboard } from "./index.js";
+
+describe("autoTitle", () => {
+  const enc = (fields: Record<string, string>) =>
+    Object.fromEntries(Object.entries(fields).map(([k, field]) => [k, { field }]));
+
+  it("names what a widget shows", () => {
+    expect(
+      autoTitle({ type: "bar-chart", encoding: enc({ x: "region", y: "contract_value" }) }),
+    ).toBe("Contract value by region");
+    expect(
+      autoTitle({
+        type: "line-chart",
+        encoding: enc({ x: "month", y: "revenue", series: "region" }),
+      }),
+    ).toBe("Revenue by month and region");
+    expect(
+      autoTitle({ type: "combo-chart", encoding: enc({ x: "m", y: "revenue", y2: "orders" }) }),
+    ).toBe("Revenue and orders by m");
+    expect(autoTitle({ type: "scatter-chart", encoding: enc({ x: "cost", y: "revenue" }) })).toBe(
+      "Revenue vs cost",
+    );
+    expect(
+      autoTitle({ type: "pie-chart", encoding: enc({ category: "status", value: "n" }) }),
+    ).toBe("N by status");
+    expect(
+      autoTitle({
+        type: "kpi",
+        encoding: enc({ value: "contracts" }),
+        options: { aggregate: "countDistinct" },
+      }),
+    ).toBe("Distinct contracts");
+    expect(autoTitle({ type: "kpi", encoding: { value: { field: "v", title: "value" } } })).toBe(
+      "Value",
+    );
+    expect(autoTitle({ type: "table", dataset: "orders" })).toBe("Orders");
+  });
+
+  it("gives nothing until the fields are chosen", () => {
+    expect(autoTitle({ type: "bar-chart", encoding: enc({ x: "region" }) })).toBeUndefined();
+    expect(autoTitle({ type: "text" })).toBeUndefined();
+  });
+});
+
+describe("beginEdit", () => {
+  it("cancels back to the document it started with, as one undoable change", () => {
+    const dash = createDashboard({ title: "Before" });
+    const edit = beginEdit(dash);
+    expect(edit.changed).toBe(false);
+    expect(edit.cancel().ok).toBe(true);
+    dash.execute({ type: "dashboard.updateMetadata", payload: { title: "After" } });
+    dash.execute({ type: "widget.add", payload: { type: "text", options: { content: "x" } } });
+    expect(edit.changed).toBe(true);
+    expect(edit.cancel().ok).toBe(true);
+    expect(dash.document.metadata.title).toBe("Before");
+    expect(Object.keys(dash.document.widgets)).toEqual([]);
+    expect(edit.changed).toBe(false);
+    dash.undo();
+    expect(dash.document.metadata.title).toBe("After");
+  });
+
+  it("is unchanged again after undoing back to the start", () => {
+    const dash = createDashboard();
+    const edit = beginEdit(dash);
+    dash.execute({ type: "dashboard.updateMetadata", payload: { title: "X" } });
+    dash.undo();
+    expect(edit.changed).toBe(false);
+  });
+});
+
+describe("dataset fieldInfo", () => {
+  it("accepts groups and hints and rejects unknown keys", () => {
+    const doc = createDashboard().toJSON();
+    const ok = parseDashboard({
+      ...doc,
+      sources: { s: { adapter: "memory", connectionRef: "main" } },
+      datasets: {
+        d: { source: "s", fieldInfo: { status: { group: "Contract", hint: "Current stage." } } },
+      },
+    });
+    expect(ok.ok).toBe(true);
+    const bad = parseDashboard({
+      ...doc,
+      sources: { s: { adapter: "memory", connectionRef: "main" } },
+      datasets: { d: { source: "s", fieldInfo: { status: { colour: "red" } } } },
+    });
+    expect(bad.ok).toBe(false);
+  });
+});

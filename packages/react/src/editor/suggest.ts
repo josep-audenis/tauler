@@ -1,8 +1,12 @@
 import {
+  autoTitle,
+  type Command,
+  type DashboardDocument,
   type EncodingChannel,
   type EncodingType,
   generateId,
   type WidgetDefinition,
+  type WidgetRegistry,
 } from "@tauler/core";
 import type { DataFrame, LogicalType } from "@tauler/data";
 
@@ -44,6 +48,76 @@ export function suggestEncoding(
     }
   }
   return encoding;
+}
+
+type FieldInfo = NonNullable<DashboardDocument["datasets"][string]["fieldInfo"]>;
+
+/**
+ * Fields in groups for pickers: groups in order of first appearance, then fields without a
+ * group under `undefined` (listed last).
+ */
+export function groupFields<F extends { name: string }>(
+  fields: readonly F[],
+  info: FieldInfo | undefined,
+): [string | undefined, F[]][] {
+  const groups = new Map<string | undefined, F[]>();
+  for (const f of fields) {
+    const group = info?.[f.name]?.group;
+    groups.set(group, [...(groups.get(group) ?? []), f]);
+  }
+  const loose = groups.get(undefined);
+  groups.delete(undefined);
+  return [...groups, ...(loose ? ([[undefined, loose]] as [undefined, F[]][]) : [])];
+}
+
+/** Merge patch of one level, like widget.update: null removes a key. */
+function mergePatch(base: unknown, patch: unknown): Record<string, unknown> | undefined {
+  if (patch === undefined) return base as Record<string, unknown> | undefined;
+  if (patch === null) return undefined;
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown> | undefined) };
+  for (const [k, v] of Object.entries(patch as Record<string, unknown>)) {
+    if (v === null) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Keeps a generated title in step with a widget's fields: a `widget.update` or
+ * `widget.setEncoding` that changes data but not the title is followed by the new automatic
+ * title, as long as the current title is the automatic one (or the type's name). A title the user
+ * typed is never touched.
+ */
+export function followAutoTitle(
+  doc: DashboardDocument,
+  command: Command,
+  registry: WidgetRegistry,
+): Command[] {
+  const payload = command.payload as {
+    id: string;
+    changes?: Record<string, unknown>;
+    channel?: string;
+    value?: unknown;
+  };
+  const changes =
+    command.type === "widget.update"
+      ? (payload.changes ?? {})
+      : command.type === "widget.setEncoding" && payload.channel
+        ? { encoding: { [payload.channel]: payload.value } }
+        : undefined;
+  const before = doc.widgets[payload.id];
+  if (!changes || !before?.title || "title" in changes) return [command];
+  if (before.title !== autoTitle(before) && before.title !== registry.get(before.type)?.displayName)
+    return [command];
+  const dataset = "dataset" in changes ? (changes.dataset ?? undefined) : before.dataset;
+  const title = autoTitle({
+    type: before.type,
+    dataset: dataset as string | undefined,
+    encoding: mergePatch(before.encoding, changes.encoding) as typeof before.encoding,
+    options: mergePatch(before.options, changes.options) as typeof before.options,
+  });
+  if (!title || title === before.title) return [command];
+  return [command, { type: "widget.update", payload: { id: payload.id, changes: { title } } }];
 }
 
 /** `base` itself when it is a valid, free id; otherwise the next `${base}-n`. */

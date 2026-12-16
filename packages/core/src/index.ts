@@ -11,11 +11,13 @@ export {
   pushOverlaps,
 } from "./commands.js";
 export {
+  beginEdit,
   type ChangeEvent,
   type CommandResult,
   createDashboard,
   type Dashboard,
   type DashboardOptions,
+  type EditSession,
   type ExecuteOptions,
   HISTORY_LIMIT,
   openDashboard,
@@ -83,6 +85,7 @@ export {
 } from "./variables.js";
 export {
   areaChartWidget,
+  autoTitle,
   barChartWidget,
   builtinWidgets,
   type ChannelDefinition,

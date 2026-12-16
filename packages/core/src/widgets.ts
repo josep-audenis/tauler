@@ -280,12 +280,33 @@ export const kpiWidget: WidgetDefinition = {
       description: "Field to aggregate.",
       accepts: ["quantitative"],
     },
+    date: {
+      label: "Date",
+      required: false,
+      description: "Date field for comparing with the previous period.",
+      accepts: ["temporal"],
+    },
   },
   options: z.strictObject({
     aggregate: AggregateOperationSchema.optional().meta({
       title: "Aggregation",
       description: "Defaults to sum.",
     }),
+    comparison: z
+      .strictObject({
+        period: z.enum(["month", "quarter", "year"]).optional().meta({
+          title: "Period",
+          description:
+            "With a Date field: show this period so far and compare it with the same span of the previous one.",
+        }),
+        target: z.number().optional().meta({ title: "Target" }),
+        higherIsBetter: z
+          .boolean()
+          .optional()
+          .meta({ title: "Higher is better", description: "Colours the change. Default on." }),
+      })
+      .optional()
+      .meta({ title: "Comparison" }),
     value: z
       .strictObject({
         format: numberFormat,
@@ -346,6 +367,10 @@ export const tableWidget: WidgetDefinition = {
       .optional()
       .meta({ title: "Column headers" }),
     numberFormat: numberFormat,
+    columnFormats: z.record(z.string(), NumberFormatSchema).optional().meta({
+      title: "Column formats",
+      description: "Per column name, e.g. currency, percent or date. Overrides the number format.",
+    }),
     conditionalColors: z.record(z.string(), z.array(ColorRuleSchema).max(10)).optional().meta({
       title: "Conditional colours",
       description: "Rules per column name; first match colours the cell text.",
@@ -501,6 +526,64 @@ export const textWidget: WidgetDefinition = {
   }),
   defaultSize: { w: 4, h: 2 },
 };
+
+const AGGREGATE_WORDS: Record<string, string> = {
+  count: "Count of",
+  countDistinct: "Distinct",
+  avg: "Average",
+  min: "Lowest",
+  max: "Highest",
+};
+
+/**
+ * A title built from what a widget shows, e.g. "Revenue by region", or undefined when its fields
+ * are not chosen yet. Editors use it until the user types a title of their own.
+ */
+export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" | "dataset">) {
+  const name = (channel: string) => {
+    const c = widget.encoding?.[channel];
+    return c ? (c.title ?? c.field.replaceAll("_", " ")) : undefined;
+  };
+  const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" and ");
+  const by = (measure: string | undefined, ...dims: (string | undefined)[]) =>
+    measure && dims[0] ? `${measure} by ${join(...dims)}` : undefined;
+  const aggregated = (field: string | undefined) => {
+    const op = widget.options?.aggregate;
+    const word = typeof op === "string" ? AGGREGATE_WORDS[op] : undefined;
+    return field && word ? `${word} ${field}` : field;
+  };
+  let title: string | undefined;
+  switch (widget.type) {
+    case "line-chart":
+    case "area-chart":
+    case "bar-chart":
+      title = by(name("y"), name("x"), name("series"));
+      break;
+    case "combo-chart":
+      title = by(join(name("y"), name("y2")) || undefined, name("x"));
+      break;
+    case "scatter-chart":
+      title = name("y") && name("x") ? `${name("y")} vs ${name("x")}` : undefined;
+      break;
+    case "pie-chart":
+      title = by(name("value"), name("category"));
+      break;
+    case "matrix":
+      title = by(name("values"), name("rows"), name("columns"));
+      break;
+    case "kpi":
+    case "gauge":
+      title = aggregated(name("value"));
+      break;
+    case "slicer":
+      title = name("field");
+      break;
+    case "table":
+      title = widget.dataset;
+      break;
+  }
+  return title ? title.charAt(0).toUpperCase() + title.slice(1) : undefined;
+}
 
 export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   lineChartWidget,

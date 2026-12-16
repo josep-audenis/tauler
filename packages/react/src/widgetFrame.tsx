@@ -202,6 +202,7 @@ export function WidgetFrame({
           {widget.title}
         </h2>
       )}
+      {widget.description && <p className="tauler-widget-description">{widget.description}</p>}
       <div className="tauler-widget-body">
         <WidgetContent {...content} />
       </div>

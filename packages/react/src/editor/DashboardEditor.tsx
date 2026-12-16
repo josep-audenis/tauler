@@ -16,10 +16,11 @@ import {
 import { builtinRenderers, type WidgetRenderers } from "../renderers.js";
 import { useDatasets } from "../useDatasets.js";
 import { Canvas } from "./Canvas.js";
-import { DataPanel } from "./DataPanel.js";
+import { addVisual, DataPanel } from "./DataPanel.js";
 import { DataPreview } from "./DataPreview.js";
 import { Inspector } from "./Inspector.js";
 import { PageBar } from "./PageBar.js";
+import { followAutoTitle } from "./suggest.js";
 
 export interface EditorPermissions {
   canAddWidgets?: boolean;
@@ -90,9 +91,10 @@ export function DashboardEditor({
 
   const run = useCallback(
     (label: string, command: Command | Command[]) => {
-      const result = Array.isArray(command)
-        ? dashboard.transaction(command)
-        : dashboard.execute(command);
+      const commands = (Array.isArray(command) ? command : [command]).flatMap((c) =>
+        followAutoTitle(dashboard.document, c, widgets),
+      );
+      const result = dashboard.transaction(commands);
       if (result.ok) setStatus(label);
       else
         setStatus(
@@ -101,8 +103,20 @@ export function DashboardEditor({
         );
       return result.ok;
     },
-    [dashboard, setStatus],
+    [dashboard, setStatus, widgets],
   );
+
+  const visualContext = {
+    doc,
+    dashboard,
+    datasets,
+    widgets,
+    selected,
+    onSelect: setSelected,
+    activeDataset,
+    run,
+    page,
+  };
 
   // Selection may point at a widget removed by undo, an import or another client.
   useEffect(() => {
@@ -198,6 +212,7 @@ export function DashboardEditor({
             setStatus={setStatus}
             can={{ addWidgets: can.addWidgets, editData: can.editData }}
             page={page}
+            addVisual={(type) => addVisual(visualContext, type)}
           />
           <main className="tauler-editor-main">
             <PageBar doc={doc} page={page} onSelect={setPage} run={run} editable={can.editLayout} />
@@ -220,6 +235,7 @@ export function DashboardEditor({
                   delete: can.deleteWidgets,
                   add: can.addWidgets,
                 }}
+                onDropVisual={(type, at) => addVisual(visualContext, type, at)}
               />
             </div>
             {activeDataset && (

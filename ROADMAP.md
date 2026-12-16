@@ -21,6 +21,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 14    | Performance: column-based transforms, windowed tables                          | **Done**             |
 | 15    | Data: distinct count, date periods, Top N + Other, contains                    | **Done**             |
 | 16    | Slicers: value labels, counts, relative date presets, number ranges            | **Done**             |
+| 17    | KPI comparison, formats, automatic titles, field groups, cancel, palette drag  | **Done**             |
 
 ## Done
 
@@ -132,6 +133,21 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
 
+### Phase 17: KPIs, formats and editing
+
+From [#27](https://github.com/josep-audenis/tauler/issues/27):
+
+- KPI comparison: this month, quarter or year so far against the same days of the previous one,
+  and against a target, coloured by "higher is better".
+- Number formats: `compact` for any style (e.g. `$1.2B`) and a `date` style; table
+  `columnFormats`; a `description` on every widget.
+- `autoTitle()`: titles built from a widget's fields; the editor keeps them in step until the user
+  types one.
+- Dataset `fieldInfo`: groups and hints for fields in the editor.
+- `beginEdit()`: Cancel for an edit mode. Dragging visuals from the palette onto the canvas.
+- Left to hosts (see the issue): automatic KPI context lines, table page size and cell clicks,
+  a dashboard switcher, and converting their saved format.
+
 ### Phase 16: slicers and value labels
 
 From [#27](https://github.com/josep-audenis/tauler/issues/27):
@@ -141,8 +157,6 @@ From [#27](https://github.com/josep-audenis/tauler/issues/27):
 - Slicer `showCounts`: rows per value, e.g. "North (12)".
 - Date-range `presets`: last 7 and 30 days, month, quarter and year to date, last 12 months.
 - `number-range` slicer style: minimum and maximum variables for `gte` / `lte` filters.
-- Next from the same issue (phase 17): KPI comparisons, compact currency, per-column table
-  formats, automatic titles, field groups and hints, cancel-edit helper, palette drag.
 
 ### Phase 15: data for business dashboards
 

@@ -95,6 +95,30 @@ empty table cells, `(Blank)` elsewhere, and `true` / `false`:
 
 Labels change only the text: clicks and slicers still set the raw value (`true`, not `"Yes"`).
 
+**KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,
+quarter or year so far and the change from the same days of the previous one, e.g. "▲ 12.5% vs
+last quarter". A `target` adds a line comparing the value with it. `higherIsBetter` (default
+`true`) picks whether a rise is coloured as good or bad. Periods use the viewer's local calendar.
+
+```json
+{
+  "type": "kpi",
+  "encoding": { "value": { "field": "contract_id" }, "date": { "field": "signed" } },
+  "options": { "aggregate": "countDistinct", "comparison": { "period": "quarter", "target": 120 } }
+}
+```
+
+**Number formats.** `"compact": true` shortens large numbers in any style, so
+`{ "style": "currency", "currency": "USD", "compact": true }` shows `$1.2B`. `"style": "date"`
+shows date values in the reader's locale. Tables take a format per column in `columnFormats`,
+which overrides `numberFormat` for that column:
+
+```json
+"options": { "columnFormats": { "value": { "style": "currency", "currency": "EUR" }, "signed": { "style": "date" } } }
+```
+
+Any widget can have a `description`, shown under its title.
+
 Charts with a click interaction dim what is not selected; matrix row headers set the variable
 when the click channel is `rows`.
 

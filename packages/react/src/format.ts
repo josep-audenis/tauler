@@ -16,6 +16,12 @@ export function formatNumber(
   format: NumberFormat | undefined = {},
   labels?: ValueLabels,
 ): string {
+  if (format.style === "date" && typeof value === "string") {
+    // Date-only strings are calendar dates: format them as such, not as UTC midnight.
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00`) : new Date(value);
+    if (!Number.isNaN(date.getTime()))
+      return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
+  }
   if (typeof value !== "number" || Number.isNaN(value)) return valueText(value, labels, "—");
   const digits =
     format.decimals !== undefined
@@ -29,6 +35,7 @@ export function formatNumber(
         : format.style === "compact"
           ? { notation: "compact", ...digits }
           : digits;
+  if (format.compact) options.notation = "compact";
   return `${format.prefix ?? ""}${new Intl.NumberFormat(undefined, options).format(value)}${format.suffix ?? ""}`;
 }
 
