@@ -457,15 +457,24 @@ export const slicerWidget: WidgetDefinition = {
       description: "The report variable this slicer sets.",
       control: "variable",
     }),
-    style: z.enum(["list", "dropdown", "buttons", "date-range"]).optional().meta({
+    style: z.enum(["list", "dropdown", "buttons", "date-range", "number-range"]).optional().meta({
       title: "Style",
       description:
-        'Default: list. "date-range" offers two dates: the variable gets the start, "End variable" the end.',
+        'Default: list. "date-range" and "number-range" offer two inputs: the variable gets the start (or minimum), "End variable" the end (or maximum).',
     }),
     endVariable: z.string().optional().meta({
       title: "End variable",
-      description: "For date ranges: the report variable that gets the end date.",
+      description: "For ranges: the report variable that gets the end date or the maximum.",
       control: "variable",
+    }),
+    showCounts: z.boolean().optional().meta({
+      title: "Show counts",
+      description: "Show how many rows have each value, e.g. North (12).",
+    }),
+    presets: z.boolean().optional().meta({
+      title: "Date presets",
+      description:
+        "For date ranges: offer last 7 and 30 days, this month, quarter and year to date, and the last 12 months.",
     }),
     showAll: z
       .boolean()

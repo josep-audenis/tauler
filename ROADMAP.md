@@ -20,6 +20,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 13    | Markdown text boxes                                                            | **Done**             |
 | 14    | Performance: column-based transforms, windowed tables                          | **Done**             |
 | 15    | Data: distinct count, date periods, Top N + Other, contains                    | **Done**             |
+| 16    | Slicers: value labels, counts, relative date presets, number ranges            | **Done**             |
 
 ## Done
 
@@ -131,6 +132,18 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
 
+### Phase 16: slicers and value labels
+
+From [#27](https://github.com/josep-audenis/tauler/issues/27):
+
+- `theme.labels`: text for empty and true/false values in tables, matrices, charts and slicers;
+  clicks still set the raw value.
+- Slicer `showCounts`: rows per value, e.g. "North (12)".
+- Date-range `presets`: last 7 and 30 days, month, quarter and year to date, last 12 months.
+- `number-range` slicer style: minimum and maximum variables for `gte` / `lte` filters.
+- Next from the same issue (phase 17): KPI comparisons, compact currency, per-column table
+  formats, automatic titles, field groups and hints, cancel-edit helper, palette drag.
+
 ### Phase 15: data for business dashboards
 
 From [#27](https://github.com/josep-audenis/tauler/issues/27):
@@ -141,9 +154,6 @@ From [#27](https://github.com/josep-audenis/tauler/issues/27):
 - `top` transform: keep the top N rows by a measure and merge the rest into "Other".
 - `contains` for filters (case-insensitive) and colour rules; colour rules also match text
   with `eq`.
-- Next from the same issue: shared labels for empty and true/false values, slicer values with row
-  counts, relative date presets, number range slicers; then KPI comparisons, compact currency,
-  per-column table formats, automatic titles, field groups and hints.
 
 ### Phase 14: performance
 

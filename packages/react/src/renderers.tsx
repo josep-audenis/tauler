@@ -29,7 +29,7 @@ import {
   scatterOption,
 } from "./chartOptions.js";
 import { type ChartClick, EChart } from "./EChart.js";
-import { formatNumber, type ResolvedTheme } from "./format.js";
+import { formatNumber, type ResolvedTheme, type ValueLabels, valueText } from "./format.js";
 
 export interface WidgetRendererProps {
   id: string;
@@ -65,15 +65,15 @@ export function isSelected(current: JsonValue | undefined, value: unknown): bool
   return Array.isArray(current) ? current.some((v) => v === value) : current === value;
 }
 
-/** Raw frame value whose text matches what a chart reports (category names are strings). */
-function rawValue(frame: DataFrame, field: string, text: string): JsonValue {
-  const found = frame.columns[field]?.find((v) => String(v) === text);
+/** Raw frame value whose text matches what a chart reports (category names are labels). */
+function rawValue(frame: DataFrame, field: string, text: string, labels: ValueLabels): JsonValue {
+  const found = frame.columns[field]?.find((v) => valueText(v, labels) === text);
   return (found === undefined ? text : found) as JsonValue;
 }
 
 /** Click handler for chart widgets with an `interactions.click`, else undefined. */
 function chartClick(
-  { widget, frame, variables, setVariable }: WidgetRendererProps,
+  { widget, frame, theme, variables, setVariable }: WidgetRendererProps,
   multiple: boolean,
 ): ((point: ChartClick) => void) | undefined {
   const click = widget.interactions?.click;
@@ -85,7 +85,7 @@ function chartClick(
         ? point.seriesName
         : (point.name ?? (Array.isArray(point.value) ? String(point.value[0]) : undefined));
     if (text === undefined) return;
-    const value = rawValue(frame, field, text);
+    const value = rawValue(frame, field, text, theme.labels);
     setVariable(click.variable, toggledValue(variables?.[click.variable], value, multiple));
   };
 }
@@ -94,8 +94,8 @@ export type WidgetRenderer = ComponentType<WidgetRendererProps>;
 export type WidgetRenderers = Readonly<Record<string, WidgetRenderer>>;
 
 /** Table cells: never HTML, nested values as JSON, nulls visible. */
-export function formatCell(value: unknown, format?: NumberFormat): string {
-  return formatNumber(value, format);
+export function formatCell(value: unknown, format?: NumberFormat, labels?: ValueLabels): string {
+  return formatNumber(value, format, labels);
 }
 
 type OptionBuilder = (
@@ -109,11 +109,14 @@ type OptionBuilder = (
 function chartSelection(
   widget: Widget,
   current: JsonValue | undefined,
+  labels: ValueLabels,
 ): ChartSelection | undefined {
   const click = widget.interactions?.click;
   if (!click || isUnset(current)) return undefined;
-  // Charts report categories as text, so compare as text.
-  const texts = new Set((Array.isArray(current) ? current : [current]).map((v) => String(v)));
+  // Charts report categories as their labels, so compare as labels.
+  const texts = new Set(
+    (Array.isArray(current) ? current : [current]).map((v) => valueText(v, labels)),
+  );
   return { channel: click.channel, isSelected: (text) => texts.has(text) };
 }
 
@@ -124,7 +127,8 @@ function chartRenderer(build: OptionBuilder): WidgetRenderer {
     const target = widget.interactions?.click?.variable;
     const current = target === undefined ? undefined : variables?.[target];
     const option = useMemo(
-      () => (frame ? build(widget, frame, theme, chartSelection(widget, current)) : {}),
+      () =>
+        frame ? build(widget, frame, theme, chartSelection(widget, current, theme.labels)) : {},
       [widget, frame, theme, current],
     );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
@@ -262,7 +266,7 @@ function numericRange(values: readonly unknown[] | undefined) {
   return { min, max };
 }
 
-export const TableRenderer: WidgetRenderer = ({ widget, frame, variables, setVariable }) => {
+export const TableRenderer: WidgetRenderer = ({ widget, frame, theme, variables, setVariable }) => {
   const options = (widget.options ?? {}) as TableOptions;
   const shown = Math.min(frame?.rowCount ?? 0, options.maxRows ?? TABLE_DEFAULT_MAX_ROWS);
   const rows = useRowWindow(shown);
@@ -369,8 +373,8 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, variables, setVar
                       }
                     >
                       {numeric.has(c)
-                        ? formatNumber(value, options.numberFormat)
-                        : formatCell(value)}
+                        ? formatNumber(value, options.numberFormat, theme.labels)
+                        : formatCell(value, undefined, theme.labels)}
                     </td>
                   );
                 })}
@@ -447,7 +451,13 @@ export function pivot(
 }
 
 /** Pivot table. Row headers set the click variable when the click channel is `rows`. */
-export const MatrixRenderer: WidgetRenderer = ({ widget, frame, variables, setVariable }) => {
+export const MatrixRenderer: WidgetRenderer = ({
+  widget,
+  frame,
+  theme,
+  variables,
+  setVariable,
+}) => {
   if (!frame) return null;
   const o = (widget.options ?? {}) as MatrixOptions;
   const enc = widget.encoding ?? {};
@@ -472,7 +482,7 @@ export const MatrixRenderer: WidgetRenderer = ({ widget, frame, variables, setVa
             <th scope="col">{enc.rows?.title ?? rowsField}</th>
             {p.columns.map((c) => (
               <th key={String(c)} scope="col" className="tauler-num">
-                {multiColumn ? formatCell(c) : (enc.values?.title ?? valuesField)}
+                {multiColumn ? valueText(c, theme.labels) : (enc.values?.title ?? valuesField)}
               </th>
             ))}
             {totals && multiColumn && (
@@ -494,10 +504,10 @@ export const MatrixRenderer: WidgetRenderer = ({ widget, frame, variables, setVa
                 <th scope="row">
                   {select ? (
                     <button type="button" className="tauler-matrix-row" onClick={select}>
-                      {formatCell(r)}
+                      {valueText(r, theme.labels)}
                     </button>
                   ) : (
-                    formatCell(r)
+                    valueText(r, theme.labels)
                   )}
                 </th>
                 {p.columns.map((c) => {
@@ -584,9 +594,55 @@ export const TextRenderer: WidgetRenderer = ({ widget }) => {
 
 interface SlicerOptions {
   variable?: string;
-  style?: "list" | "dropdown" | "buttons" | "date-range";
+  style?: "list" | "dropdown" | "buttons" | "date-range" | "number-range";
   endVariable?: string;
   showAll?: boolean;
+  showCounts?: boolean;
+  presets?: boolean;
+}
+
+export const DATE_PRESETS = {
+  "last-7-days": "Last 7 days",
+  "last-30-days": "Last 30 days",
+  "month-to-date": "This month",
+  "quarter-to-date": "Quarter to date",
+  "year-to-date": "Year to date",
+  "last-12-months": "Last 12 months",
+} as const;
+
+export type DatePreset = keyof typeof DATE_PRESETS;
+
+/** Local calendar date as YYYY-MM-DD (Date normalizes day/month overflow). */
+function isoDate(y: number, m: number, d: number): string {
+  const date = new Date(y, m, d);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** [from, to] for a relative period ending today (inclusive), in the viewer's local time. */
+export function relativeRange(preset: DatePreset, today = new Date()): [string, string] {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  const d = today.getDate();
+  const from = {
+    "last-7-days": () => isoDate(y, m, d - 6),
+    "last-30-days": () => isoDate(y, m, d - 29),
+    "month-to-date": () => isoDate(y, m, 1),
+    "quarter-to-date": () => isoDate(y, m - (m % 3), 1),
+    "year-to-date": () => isoDate(y, 0, 1),
+    "last-12-months": () => isoDate(y - 1, m, d + 1),
+  }[preset]();
+  return [from, isoDate(y, m, d)];
+}
+
+/** Rows per distinct value, keyed like distinctValues. */
+function valueCounts(values: readonly unknown[] | undefined): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const v of values ?? []) {
+    const key = `${typeof v}:${String(v)}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /** Distinct values of a column, sorted (numbers numerically, the rest as text); nulls only if asked. */
@@ -608,7 +664,13 @@ function distinctValues(values: readonly unknown[] | undefined, keepNull = false
  * Sets a report variable from a dataset field's distinct values. Multi-value variables (the
  * current value is a list) toggle values; single ones replace. "All" clears the selection.
  */
-export const SlicerRenderer: WidgetRenderer = ({ widget, frame, variables, setVariable }) => {
+export const SlicerRenderer: WidgetRenderer = ({
+  widget,
+  frame,
+  theme,
+  variables,
+  setVariable,
+}) => {
   const o = (widget.options ?? {}) as SlicerOptions;
   const variable = o.variable;
   if (!variable) return <p className="tauler-empty tauler-incomplete">Choose a variable</p>;
@@ -621,6 +683,11 @@ export const SlicerRenderer: WidgetRenderer = ({ widget, frame, variables, setVa
   const pick = (value: JsonValue) => set(toggledValue(current, value, multiple));
   const showAll = o.showAll !== false;
   const disabled = !setVariable;
+  const counts = o.showCounts && field && frame ? valueCounts(frame.columns[field]) : undefined;
+  const text = (v: JsonValue) => {
+    const n = counts?.get(`${typeof v}:${String(v)}`);
+    return n === undefined ? valueText(v, theme.labels) : `${valueText(v, theme.labels)} (${n})`;
+  };
 
   if (o.style === "date-range") {
     const end = o.endVariable;
@@ -639,11 +706,75 @@ export const SlicerRenderer: WidgetRenderer = ({ widget, frame, variables, setVa
         </label>
       );
     };
+    const from = variables?.[variable];
+    const to = end ? variables?.[end] : undefined;
+    const active = (Object.keys(DATE_PRESETS) as DatePreset[]).find((p) => {
+      const [a, b] = relativeRange(p);
+      return from === a && (!end || to === b);
+    });
     return (
       <fieldset className="tauler-slicer tauler-slicer-range" aria-label={label}>
+        {o.presets && (
+          <select
+            className="tauler-slicer-select"
+            aria-label={`${label}: period`}
+            disabled={disabled}
+            value={active ?? ""}
+            onChange={(e) => {
+              const preset = e.currentTarget.value as DatePreset | "";
+              const [a, b] = preset ? relativeRange(preset) : [null, null];
+              setVariable?.(variable, a);
+              if (end) setVariable?.(end, b);
+            }}
+          >
+            <option value="">{active || isUnset(from) ? "All dates" : "Custom"}</option>
+            {(Object.entries(DATE_PRESETS) as [DatePreset, string][]).map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
         {input(variable, "From")}
         {end ? (
           input(end, "To")
+        ) : (
+          <span className="tauler-empty tauler-incomplete">Choose an end variable</span>
+        )}
+      </fieldset>
+    );
+  }
+
+  if (o.style === "number-range") {
+    const end = o.endVariable;
+    const range = field && frame ? numericRange(frame.columns[field]) : undefined;
+    const input = (id: string, which: string, hint: number | undefined) => {
+      const value = variables?.[id];
+      return (
+        <label>
+          <span>{which}</span>
+          <input
+            type="number"
+            aria-label={`${label}: ${which.toLowerCase()}`}
+            disabled={disabled}
+            placeholder={hint !== undefined && Number.isFinite(hint) ? String(hint) : undefined}
+            defaultValue={typeof value === "number" ? String(value) : ""}
+            key={String(value)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onBlur={(e) => {
+              const n = e.currentTarget.valueAsNumber;
+              const next = Number.isFinite(n) ? n : null;
+              if (next !== (value ?? null)) setVariable?.(id, next);
+            }}
+          />
+        </label>
+      );
+    };
+    return (
+      <fieldset className="tauler-slicer tauler-slicer-range" aria-label={label}>
+        {input(variable, "Min", range?.min)}
+        {end ? (
+          input(end, "Max", range?.max)
         ) : (
           <span className="tauler-empty tauler-incomplete">Choose an end variable</span>
         )}
@@ -694,7 +825,7 @@ export const SlicerRenderer: WidgetRenderer = ({ widget, frame, variables, setVa
         {showAll && !multiple && <option value="">All</option>}
         {values.map((v, i) => (
           <option key={String(v)} value={String(i)}>
-            {String(v)}
+            {text(v)}
           </option>
         ))}
       </select>
@@ -722,7 +853,7 @@ export const SlicerRenderer: WidgetRenderer = ({ widget, frame, variables, setVa
           disabled={disabled}
           onClick={() => pick(v)}
         >
-          {String(v)}
+          {text(v)}
         </button>
       ))}
     </fieldset>

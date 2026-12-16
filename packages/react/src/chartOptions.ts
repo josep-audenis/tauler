@@ -6,7 +6,7 @@ import {
   type Widget,
 } from "@tauler/core";
 import { aggregateValues, type DataFrame, type LogicalType } from "@tauler/data";
-import { formatNumber, type ResolvedTheme } from "./format.js";
+import { formatNumber, type ResolvedTheme, type ValueLabels, valueText } from "./format.js";
 
 /**
  * Translation from Tauler's portable widget description to ECharts options. Pure (no DOM), so it
@@ -140,14 +140,19 @@ function seriesColor(
 }
 
 /** Group rows into series by the `series` channel (or one series named after y). */
-function splitSeries(widget: Widget, frame: DataFrame, rowValue: (i: number) => unknown[]) {
+function splitSeries(
+  widget: Widget,
+  frame: DataFrame,
+  rowValue: (i: number) => unknown[],
+  labels: ValueLabels,
+) {
   const seriesField = widget.encoding?.series?.field;
   const groups = seriesField ? (frame.columns[seriesField] ?? []) : [];
   const fallback = widget.encoding?.y?.title ?? widget.encoding?.y?.field ?? "value";
   const order: string[] = [];
   const points = new Map<string, unknown[][]>();
   for (let i = 0; i < frame.rowCount; i++) {
-    const name = seriesField ? String(groups[i] ?? "null") : fallback;
+    const name = seriesField ? valueText(groups[i], labels) : fallback;
     let list = points.get(name);
     if (!list) {
       list = [];
@@ -184,8 +189,8 @@ export function cartesianOption(
     kind === "line"
       ? encodingType(widget, "x", frame) === "temporal"
       : widget.encoding?.x?.type === "temporal";
-  const groups = splitSeries(widget, frame, (i) => [xs[i], ys[i]]);
-  const categories = temporal ? undefined : [...new Set(xs.map((x) => String(x)))];
+  const groups = splitSeries(widget, frame, (i) => [xs[i], ys[i]], theme.labels);
+  const categories = temporal ? undefined : [...new Set(xs.map((x) => valueText(x, theme.labels)))];
   const stacked = kind === "line" ? options.line?.stacked : options.bars?.stacked;
   const labels = options.dataLabels;
 
@@ -196,7 +201,10 @@ export function cartesianOption(
       // Several rows for one category sum, like a pivot would.
       const sums = new Map<string, number>();
       for (const [x, y] of points)
-        if (typeof y === "number") sums.set(String(x), (sums.get(String(x)) ?? 0) + y);
+        if (typeof y === "number") {
+          const key = valueText(x, theme.labels);
+          sums.set(key, (sums.get(key) ?? 0) + y);
+        }
       data = (categories ?? []).map((c) => {
         const value = sums.get(c) ?? null;
         const opacity = dimmed(selection, "x", c);
@@ -286,13 +294,16 @@ export function comboOption(
   const options = (widget.options ?? {}) as CartesianOptions;
   const enc = widget.encoding ?? {};
   const xs = frame.columns[enc.x?.field ?? ""] ?? [];
-  const categories = [...new Set(xs.map((x) => String(x)))];
+  const categories = [...new Set(xs.map((x) => valueText(x, theme.labels)))];
   const sums = (field: string | undefined) => {
     const ys = frame.columns[field ?? ""] ?? [];
     const totals = new Map<string, number>();
     xs.forEach((x, i) => {
       const y = ys[i];
-      if (typeof y === "number") totals.set(String(x), (totals.get(String(x)) ?? 0) + y);
+      if (typeof y === "number") {
+        const key = valueText(x, theme.labels);
+        totals.set(key, (totals.get(key) ?? 0) + y);
+      }
     });
     return categories.map((c) => totals.get(c) ?? null);
   };
@@ -369,7 +380,7 @@ export function scatterOption(
     : 1;
   const baseSize = options.points?.size ?? 10;
   const temporal = encodingType(widget, "x", frame) === "temporal";
-  const groups = splitSeries(widget, frame, (i) => [xs[i], ys[i], sizes?.[i]]);
+  const groups = splitSeries(widget, frame, (i) => [xs[i], ys[i], sizes?.[i]], theme.labels);
   const series = groups.map(({ name, points }, index) => ({
     name,
     type: "scatter",
@@ -436,7 +447,7 @@ export function pieOption(
   const sums = new Map<string, number>();
   for (let i = 0; i < frame.rowCount; i++) {
     const v = values[i];
-    const key = String(categories[i]);
+    const key = valueText(categories[i], theme.labels);
     if (typeof v === "number") sums.set(key, (sums.get(key) ?? 0) + v);
   }
   const data = [...sums].map(([name, value], index) => ({

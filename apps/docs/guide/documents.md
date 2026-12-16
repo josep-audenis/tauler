@@ -73,6 +73,28 @@ variable, and an empty date skips its filter:
 Dates compare as text, so the end is inclusive for date fields; for timestamps, filter on a
 calculated date field.
 
+With `"presets": true` the date range also offers relative periods: last 7 and 30 days, this
+month, quarter to date, year to date and the last 12 months. Each sets both dates from today's
+date when it is picked, in the viewer's time zone; the dates do not move on their own later.
+
+A **number range** (`style: "number-range"`) works the same way with two `number` variables and
+`gte` / `lte` filters. Its inputs apply on Enter or when they lose focus. With a field, they show
+the field's lowest and highest values as hints.
+
+A list, buttons or dropdown slicer with `"showCounts": true` shows how many rows of its dataset
+have each value, e.g. "North (12)". Point it at a dataset that is not filtered by its own
+variable, or the counts shrink to the selection. Slicers do not list empty values.
+
+**Value labels.** `theme.labels` sets how empty and true/false values read, everywhere text is
+shown: table cells, matrix headers, chart categories and series, slicers. The defaults are `—` for
+empty table cells, `(Blank)` elsewhere, and `true` / `false`:
+
+```json
+"theme": { "mode": "light", "labels": { "empty": "(No owner)", "true": "Yes", "false": "No" } }
+```
+
+Labels change only the text: clicks and slicers still set the raw value (`true`, not `"Yes"`).
+
 Charts with a click interaction dim what is not selected; matrix row headers set the variable
 when the click channel is `rows`.
 

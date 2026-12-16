@@ -10,6 +10,7 @@ import {
   DIMMED,
   pieOption,
   pivot,
+  relativeRange,
   resolveTheme,
 } from "./index.js";
 
@@ -221,6 +222,35 @@ describe("matrix and date-range slicer in a report", () => {
     await waitFor(() => expect(totalRow()).toBe("Total3030"));
     fireEvent.change(screen.getByLabelText("Period: from"), { target: { value: "" } });
     await waitFor(() => expect(totalRow()).toBe("Total15030180"));
+  });
+
+  it("sets both ends from a date preset in one change", async () => {
+    const { dash, provider } = report();
+    const res = dash.transaction([
+      {
+        type: "widget.update",
+        payload: {
+          id: "period",
+          changes: {
+            options: { style: "date-range", variable: "from", endVariable: "to", presets: true },
+          },
+        },
+      },
+    ]);
+    if (!res.ok) throw new Error(JSON.stringify(res.errors));
+    const seen: Record<string, unknown>[] = [];
+    render(
+      <DashboardViewer
+        document={dash.document}
+        provider={provider}
+        onVariablesChange={(values) => seen.push(values)}
+      />,
+    );
+    fireEvent.change(await screen.findByLabelText("Period: period"), {
+      target: { value: "month-to-date" },
+    });
+    const [from, to] = relativeRange("month-to-date");
+    await waitFor(() => expect(seen.at(-1)).toMatchObject({ from, to }));
   });
 
   it("sets the click variable from a row header", async () => {
