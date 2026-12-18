@@ -28,6 +28,6 @@ features:
 ---
 
 ::: warning Early development
-Tauler is v0.8. Packages are on npm under `@tauler/*`, and APIs may still change between minor
+Tauler is v0.9. Packages are on npm under `@tauler/*`, and APIs may still change between minor
 versions.
 :::
