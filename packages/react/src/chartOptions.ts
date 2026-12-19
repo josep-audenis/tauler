@@ -3,10 +3,11 @@ import {
   type EncodingType,
   matchColorRule,
   type NumberFormat,
+  scaleColor,
   type Widget,
 } from "@tauler/core";
 import { aggregateValues, type DataFrame, type LogicalType } from "@tauler/data";
-import { formatNumber, type ResolvedTheme, type ValueLabels, valueText } from "./format.js";
+import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
 
 /**
  * Translation from Tauler's portable widget description to ECharts options. Pure (no DOM), so it
@@ -571,6 +572,88 @@ export function funnelOption(
           },
         },
         itemStyle: { borderWidth: 0 },
+      },
+    ],
+  };
+}
+
+interface TreemapOptions {
+  labels?: { show?: boolean; content?: "category" | "value" | "all" };
+  format?: NumberFormat;
+  seriesColors?: Record<string, string>;
+  tooltip?: boolean;
+}
+
+/** Treemap: rectangles per `category`, or per `detail` grouped under a header for its category. */
+export function treemapOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as TreemapOptions;
+  const enc = widget.encoding ?? {};
+  const values = frame.columns[enc.value?.field ?? ""] ?? [];
+  const details = enc.detail ? (frame.columns[enc.detail.field] ?? []) : undefined;
+  const tree = new Map<string, Map<string, number>>();
+  (frame.columns[enc.category?.field ?? ""] ?? []).forEach((value, i) => {
+    const v = values[i];
+    const category = valueText(value, theme.labels);
+    const leaves = tree.get(category) ?? new Map<string, number>();
+    tree.set(category, leaves);
+    const leaf = details ? valueText(details[i], theme.labels) : category;
+    if (typeof v === "number") leaves.set(leaf, (leaves.get(leaf) ?? 0) + v);
+  });
+  const content = options.labels?.content ?? "all";
+  const groups = [...tree].flatMap(([category, leaves], index) => {
+    const color = seriesColor(category, index, options, theme);
+    const children = [...leaves]
+      .filter(([, value]) => value > 0)
+      .map(([leaf, value]) => {
+        const off = dimmed(selection, "category", category) ?? dimmed(selection, "detail", leaf);
+        // Treemaps apply opacity to labels only, so blend the rectangle into the background.
+        const fill =
+          (off && scaleColor(off, { min: theme.surface, max: color }, { min: 0, max: 1 })) || color;
+        return {
+          name: details ? `${category} › ${leaf}` : category,
+          value,
+          channels: details ? { category, detail: leaf } : { category },
+          itemStyle: { color: fill, ...(off ? { opacity: off } : {}) },
+          label: {
+            color: textOn(fill),
+            formatter: [
+              ...(content === "value" ? [] : [leaf]),
+              ...(content === "category" ? [] : [formatNumber(value, options.format)]),
+            ].join("\n"),
+          },
+        };
+      });
+    return children.length ? [{ name: category, channels: { category }, children }] : [];
+  });
+  return {
+    ...base(theme),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "item",
+      confine: true,
+      valueFormatter: (value: unknown) => formatNumber(value, options.format),
+    },
+    series: [
+      {
+        type: "treemap",
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        roam: false,
+        nodeClick: false,
+        breadcrumb: { show: false },
+        data: details ? groups : groups.flatMap((g) => g.children),
+        label: { show: options.labels?.show ?? true },
+        upperLabel: { show: details !== undefined, color: theme.text, height: 22 },
+        itemStyle: { borderColor: theme.surface, gapWidth: 2 },
+        // The root would draw an empty header.
+        levels: [{ upperLabel: { show: false } }],
       },
     ],
   };

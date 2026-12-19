@@ -28,9 +28,10 @@ import {
   gaugeOption,
   pieOption,
   scatterOption,
+  treemapOption,
 } from "./chartOptions.js";
 import { type ChartClick, EChart } from "./EChart.js";
-import { formatNumber, type ResolvedTheme, type ValueLabels, valueText } from "./format.js";
+import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
 
 export interface WidgetRendererProps {
   id: string;
@@ -81,8 +82,10 @@ function chartClick(
   const field = click ? widget.encoding?.[click.channel]?.field : undefined;
   if (!click || !field || !frame || !setVariable) return undefined;
   return (point) => {
-    const text =
-      click.channel === "series"
+    const channels = (point.data as { channels?: Record<string, string> } | undefined)?.channels;
+    const text = channels
+      ? channels[click.channel]
+      : click.channel === "series"
         ? point.seriesName
         : (point.name ?? (Array.isArray(point.value) ? String(point.value[0]) : undefined));
     if (text === undefined) return;
@@ -145,6 +148,7 @@ export const ComboChartRenderer = chartRenderer(comboOption);
 export const ScatterChartRenderer = chartRenderer(scatterOption);
 export const PieChartRenderer = chartRenderer(pieOption);
 export const FunnelChartRenderer = chartRenderer(funnelOption);
+export const TreemapRenderer = chartRenderer(treemapOption);
 export const GaugeRenderer = chartRenderer(gaugeOption);
 
 interface KpiOptions {
@@ -331,15 +335,6 @@ interface TableOptions {
   columnFormats?: Record<string, NumberFormat>;
   conditionalColors?: Record<string, ColorRule[]>;
   colorScales?: Record<string, ColorScale>;
-}
-
-/** Text colour readable on a #rrggbb background: whichever of white or dark text has more WCAG contrast (crossover near luminance 0.2). */
-export function textOn(background: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = Number.parseInt(background.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) < 0.2 ? "#ffffff" : "#1d2026";
 }
 
 function numericRange(values: readonly unknown[] | undefined) {
@@ -974,6 +969,7 @@ export const builtinRenderers: WidgetRenderers = {
   "scatter-chart": ScatterChartRenderer,
   "pie-chart": PieChartRenderer,
   "funnel-chart": FunnelChartRenderer,
+  treemap: TreemapRenderer,
   kpi: KpiRenderer,
   table: TableRenderer,
   matrix: MatrixRenderer,

@@ -5,7 +5,14 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChartClick } from "./EChart.js";
 import { createChart } from "./echartsRuntime.js";
-import { DashboardViewer, DIMMED, formatNumber, funnelOption, resolveTheme } from "./index.js";
+import {
+  DashboardViewer,
+  DIMMED,
+  formatNumber,
+  funnelOption,
+  resolveTheme,
+  treemapOption,
+} from "./index.js";
 
 /** Props of the last chart rendered: jsdom has no layout, so tests call its click handler. */
 const chart: { option?: Record<string, unknown>; onClick?: ((p: ChartClick) => void) | undefined } =
@@ -199,5 +206,126 @@ describe("funnel chart", () => {
     cleanup();
     view({ ...funnel, encoding: { ...funnel.encoding, value: { field: "nope" } } }, deals);
     await waitFor(() => expect(document.body.textContent).toContain('"nope"'));
+  });
+});
+
+describe("treemap", () => {
+  const one = {
+    type: "treemap",
+    encoding: { category: { field: "family" }, value: { field: "revenue" } },
+  };
+  const two = { ...one, encoding: { ...one.encoding, detail: { field: "product" } } };
+  const rows = [
+    { family: "Office", product: "Basic", revenue: 30 },
+    { family: "Tech", product: "Basic", revenue: 50 },
+    { family: "Office", product: "Pro", revenue: 10 },
+    { family: "Office", product: "Basic", revenue: 5 },
+  ];
+  interface Leaf {
+    name: string;
+    value: number;
+    channels: Record<string, string>;
+    itemStyle: { color: string; opacity?: number };
+    label: { formatter: string };
+  }
+  const data = (option: Record<string, unknown>) =>
+    (option.series as [{ data: (Leaf & { children?: Leaf[] })[] }])[0].data;
+
+  it("validates its channels and options", () => {
+    const bad = validateWidgetConfig(
+      "t",
+      { type: "treemap", dataset: "d", options: { labels: { content: "html" } } },
+      builtinWidgets,
+    );
+    expect(bad.map((i) => i.code)).toEqual([
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+      "INVALID_OPTION",
+    ]);
+  });
+
+  it("sums one level of categories", () => {
+    const option = treemapOption(one, fromRows(rows), light);
+    expect(data(option).map((d) => [d.name, d.value, d.label.formatter, d.children])).toEqual([
+      ["Office", 45, `Office\n${num(45)}`, undefined],
+      ["Tech", 50, `Tech\n${num(50)}`, undefined],
+    ]);
+    expect(draw(option)).toContain("Office");
+  });
+
+  it("splits categories into details in the category's colour, keeping equal names apart", () => {
+    const widget = { ...two, options: { seriesColors: { Tech: "#ffff00" } } };
+    const option = treemapOption(widget, fromRows(rows), light);
+    const [office, tech] = data(option);
+    expect(office?.children?.map((d) => [d.name, d.value, d.itemStyle.color])).toEqual([
+      ["Office › Basic", 35, light.palette[0]],
+      ["Office › Pro", 10, light.palette[0]],
+    ]);
+    expect(tech?.children?.map((d) => [d.name, d.value, d.itemStyle.color])).toEqual([
+      ["Tech › Basic", 50, "#ffff00"],
+    ]);
+    const svg = draw(option);
+    for (const text of ["Office", "Tech", "Basic", "Pro"]) expect(svg).toContain(`>${text}<`);
+  });
+
+  it("writes labels in a colour readable on short hex colours", () => {
+    const palette = { ...light, palette: ["#00f", "#ff0"] };
+    const option = treemapOption(one, fromRows(rows), palette);
+    expect(data(option).map((d) => d.label)).toMatchObject([
+      { color: "#ffffff" },
+      { color: "#1d2026" },
+    ]);
+  });
+
+  it("labels empty categories and leaves out what has no area", () => {
+    const option = treemapOption(
+      two,
+      fromRows([
+        { family: null, product: true, revenue: 5 },
+        { family: null, product: "Refund", revenue: -5 },
+        { family: "None", product: "Nothing", revenue: null },
+      ]),
+      light,
+    );
+    expect(data(option).map((d) => [d.name, d.children?.map((c) => c.label.formatter)])).toEqual([
+      ["(None)", [`Yes\n${num(5)}`]],
+    ]);
+    expect(draw(option)).toContain("(None)");
+  });
+
+  it("dims and sets either level on click", async () => {
+    for (const [channel, value, opacities, faded] of [
+      ["category", "Office", [undefined, undefined, DIMMED], "#f6d7c4"],
+      ["detail", "Basic", [undefined, DIMMED, undefined], "#c4d4f3"],
+    ] as const) {
+      const picked = view(
+        { ...two, interactions: { click: { variable: "picked", channel } } },
+        rows,
+      );
+      await screen.findByText("chart");
+      const leaf = data(chart.option ?? {})[0]?.children?.[0];
+      act(() => chart.onClick?.({ name: leaf?.name ?? "", data: leaf }));
+      expect(picked.at(-1)).toBe(value);
+      expect(
+        data(chart.option ?? {}).flatMap((g) => g.children?.map((c) => c.itemStyle.opacity)),
+      ).toEqual(opacities);
+      expect(draw(chart.option ?? {})).toContain(`fill="${faded}"`);
+      cleanup();
+    }
+  });
+
+  it("does nothing when a category header is clicked but the channel is detail", async () => {
+    const picked = view(
+      { ...two, interactions: { click: { variable: "picked", channel: "detail" } } },
+      rows,
+    );
+    await screen.findByText("chart");
+    act(() => chart.onClick?.({ name: "Office", data: data(chart.option ?? {})[0] }));
+    expect(picked).toEqual([]);
+  });
+
+  it("says so when there is no data", async () => {
+    view(one, rows, true);
+    expect(await screen.findByText("No data")).toBeTruthy();
   });
 });
