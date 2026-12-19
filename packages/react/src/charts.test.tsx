@@ -465,6 +465,7 @@ describe("heatmap", () => {
     const none = build([{ day: "Mon", hour: 9, visits: null }], { aggregate: "avg" });
     expect(none.series[0].data).toEqual([]);
     expect(draw(none)).not.toMatch(/NaN|Infinity/);
+    expect(none.visualMap.inRange).toEqual(equal.visualMap.inRange);
   });
 
   it("sets the raw row or column of a clicked cell and dims the rest", async () => {

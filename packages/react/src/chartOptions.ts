@@ -712,7 +712,9 @@ export function heatmapOption(
     [...byColumn].flatMap(([column, cell]) => {
       const value = aggregateValues(cell, options.aggregate ?? "sum");
       const x = columnIndex.get(column);
-      return typeof value === "number" ? [{ row, column, x, y, value }] : [];
+      return typeof value === "number" && Number.isFinite(value)
+        ? [{ row, column, x, y, value }]
+        : [];
     }),
   );
 
@@ -731,7 +733,7 @@ export function heatmapOption(
   let low = scale.minValue ?? range.min;
   let high = scale.maxValue ?? range.max;
   // A scale may run from a high value to a low one; the legend needs its lowest value first.
-  if (low > high) {
+  if (cells.length && low > high) {
     [low, high] = [high, low];
     stops.reverse();
   }
