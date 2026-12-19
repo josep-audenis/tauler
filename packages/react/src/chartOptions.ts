@@ -739,24 +739,31 @@ interface WaterfallStep {
   to: number;
 }
 
+/** 0.1 + 0.2 - 0.3 is not quite zero: without this it is drawn as a change and reads "-0". */
+const settle = (sum: number, largest: number) => (Math.abs(sum) < largest * 1e-12 ? 0 : sum);
+
 /** Steps in data order, each from where the last one ended. */
 function waterfallSteps(widget: Widget, frame: DataFrame, labels: ValueLabels) {
   const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
-  const changes = new Map<string, number | undefined>();
+  // The sum of each step, undefined without a number, and the largest size it went through.
+  const sums = new Map<string, { sum: number | undefined; largest: number }>();
   (frame.columns[widget.encoding?.category?.field ?? ""] ?? []).forEach((category, i) => {
     const name = valueText(category, labels);
     const v = values[i];
-    const sum = changes.get(name);
-    changes.set(name, isNumber(v) ? (sum ?? 0) + v : sum);
+    const { sum, largest } = sums.get(name) ?? { sum: undefined, largest: 0 };
+    const next = isNumber(v) ? (sum ?? 0) + v : sum;
+    sums.set(name, {
+      sum: next,
+      largest: Math.max(largest, isNumber(v) ? Math.abs(v) : 0, Math.abs(next ?? 0)),
+    });
   });
   let total = 0;
   let largest = 0;
-  const steps = [...changes].map(([name, change]): WaterfallStep => {
+  const steps = [...sums].map(([name, step]): WaterfallStep => {
     const from = total;
-    largest = Math.max(largest, Math.abs(from), Math.abs(change ?? 0));
-    total += change ?? 0;
-    // 0.1 + 0.2 - 0.3 is not quite zero, and would read as "-0" when just below it.
-    if (Math.abs(total) < largest * 1e-12) total = 0;
+    const change = step.sum === undefined ? undefined : settle(step.sum, step.largest);
+    largest = Math.max(largest, Math.abs(from), step.largest);
+    total = settle(total + (change ?? 0), largest);
     return { name, change, from, to: total };
   });
   return { steps, total };

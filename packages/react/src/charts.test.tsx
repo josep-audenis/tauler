@@ -1242,20 +1242,6 @@ describe("histogram", () => {
     view({ ...ages, options: { width: 0.0001 } }, people);
     expect(await screen.findByText(/Ranges of width 0.0001 are too narrow/)).toBeTruthy();
   });
-
-  it("says so when the row limit cut the data, even if the provider only reports it", async () => {
-    const dash = createDashboard();
-    dash.transaction([
-      { type: "source.add", payload: { id: "mem", adapter: "memory" } },
-      { type: "dataset.add", payload: { id: "d", source: "mem" } },
-      { type: "widget.add", payload: { id: "w", ...ages, dataset: "d" } },
-    ]);
-    const provider = {
-      runDataset: async () => ({ ok: true as const, frame: fromRows(people), truncated: true }),
-    };
-    render(<DashboardViewer document={dash.document} provider={provider} />);
-    expect(await screen.findByText(/^The row limit was reached/)).toBeTruthy();
-  });
 });
 
 describe("waterfall chart", () => {
@@ -1371,6 +1357,87 @@ describe("waterfall chart", () => {
       ["c", -0.3],
     ];
     expect(build(decimals).series[0].data.at(-1)?.[3]).toBe(0);
+
+    // The same inside one step, alone or after others.
+    const refunds: [string, number][] = [
+      ["r", 0.3],
+      ["r", -0.1],
+      ["r", -0.2],
+    ];
+    expect(build(refunds).series[0].data.map((d) => d.slice(2))).toEqual([
+      [0, 0],
+      [null, 0],
+    ]);
+    const after = build([["a", 5], ...refunds], { dataLabels: { show: true } });
+    expect(after.series[0].data[1]?.slice(2)).toEqual([0, 5]);
+    expect(after.series[1].label.formatter({ dataIndex: 1 })).toBe(num(0));
+    // A small step beside a large balance is still a change.
+    const small = build([
+      ["a", 1e10],
+      ["b", 0.001],
+    ]);
+    expect(small.series[0].data[1]?.[2]).toBe(0.001);
+  });
+
+  it("draws each bar from where the last one ended", () => {
+    const bars = { riseColor: "#0000aa", fallColor: "#0000ab", totalColor: "#0000ac" };
+    const svg = draw(
+      build(
+        [
+          ["a", 50],
+          ["b", -120],
+          ["c", -60],
+          ["d", 100],
+        ],
+        { bars },
+      ) as unknown as Record<string, unknown>,
+    );
+    // Top and bottom of each bar with its line, which is drawn inside it. One that crosses zero is two boxes.
+    const ends: number[][] = [];
+    for (const [, y, height, line, index] of svg.matchAll(
+      /<path d="M[\d.]+ ([\d.]+)l[\d.]+ 0l0 (-?[\d.]+)[^>]*?fill="#[^"]+"( stroke=)?[^>]*?data_index="(\d+)"/g,
+    )) {
+      const inset = line ? 0.75 : 0;
+      const [a, b] = [Number(y), Number(y) + Number(height)];
+      const box = a === b ? [] : [Math.max(a, b) + inset, Math.min(a, b) - inset];
+      ends[Number(index)] = [...(ends[Number(index)] ?? []), ...box];
+    }
+    const drawn = ends.map((ys) => [Math.max(...ys), Math.min(...ys)]);
+    const [zero = 0, fifty = 0] = drawn[0] ?? [];
+    const y = (value: number) => zero - (value * (zero - fifty)) / 50;
+    const expected = [
+      [0, 50],
+      [-70, 50],
+      [-130, -70],
+      [-130, -30],
+      [-30, 0],
+    ];
+    expect(drawn).toHaveLength(expected.length);
+    expected.forEach(([low = 0, high = 0], i) => {
+      expect(Math.abs((drawn[i]?.[0] ?? 0) - y(low))).toBeLessThan(0.5);
+      expect(Math.abs((drawn[i]?.[1] ?? 0) - y(high))).toBeLessThan(0.5);
+    });
+  });
+
+  it("shows the change and the running total once, and a zero step in grey, labelled on top", () => {
+    const option = build(
+      [
+        ["a", 0],
+        ["b", -4],
+      ],
+      { dataLabels: { show: true } },
+    );
+    expect(option.series[0]).toMatchObject({
+      dimensions: ["step", "start", "Change", "Running total"],
+      encode: { tooltip: [2, 3] },
+    });
+    const parts = option.series.slice(1) as [Part, Part];
+    for (const part of parts) expect(part).toMatchObject({ tooltip: { show: false } });
+    expect(parts[0].data[0]?.itemStyle.borderColor).toBe(light.mutedText);
+    expect(parts.map((part) => part.data.map((b) => b.label.show))).toEqual([
+      [true, false, false],
+      [false, true, true],
+    ]);
   });
 
   it("tells rises, falls and the total apart by fill, not only by colour", () => {
@@ -1444,6 +1511,33 @@ describe("waterfall chart", () => {
     view(waterfall, rowsOf([["a", null]]));
     expect(await screen.findByText("No row has a number to show")).toBeTruthy();
   });
+});
+
+describe("charts that need every row", () => {
+  const widgets: Widget[] = [
+    { type: "histogram", encoding: { value: { field: "age" } } },
+    { type: "waterfall-chart", encoding: { category: { field: "team" }, value: { field: "age" } } },
+  ];
+  it.each(widgets)(
+    "$type: says so when the row limit cut the data, even if the provider only reports it",
+    async (widget) => {
+      const dash = createDashboard();
+      dash.transaction([
+        { type: "source.add", payload: { id: "mem", adapter: "memory" } },
+        { type: "dataset.add", payload: { id: "d", source: "mem" } },
+        { type: "widget.add", payload: { id: "w", ...widget, dataset: "d" } },
+      ]);
+      const provider = {
+        runDataset: async () => ({
+          ok: true as const,
+          frame: fromRows([{ team: "a", age: 3 }]),
+          truncated: true,
+        }),
+      };
+      render(<DashboardViewer document={dash.document} provider={provider} />);
+      expect(await screen.findByText(/^The row limit was reached/)).toBeTruthy();
+    },
+  );
 });
 
 describe("pie chart", () => {

@@ -274,6 +274,7 @@ export const WaterfallChartRenderer: WidgetRenderer = (props) => {
           </>
         )}
         {empty > 0 && <span>{rowsText(empty)} without a number</span>}
+        <TruncatedNote frame={frame} />
       </div>
     </div>
   );

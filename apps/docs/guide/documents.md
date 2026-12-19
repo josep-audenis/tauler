@@ -150,10 +150,10 @@ ended, in the order of the data, and a last bar shows the total.
 - Rows of one step are summed, at its first place in the data. Sort the dataset to change the order.
 - **Rises are hollow, falls filled and the total striped**, so colour is not needed to tell them apart, and the
   labels of rises start with a plus. `bars.riseColor`, `fallColor` and `totalColor` change the colours. In bars a few
-  pixels wide the fill is hard to see; whether a bar goes up or down from the one before still tells.
+  pixels wide or high the fill is hard to see; show `dataLabels` when steps are small next to the balance.
 - The running total can cross zero and be negative. The tooltip has the change and the running total.
 - A step without any number keeps its place, without a bar, and changes nothing. Rows without a number are
-  counted under the chart.
+  counted under the chart, and a note says when the dataset was cut at the engine's row limit.
 - `"total": { "show": false }` removes the last bar. Subtotals between steps are not supported.
 
 A click sets the step; clicking the total does nothing.
