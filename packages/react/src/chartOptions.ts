@@ -705,6 +705,181 @@ export function funnelOption(
   };
 }
 
+interface WaterfallOptions {
+  total?: { show?: boolean; label?: string };
+  bars?: { riseColor?: string; fallColor?: string; totalColor?: string };
+  xAxis?: Axis;
+  yAxis?: Axis;
+  dataLabels?: CartesianOptions["dataLabels"];
+  tooltip?: boolean;
+}
+
+export function waterfallColors(widget: Widget, theme: ResolvedTheme) {
+  const { bars } = (widget.options ?? {}) as WaterfallOptions;
+  return {
+    rise: bars?.riseColor ?? "#2f9e77",
+    fall: bars?.fallColor ?? "#d14343",
+    total: bars?.totalColor ?? theme.palette[0] ?? "#3b6fd8",
+  };
+}
+
+interface WaterfallStep {
+  name: string;
+  /** Undefined when no row of the step has a number: the total stays as it was. */
+  change: number | undefined;
+  from: number;
+  to: number;
+}
+
+/** Steps in data order, each from where the last one ended, and the rows without a number. */
+export function waterfallSteps(widget: Widget, frame: DataFrame, labels: ValueLabels) {
+  const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
+  const changes = new Map<string, number | undefined>();
+  let empty = 0;
+  (frame.columns[widget.encoding?.category?.field ?? ""] ?? []).forEach((category, i) => {
+    const name = valueText(category, labels);
+    const v = values[i];
+    const usable = typeof v === "number" && Number.isFinite(v);
+    if (!usable) empty++;
+    changes.set(name, usable ? (changes.get(name) ?? 0) + v : changes.get(name));
+  });
+  let total = 0;
+  let largest = 0;
+  const steps = [...changes].map(([name, change]): WaterfallStep => {
+    const from = total;
+    largest = Math.max(largest, Math.abs(from), Math.abs(change ?? 0));
+    total += change ?? 0;
+    // 0.1 + 0.2 - 0.3 is not quite zero, and would read as "-0" when just below it.
+    if (Math.abs(total) < largest * 1e-12) total = 0;
+    return { name, change, from, to: total };
+  });
+  return { steps, total, empty };
+}
+
+/**
+ * Waterfall: rises are hollow, falls filled and the total striped, so that colour is not all there
+ * is. Each bar is a part above zero and a part below it, stacked on an invisible one that holds it
+ * up and shows the tooltip.
+ */
+export function waterfallOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as WaterfallOptions;
+  const colors = waterfallColors(widget, theme);
+  const { steps, total } = waterfallSteps(widget, frame, theme.labels);
+  const labels = options.dataLabels;
+  const labelText = (v: number) => formatNumber(v, labels?.format ?? { style: "compact" });
+  const bars = steps.map(({ name, change, from, to }) => {
+    const falls = (change ?? 0) < 0;
+    const outline = falls ? colors.fall : change ? colors.rise : theme.mutedText;
+    return {
+      name,
+      change: change ?? null,
+      from,
+      to,
+      empty: change === undefined,
+      text: change === undefined ? "" : `${change > 0 ? "+" : ""}${labelText(change)}`,
+      channels: { category: name } as Record<string, string>,
+      itemStyle: {
+        color: falls ? colors.fall : theme.surface,
+        borderColor: outline,
+        borderWidth: 1.5,
+        ...(dimmed(selection, "category", name) ? { opacity: DIMMED } : {}),
+      } as Record<string, unknown>,
+    };
+  });
+  if (options.total?.show !== false)
+    bars.push({
+      name: options.total?.label || "Total",
+      change: null,
+      from: 0,
+      to: total,
+      empty: false,
+      text: labelText(total),
+      // Not a value of the data: a click on it sets nothing.
+      channels: {},
+      itemStyle: {
+        color: colors.total,
+        decal: {
+          color: theme.surface,
+          dashArrayX: [1, 0],
+          dashArrayY: [2, 5],
+          rotation: -Math.PI / 4,
+        },
+      },
+    });
+  /** The part of every bar on one side of zero. */
+  const part = (below: boolean) => ({
+    type: "bar",
+    stack: "total",
+    barMaxWidth: 80,
+    tooltip: { show: false },
+    data: bars.map(({ from, to, empty, channels, itemStyle }) => {
+      const [low, high] = [Math.min(from, to), Math.max(from, to)];
+      const size = below
+        ? Math.min(low, 0) - Math.min(high, 0)
+        : Math.max(high, 0) - Math.max(low, 0);
+      return {
+        value: empty ? null : size,
+        channels,
+        itemStyle,
+        // A bar on both sides of zero has its label on top.
+        label: { show: (labels?.show ?? false) && below === (high <= 0 && low < 0) },
+      };
+    }),
+    label: {
+      position: below ? "bottom" : "top",
+      color: theme.text,
+      formatter: ({ dataIndex }: { dataIndex: number }) => bars[dataIndex]?.text ?? "",
+    },
+  });
+  const value = widget.encoding?.value;
+  return {
+    ...base(theme),
+    grid: gridOption(false, "top"),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      confine: true,
+      // ECharts passes a missing value as NaN, and asks for the bar as a whole, as an empty list.
+      valueFormatter: (v: unknown) =>
+        Array.isArray(v) ? "" : formatNumber(Number.isNaN(v) ? null : v, options.yAxis?.format),
+    },
+    xAxis: axisOption(
+      { type: "category", data: bars.map((b) => b.name) },
+      options.xAxis,
+      false,
+      theme,
+    ),
+    yAxis: axisOption({ type: "value" }, options.yAxis, true, theme),
+    series: [
+      {
+        name: value?.title ?? value?.field,
+        type: "bar",
+        stack: "total",
+        barMaxWidth: 80,
+        silent: true,
+        itemStyle: { color: "transparent" },
+        dimensions: ["step", "start", "Change", "Running total"],
+        encode: { x: 0, y: 1, tooltip: [2, 3] },
+        // Up to the end of the bar nearest to zero.
+        data: bars.map(({ change, from, to }, i) => [
+          i,
+          from * to <= 0 ? 0 : Math.abs(from) < Math.abs(to) ? from : to,
+          change,
+          to,
+        ]),
+      },
+      part(false),
+      part(true),
+    ],
+  };
+}
+
 interface TreemapOptions {
   labels?: { show?: boolean; content?: "category" | "value" | "all" };
   format?: NumberFormat;

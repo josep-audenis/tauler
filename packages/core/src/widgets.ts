@@ -351,6 +351,58 @@ export const funnelChartWidget: WidgetDefinition = {
   defaultSize: { w: 4, h: 4 },
 };
 
+export const waterfallChartWidget: WidgetDefinition = {
+  type: "waterfall-chart",
+  displayName: "Waterfall chart",
+  description:
+    "How rises and falls, in the order of the data, add up to a total: each bar starts where the last one ended.",
+  requiresDataset: true,
+  channels: {
+    category: {
+      label: "Steps",
+      required: true,
+      description: "One bar per distinct value, in the order the data lists them.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    value: {
+      label: "Change",
+      required: true,
+      description: "Change summed per step: above zero it rises, below zero it falls.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    total: z
+      .strictObject({
+        show: z.boolean().optional().meta({ title: "Show total", description: "Default on." }),
+        label: z
+          .string()
+          .max(100)
+          .optional()
+          .meta({ title: "Label", description: "Default: Total." }),
+      })
+      .optional()
+      .meta({ title: "Total" }),
+    bars: z
+      .strictObject({
+        riseColor: color("Rise colour", "Rises are hollow."),
+        fallColor: color("Fall colour", "Falls are filled."),
+        totalColor: color("Total colour", "The total is striped."),
+      })
+      .optional()
+      .meta({ title: "Bars" }),
+    legend: z
+      .strictObject({ show: z.boolean().optional().meta({ title: "Show legend" }) })
+      .optional()
+      .meta({ title: "Legend" }),
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    dataLabels: DataLabelsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
 export const treemapWidget: WidgetDefinition = {
   type: "treemap",
   displayName: "Treemap",
@@ -983,6 +1035,7 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
       break;
     case "pie-chart":
     case "funnel-chart":
+    case "waterfall-chart":
       title = by(name("value"), name("category"));
       break;
     case "treemap":
@@ -1034,6 +1087,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   scatterChartWidget,
   pieChartWidget,
   funnelChartWidget,
+  waterfallChartWidget,
   treemapWidget,
   heatmapWidget,
   radarChartWidget,

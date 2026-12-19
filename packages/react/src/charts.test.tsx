@@ -28,6 +28,7 @@ import {
   resolveTheme,
   treemapOption,
   type WidgetRendererProps,
+  waterfallOption,
 } from "./index.js";
 
 /** Props of the last chart rendered: jsdom has no layout, so tests call its click handler. */
@@ -1254,6 +1255,194 @@ describe("histogram", () => {
     };
     render(<DashboardViewer document={dash.document} provider={provider} />);
     expect(await screen.findByText(/^The row limit was reached/)).toBeTruthy();
+  });
+});
+
+describe("waterfall chart", () => {
+  const waterfall: Widget = {
+    type: "waterfall-chart",
+    encoding: { category: { field: "step" }, value: { field: "amount" } },
+  };
+  interface Bar {
+    value: number | null;
+    channels: Record<string, string>;
+    itemStyle: { color: string; borderColor: string; opacity?: number; decal?: object };
+    label: { show: boolean };
+  }
+  interface Part {
+    data: Bar[];
+    label: { formatter: (p: { dataIndex: number }) => string };
+  }
+  const read = (option: Record<string, unknown>) =>
+    option as unknown as {
+      xAxis: { data: string[] };
+      tooltip: { valueFormatter: (v: unknown) => string };
+      series: [{ name: string; data: [number, number, number | null, number][] }, Part, Part];
+    };
+  const rowsOf = (entries: [unknown, unknown][]) =>
+    entries.map(([step, amount]) => ({ step, amount }));
+  const build = (entries: [unknown, unknown][], options: Widget["options"] = {}) =>
+    read(waterfallOption({ ...waterfall, options }, fromRows(rowsOf(entries)), light));
+  /** Where each bar is drawn, from the parts ECharts stacks: [lowest, highest]. */
+  const spans = (option: ReturnType<typeof read>) => {
+    const [base, above, below] = option.series;
+    return base.data.map(([, start], i) => {
+      const [up, down] = [above.data[i]?.value ?? 0, below.data[i]?.value ?? 0];
+      // ECharts piles what is above zero upwards and what is below it downwards.
+      const ends = up ? [Math.max(start, 0), Math.max(start, 0) + up] : [];
+      if (down) ends.push(Math.min(start, 0), Math.min(start, 0) + down);
+      return [Math.min(...ends), Math.max(...ends)];
+    });
+  };
+
+  it("validates its channels and options", () => {
+    const check = (w: Partial<Widget>) =>
+      validateWidgetConfig("w", { ...waterfall, dataset: "d", ...w }, builtinWidgets).map(
+        (i) => i.code,
+      );
+    const options = { total: { label: "Net" }, bars: { riseColor: "#123456" } };
+    expect(check({ options })).toEqual([]);
+    expect(check({ encoding: { category: { field: "step" } } })).toEqual(["MISSING_CHANNEL"]);
+    expect(check({ options: { total: true } })).toEqual(["INVALID_OPTION"]);
+  });
+
+  it("starts each bar where the last one ended, in data order, and ends with the total", () => {
+    const option = build([
+      ["Sales", 100],
+      ["Costs", -30],
+      ["Grants", 20],
+    ]);
+    expect(option.xAxis.data).toEqual(["Sales", "Costs", "Grants", "Total"]);
+    expect(spans(option)).toEqual([
+      [0, 100],
+      [70, 100],
+      [70, 90],
+      [0, 90],
+    ]);
+    expect(option.series[0].data.map((d) => d.slice(2))).toEqual([
+      [100, 100],
+      [-30, 70],
+      [20, 90],
+      [null, 90],
+    ]);
+  });
+
+  it("crosses zero and reaches a negative total", () => {
+    const option = build([
+      ["a", 50],
+      ["b", -120],
+      ["c", -60],
+      ["d", 200],
+      ["e", -150],
+    ]);
+    const [, above, below] = option.series;
+    expect(spans(option)).toEqual([
+      [0, 50],
+      [-70, 50],
+      [-130, -70],
+      [-130, 70],
+      [-80, 70],
+      [-80, 0],
+    ]);
+    expect(above.data.map((b) => b.value)).toEqual([50, 50, 0, 70, 70, 0]);
+    expect(below.data.map((b) => b.value)).toEqual([0, -70, -60, -130, -80, -80]);
+  });
+
+  it("sums the rows of one step and keeps a step without a number, without a bar", () => {
+    const option = build([
+      ["a", 10],
+      ["b", null],
+      ["a", 5],
+      ["c", "7"],
+      ["d", 0],
+      [null, -3],
+    ]);
+    expect(option.xAxis.data).toEqual(["a", "b", "c", "d", "(None)", "Total"]);
+    expect(option.series[1].data.map((b) => b.value)).toEqual([15, null, null, 0, 3, 12]);
+    expect(option.series[0].data.map((d) => d[2])).toEqual([15, null, null, 0, -3, null]);
+    expect(option.tooltip.valueFormatter(Number.NaN)).toBe("—");
+    expect(option.tooltip.valueFormatter([])).toBe("");
+  });
+
+  it("ends at zero when decimals cancel out, not just beside it", () => {
+    const decimals: [string, number][] = [
+      ["a", 0.1],
+      ["b", 0.2],
+      ["c", -0.3],
+    ];
+    expect(build(decimals).series[0].data.at(-1)?.[3]).toBe(0);
+  });
+
+  it("tells rises, falls and the total apart by fill, not only by colour", () => {
+    const bars = { riseColor: "#0000aa", fallColor: "#0000ab", totalColor: "#0000ac" };
+    const entries: [string, number][] = [
+      ["a", 5],
+      ["b", -2],
+    ];
+    const svg = draw(build(entries, { bars }) as unknown as Record<string, unknown>);
+    expect(svg).toContain(`fill="${light.surface}" stroke="#0000aa"`);
+    expect(svg).toContain('fill="#0000ab" stroke="#0000ab"');
+    expect(svg).toContain('fill="#0000ac"');
+    expect(svg).toMatch(/<pattern /);
+  });
+
+  it("labels rises with a plus and shows text that looks like a template as it is", () => {
+    const entries: [string, number][] = [
+      ["{c}", 5],
+      ["constructor", -7],
+    ];
+    const option = build(entries, { dataLabels: { show: true }, total: { label: "{b}" } });
+    const texts = [0, 1, 2].map((dataIndex) => option.series[1].label.formatter({ dataIndex }));
+    expect(texts).toEqual([`+${num(5)}`, num(-7), num(-2)]);
+    // One label per bar: on top, or below when the whole bar is under zero.
+    const shown = option.series.slice(1) as [Part, Part];
+    expect(shown.map((part) => part.data.map((b) => b.label.show))).toEqual([
+      [true, true, false],
+      [false, false, true],
+    ]);
+    const svg = draw(option as unknown as Record<string, unknown>);
+    for (const name of ["{c}", "constructor", "{b}"]) expect(svg).toContain(`>${name}<`);
+  });
+
+  it("sets the clicked step, but nothing from the total", async () => {
+    const click = { click: { variable: "picked", channel: "category" } };
+    const entries = rowsOf([
+      ["a", 5],
+      ["b", -2],
+    ]);
+    const picked = view({ ...waterfall, interactions: click }, entries);
+    await screen.findByText("chart");
+    const bars = () => read(chart.option ?? {}).series[1].data;
+    act(() => chart.onClick?.({ name: "Total", data: bars()[2] }));
+    act(() => chart.onClick?.({ name: "b", data: bars()[1] }));
+    expect(picked.filter((v) => v !== undefined && v !== null)).toEqual(["b"]);
+    expect(bars().map((b) => b.itemStyle.opacity)).toEqual([DIMMED, undefined, undefined]);
+  });
+
+  it("explains its fills, counts rows without a number and can leave the total out", async () => {
+    view(
+      waterfall,
+      rowsOf([
+        ["a", 5],
+        ["b", null],
+      ]),
+    );
+    await screen.findByText("chart");
+    for (const key of ["Rise", "Fall", "Total"]) expect(screen.getByText(key)).toBeTruthy();
+    expect(screen.getByText("1 row without a number")).toBeTruthy();
+    cleanup();
+    view({ ...waterfall, options: { total: { show: false } } }, rowsOf([["a", 5]]));
+    await screen.findByText("chart");
+    expect(screen.queryByText("Total")).toBeNull();
+    expect(read(chart.option ?? {}).xAxis.data).toEqual(["a"]);
+  });
+
+  it("says so when there is no data or no number", async () => {
+    view(waterfall, rowsOf([["a", 5]]), true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+    cleanup();
+    view(waterfall, rowsOf([["a", null]]));
+    expect(await screen.findByText("No row has a number to show")).toBeTruthy();
   });
 });
 
