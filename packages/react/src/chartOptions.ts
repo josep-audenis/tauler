@@ -864,7 +864,9 @@ export function readCandles(widget: Widget, frame: DataFrame) {
 
 /** Whether so many candles share this width (0 when unknown) that their bodies would not show. */
 export function candlesAreThin(count: number, width: number): boolean {
-  // Around 60px go to the labels of the prices. Five hold a body of four and a gap.
+  // Five pixels hold a body of four and a gap.
+  // shortcut: assumes 60px of price labels, so long ones in a very narrow widget let candles overlap;
+  // read the width of the plot from ECharts if that comes up.
   return width > 0 && (width - 60) / count < 5;
 }
 

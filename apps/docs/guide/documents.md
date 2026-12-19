@@ -303,7 +303,7 @@ period, one candle per row:
 A candle is **hollow when the price rises and filled when it falls**, so colour is not needed to tell them
 apart; `candles.riseColor` and `candles.fallColor` change the colours. That takes about 5 pixels per
 candle: when there are more candles than fit, around 100 in a widget of half the page, all are drawn in one
-colour, as lines from the lowest to the highest price, and a note under the chart says so. Make the widget
+colour, and as plain lines when there are even more, and a note under the chart says so. Make the widget
 wider or filter to fewer days to see rises and falls; the tooltip always has the four prices. When the price
 ends where it opened, it is a flat line. Candles are put in order of date, and days without one, such as weekends, take
 no room. Rows are not combined: filter the dataset to one instrument. Rows without a date that can be read
