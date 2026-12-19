@@ -23,7 +23,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 16    | Slicers: value labels, counts, relative date presets, number ranges            | **Done**             |
 | 17    | KPI comparison, formats, automatic titles, field groups, cancel, palette drag  | **Done**             |
 | 18    | Everyday charts: funnel, treemap, heatmap, radar                               | **Done**             |
-| 19    | Maps: region map done; pin map, zoom and pan to come                           | In progress          |
+| 19    | Maps: region map and pin map done; zoom and pan to come                        | In progress          |
 | 20    | Histogram, waterfall and box plot                                              | Planned              |
 | 21    | Sankey and sunburst                                                            | Planned              |
 | 22    | Timeline (Gantt) and candlestick                                               | Planned              |
@@ -280,7 +280,7 @@ execution in documents.
 - Transforms that are not pushed down run in memory (rename, aggregate and join through row
   objects); joins are in-memory hash joins
   capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
-- ECharts is 674 kB (230 kB gzip) covering every built-in chart type except maps; it is
+- ECharts is 676 kB (231 kB gzip) covering every built-in chart type except maps; it is
   not split per chart type.
 - Tables show at most 10,000 rows (200 by default); row heights are assumed equal when windowing.
 - Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the

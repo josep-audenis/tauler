@@ -64,7 +64,7 @@ const ALIASES = {
   KOS: ["XKX"],
   LAO: ["Lao People's Democratic Republic"],
   MAC: ["Macau SAR"],
-  IOA: ["CX", "CXR", "Christmas Island", "CC", "CCK", "Cocos (Keeling) Islands", "Cocos Islands"],
+  IOA: ["CX", "CXR", "Christmas Island"],
   MAF: ["Saint Martin (French part)"],
   MDA: ["Moldova, Republic of", "Moldova (Republic of)", "Republic of Moldova"],
   MKD: ["Macedonia", "FYROM", "Macedonia, the former Yugoslav Republic of"],

@@ -7,9 +7,9 @@ only KPIs, tables or text never download it. For the basic example (Vite product
 
 | Chunk                                 | Minified | Gzip   |
 | ------------------------------------- | -------- | ------ |
-| App, React and Tauler (loaded first)  | 428 kB   | 132 kB |
-| ECharts (loaded with the first chart) | 674 kB   | 230 kB |
-| Maps (loaded with the first map)      | 41 kB    | 14 kB  |
+| App, React and Tauler (loaded first)  | 432 kB   | 133 kB |
+| ECharts (loaded with the first chart) | 676 kB   | 231 kB |
+| Maps (loaded with the first map)      | 47 kB    | 16 kB  |
 | World borders (same)                  | 161 kB   | 53 kB  |
 
 Before this split, everything was one 968 kB (318 kB gzip) file. Splitting ECharts further, per

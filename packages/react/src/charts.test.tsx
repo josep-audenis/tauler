@@ -14,8 +14,11 @@ import {
   funnelOption,
   heatmapOption,
   loadMap,
+  locatePins,
   type MapData,
   mapRenderers,
+  pieOption,
+  pinMapOption,
   radarOption,
   regionMapOption,
   resolveTheme,
@@ -913,5 +916,177 @@ describe("region map", () => {
   it("says so when there is no data", async () => {
     view(map, rows, true);
     expect(await screen.findByText("No data")).toBeTruthy();
+  });
+});
+
+describe("pie chart", () => {
+  it("keeps its labels when a map has loaded the layout that hides them", () => {
+    const pie = {
+      type: "pie-chart",
+      encoding: { category: { field: "c" }, value: { field: "v" } },
+    };
+    const option = pieOption(pie, fromRows([{ c: "a", v: 1 }]), light);
+    expect(option.series).toMatchObject([{ labelLayout: { hideOverlap: false } }]);
+  });
+});
+
+describe("pin map", () => {
+  const pin = {
+    type: "pin-map",
+    encoding: {
+      latitude: { field: "lat" },
+      longitude: { field: "lon" },
+      label: { field: "shop" },
+      series: { field: "kind" },
+      size: { field: "sales" },
+    },
+  };
+  const bare = { latitude: { field: "lat" }, longitude: { field: "lon" } };
+  const rows = [
+    { shop: "Madrid", kind: "Shop", lat: "40.4", lon: " -3.7 ", sales: 25 },
+    { shop: "constructor", kind: "{b}", lat: 48.9, lon: 2.3, sales: 100 },
+    { shop: null, kind: "toString", lat: 0, lon: 10, sales: null },
+    { shop: "{c}", kind: "Shop", lat: -30, lon: 130, sales: -5 },
+  ];
+  interface Pin {
+    name: string;
+    value: number[];
+    symbolSize?: number;
+    channels: Record<string, string>;
+    itemStyle: { opacity: number };
+  }
+  interface Built extends Record<string, unknown> {
+    legend: { show: boolean };
+    geo: { top: number; left: number };
+    tooltip: { valueFormatter: (value: unknown) => string };
+    series: { name: string; data: Pin[]; itemStyle: { color: string } }[];
+  }
+  const world = () => loadMap(builtinMaps.world as () => Promise<MapData>);
+  const build = async (data: Record<string, unknown>[], widget: Partial<Widget> = {}) =>
+    pinMapOption({ ...pin, ...widget }, fromRows(data), light, await world()) as Built;
+  const pins = (option: unknown) => (option as Built).series.flatMap((s) => s.data);
+  const find = (option: unknown, name: string) => pins(option).find((p) => p.name === name) as Pin;
+
+  it("validates its channels and options", () => {
+    const bad = validateWidgetConfig(
+      "m",
+      { type: "pin-map", dataset: "d", options: { tiles: "https://example.com" } },
+      builtinWidgets,
+    );
+    expect(bad.map((i) => i.code)).toEqual([
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+      "INVALID_OPTION",
+    ]);
+  });
+
+  it("draws a pin per row, its area from the size and its colour from the legend", async () => {
+    const option = await build(rows, { options: { labels: { show: true } } });
+    expect(option.series.map((s) => s.name)).toEqual(["Shop", "{b}", "toString"]);
+    expect(new Set(option.series.map((s) => s.itemStyle.color)).size).toBe(3);
+    expect(find(option, "Madrid")).toMatchObject({
+      value: [-3.7, 40.4, 25],
+      symbolSize: 15,
+      channels: { series: "Shop", label: "Madrid" },
+    });
+    expect(find(option, "constructor").symbolSize).toBe(30);
+    // No size and a negative one stay visible; a missing size is not a zero.
+    expect(find(option, "{c}").symbolSize).toBe(4);
+    expect(find(option, "(None)").symbolSize).toBe(4);
+    expect(option.tooltip.valueFormatter(Number.NaN)).toBe(formatNumber(null));
+    const svg = draw(option);
+    for (const text of ["Madrid", "constructor", "(None)", "{c}", "{b}"])
+      expect(svg).toContain(`>${text}<`);
+    expect(svg).not.toMatch(/NaN|Infinity/);
+  });
+
+  it("puts larger pins under smaller ones", async () => {
+    const shops = [1, 9, 4].map((sales, i) => ({ shop: `s${i}`, lat: i, lon: i, sales }));
+    const option = await build(shops, { encoding: { ...bare, size: { field: "sales" } } });
+    expect(pins(option).map((p) => p.value[2])).toEqual([9, 4, 1]);
+  });
+
+  it("reads sizes written as text, and draws pins small when no size is positive", async () => {
+    const size = (sales: unknown[]) =>
+      build(sales.map((s, i) => ({ lat: i, lon: i, sales: s }))).then((o) =>
+        pins(o).map((p) => p.symbolSize),
+      );
+    expect(await size(["100", "n/a", "25"])).toEqual([30, 15, 4]);
+    expect(await size([0, 0])).toEqual([4, 4]);
+  });
+
+  it("writes labels at the east end of the map on the left", async () => {
+    const option = await build([
+      { shop: "Auckland", lat: -36.8, lon: 174.8 },
+      { shop: "Madrid", lat: 40.4, lon: -3.7 },
+    ]);
+    expect(find(option, "Auckland")).toMatchObject({ label: { position: "left" } });
+    expect(find(option, "Madrid")).not.toHaveProperty("label");
+  });
+
+  it("needs only coordinates, which then name the pins", async () => {
+    const option = await build(rows, {
+      encoding: bare,
+      options: { points: { size: 6 }, legend: { show: true } },
+    });
+    expect(option.legend.show).toBe(false);
+    expect(option.geo.top).toBe(0);
+    expect(pins(option).map((p) => p.name)).toContain("40.4, -3.7");
+    expect(pins(option)[0]).toMatchObject({ value: [-3.7, 40.4], channels: {} });
+    const drawn = await build(rows, { options: { legend: { position: "left" } } });
+    expect(drawn.geo).toMatchObject({ top: 0, left: 64 });
+  });
+
+  it("counts bad coordinates and places off the map, and never draws them at 0, 0", async () => {
+    const bad = [
+      { lat: null, lon: 2 },
+      { lat: 41, lon: "" },
+      { lat: "  ", lon: "  " },
+      { lat: "41,4", lon: 2 },
+      { lat: "north", lon: 2 },
+      { lat: 91, lon: 2 },
+      { lat: 41, lon: -180.5 },
+      { lat: true, lon: 2 },
+    ];
+    const data = [...bad, { lat: -89, lon: 0 }, { lat: 0, lon: 0 }];
+    const map = await world();
+    expect(locatePins(pin, fromRows(data), map)).toEqual({
+      pins: [{ row: 9, lon: 0, lat: 0 }],
+      invalid: bad.length,
+      outside: 1,
+    });
+    view({ ...pin, encoding: bare }, data);
+    expect(await screen.findByText("8 rows without valid coordinates")).toBeTruthy();
+    expect(screen.getByText("1 row outside the map")).toBeTruthy();
+    expect(pins(chart.option)).toHaveLength(1);
+  });
+
+  it("draws the map when no row can be placed", async () => {
+    expect(draw(await build([{ lat: null, lon: null }]))).not.toMatch(/NaN|Infinity/);
+    view(pin, rows, true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+  });
+
+  it("sets the raw value of a clicked pin and dims the others", async () => {
+    const click = { variable: "picked", channel: "label" };
+    const picked = view({ ...pin, interactions: { click } }, rows);
+    await screen.findByText("chart");
+    act(() => chart.onClick?.({ name: "x", data: find(chart.option, "constructor") }));
+    expect(picked).toEqual(["constructor"]);
+    expect(find(chart.option, "constructor").itemStyle.opacity).toBe(0.8);
+    expect(find(chart.option, "Madrid").itemStyle.opacity).toBeCloseTo(0.8 * DIMMED);
+  });
+
+  it("uses the maps a host adds", async () => {
+    const renderers = { ...builtinRenderers, ...mapRenderers({ world: async () => provinces }) };
+    view(pin, rows, false, undefined, renderers);
+    expect(await screen.findByText(/outside the map/)).toBeTruthy();
+  });
+
+  it("places thousands of pins", async () => {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ lat: i % 60, lon: i % 170, sales: i }));
+    const option = await build(many);
+    expect(pins(option)).toHaveLength(5000);
+    expect(draw(option).match(/<path/g)?.length).toBeGreaterThan(5000);
   });
 });

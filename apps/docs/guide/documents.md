@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, KPI, gauge,
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, pin map, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -210,9 +210,35 @@ const renderers = {
 <DashboardViewer document={document} provider={provider} renderers={renderers} />;
 ```
 
-A map is a GeoJSON `FeatureCollection` of polygons in longitude and latitude. The `name` property of
+A map is a GeoJSON `FeatureCollection` of polygons in longitude (-180 to 180) and latitude. The `name` property of
 each feature is its label and what the data must match; an optional `aliases` list adds codes or other
 spellings. Loading is up to your code, so treat the file as trusted code of your app.
+
+A **pin map** (`pin-map`) puts one circle per row at its latitude and longitude. `label` names the
+places, `series` colours them and `size` sets the area of each circle:
+
+```json
+{
+  "type": "pin-map",
+  "encoding": {
+    "latitude": { "field": "lat" },
+    "longitude": { "field": "lon" },
+    "label": { "field": "shop" },
+    "series": { "field": "kind" },
+    "size": { "field": "revenue" }
+  },
+  "options": { "labels": { "show": true }, "format": { "style": "currency", "currency": "EUR" } },
+  "interactions": { "click": { "variable": "shop", "channel": "label" } }
+}
+```
+
+Coordinates are decimal degrees (WGS 84), as numbers or as text with a decimal point. Rows whose
+coordinates are missing or out of range are counted under the map, never drawn at 0, 0; so are rows
+outside the map, such as Antarctica on the built-in one. Rows are not combined: group them in the
+dataset first to get one circle per place. A missing, zero or negative size is drawn as the smallest
+circle. The map is drawn in the browser as SVG, which suits a few thousand rows; aggregate or limit
+larger datasets. Addresses are not looked up, and there are no street or satellite backgrounds.
+`options.map` names a map the app adds, as above.
 
 **KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,
 quarter or year so far and the change from the same days of the previous one, e.g. "▲ 12.5% vs

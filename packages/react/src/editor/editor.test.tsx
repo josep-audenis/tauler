@@ -7,6 +7,7 @@ import {
   kpiWidget,
   lineChartWidget,
   optionsJsonSchema,
+  pinMapWidget,
   radarChartWidget,
   regionMapWidget,
   treemapWidget,
@@ -97,6 +98,14 @@ describe("suggestEncoding", () => {
     });
     const plain = fromRows([{ place: "ES", revenue: 3 }]);
     expect(suggestEncoding(regionMapWidget, plain).location).toEqual({ field: "place" });
+  });
+  it("binds only fields named like coordinates for pin maps", () => {
+    const shops = fromRows([{ sales: 3, platform: 1, store_lat: 41.4, store_lng: 2.2 }]);
+    expect(suggestEncoding(pinMapWidget, shops)).toEqual({
+      latitude: { field: "store_lat" },
+      longitude: { field: "store_lng" },
+    });
+    expect(suggestEncoding(pinMapWidget, frame)).toEqual({});
   });
 
   it("binds three different measures for radar charts", () => {

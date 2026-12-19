@@ -137,7 +137,7 @@ emits all of it with the options as JSON Schema — what an agent needs to confi
 without reading frontend code.
 
 Renderers live in `@tauler/react` as a plain `Record<type, Component>`. Built-ins: `line-chart`,
-`area-chart`, `bar-chart`, `combo-chart`, `scatter-chart`, `pie-chart`, `funnel-chart`, `treemap`, `heatmap`, `radar-chart`, `region-map`, `kpi`, `gauge`, `table`,
+`area-chart`, `bar-chart`, `combo-chart`, `scatter-chart`, `pie-chart`, `funnel-chart`, `treemap`, `heatmap`, `radar-chart`, `region-map`, `pin-map`, `kpi`, `gauge`, `table`,
 `matrix`, `text`, `slicer`. Renderers
 receive the current `variables` and a `setVariable` callback, which is how slicers and click
 interactions filter other visuals. Hosts add their own by passing

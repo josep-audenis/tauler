@@ -183,6 +183,14 @@ export const comboChartWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+const pointsFormat = z
+  .strictObject({
+    size: z.int().min(2).max(40).optional().meta({ title: "Point size" }),
+    opacity: z.number().min(0.1).max(1).optional().meta({ title: "Opacity" }),
+  })
+  .optional()
+  .meta({ title: "Points" });
+
 export const scatterChartWidget: WidgetDefinition = {
   type: "scatter-chart",
   displayName: "Scatter chart",
@@ -210,13 +218,7 @@ export const scatterChartWidget: WidgetDefinition = {
     },
   },
   options: z.strictObject({
-    points: z
-      .strictObject({
-        size: z.int().min(2).max(40).optional().meta({ title: "Point size" }),
-        opacity: z.number().min(0.1).max(1).optional().meta({ title: "Opacity" }),
-      })
-      .optional()
-      .meta({ title: "Points" }),
+    points: pointsFormat,
     ...cartesianFormat,
   }),
   defaultSize: { w: 6, h: 4 },
@@ -451,6 +453,11 @@ export const radarChartWidget: WidgetDefinition = {
   defaultSize: { w: 5, h: 4 },
 };
 
+const mapName = z.string().min(1).max(100).optional().meta({
+  title: "Map",
+  description: 'Name of a map the app provides. Default: "world", its countries.',
+});
+
 export const regionMapWidget: WidgetDefinition = {
   type: "region-map",
   displayName: "Region map",
@@ -473,15 +480,69 @@ export const regionMapWidget: WidgetDefinition = {
     },
   },
   options: z.strictObject({
-    map: z.string().min(1).max(100).optional().meta({
-      title: "Map",
-      description: 'Name of a map the app provides. Default: "world", its countries.',
-    }),
+    map: mapName,
     aggregate: AggregateOperationSchema.optional().meta({
       title: "Aggregation",
       description: "Combines the rows of one region. Defaults to sum.",
     }),
     ...colorScaleFormat,
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 5 },
+};
+
+export const pinMapWidget: WidgetDefinition = {
+  type: "pin-map",
+  displayName: "Pin map",
+  description: "Places on a map by latitude and longitude, one pin per row.",
+  requiresDataset: true,
+  channels: {
+    latitude: {
+      label: "Latitude",
+      required: true,
+      description: "Decimal degrees, from -90 to 90.",
+      accepts: ["quantitative"],
+    },
+    longitude: {
+      label: "Longitude",
+      required: true,
+      description: "Decimal degrees, from -180 to 180.",
+      accepts: ["quantitative"],
+    },
+    label: {
+      label: "Label",
+      required: false,
+      description: "Name of each place.",
+      accepts: ["nominal", "ordinal"],
+    },
+    series: {
+      label: "Legend",
+      required: false,
+      description: "Field that gives pins one colour per distinct value.",
+      accepts: ["nominal", "ordinal"],
+    },
+    size: {
+      label: "Size",
+      required: false,
+      description: "Measure mapped to the area of each pin.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    map: mapName,
+    points: pointsFormat,
+    labels: z
+      .strictObject({
+        show: z.boolean().optional().meta({
+          title: "Show labels",
+          description: "Default off. Labels that would overlap are left out.",
+        }),
+      })
+      .optional()
+      .meta({ title: "Detail labels" }),
+    format: numberFormat,
+    legend: LegendSchema.optional(),
+    seriesColors: SeriesColorsSchema.optional(),
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 5 },
@@ -794,6 +855,9 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "region-map":
       title = by(name("value"), name("location"));
       break;
+    case "pin-map":
+      title = by(name("size"), name("label") ?? name("series")) ?? name("label") ?? name("size");
+      break;
     case "radar-chart": {
       const measures = Object.keys(radarMeasures).flatMap((c) => name(c) ?? []);
       if (measures.length < 3) break;
@@ -831,6 +895,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   heatmapWidget,
   radarChartWidget,
   regionMapWidget,
+  pinMapWidget,
   kpiWidget,
   tableWidget,
   matrixWidget,

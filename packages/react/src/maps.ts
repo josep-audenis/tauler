@@ -30,6 +30,8 @@ export const builtinMaps: MapSources = {
 export interface LoadedMap {
   /** The map's name in ECharts. */
   id: string;
+  /** West, south, east and north ends of its regions, in degrees. */
+  bounds: [number, number, number, number];
   /** Names of its regions. */
   regions: string[];
   /** Name of the region a data value means, or undefined. */
@@ -64,6 +66,21 @@ export function regionMatcher(features: MapData["features"]): LoadedMap["region"
   };
 }
 
+function mapBounds(features: MapData["features"]): LoadedMap["bounds"] {
+  const bounds: LoadedMap["bounds"] = [180, 90, -180, -90];
+  const visit = (at: unknown[]) => {
+    const [x, y] = at;
+    if (typeof x === "number" && typeof y === "number") {
+      bounds[0] = Math.min(bounds[0], x);
+      bounds[1] = Math.min(bounds[1], y);
+      bounds[2] = Math.max(bounds[2], x);
+      bounds[3] = Math.max(bounds[3], y);
+    } else for (const inner of at) if (Array.isArray(inner)) visit(inner);
+  };
+  for (const { geometry } of features) visit(geometry?.coordinates ?? []);
+  return bounds;
+}
+
 const loaded = new WeakMap<MapSources[string], Promise<LoadedMap>>();
 let count = 0;
 
@@ -82,7 +99,7 @@ export function loadMap(source: MapSources[string]): Promise<LoadedMap> {
       const id = `tauler-map-${++count}`;
       registerMap(id, data);
       const regions = [...new Set(features.map((f) => f.properties.name))];
-      return { id, regions, region: regionMatcher(features) };
+      return { id, bounds: mapBounds(features), regions, region: regionMatcher(features) };
     });
     map.catch(() => loaded.delete(source));
     loaded.set(source, map);

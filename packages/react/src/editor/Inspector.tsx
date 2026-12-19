@@ -37,6 +37,7 @@ const CLICKABLE = new Set([
   "heatmap",
   "radar-chart",
   "region-map",
+  "pin-map",
   "table",
   "matrix",
 ]);
