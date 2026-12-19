@@ -520,7 +520,8 @@ describe("radar chart", () => {
   ];
   interface Built extends Record<string, unknown> {
     radar: { indicator: { name: string; min: number; max: number }[] };
-    legend: { show: boolean };
+    legend: { show: boolean; data: string[] };
+    tooltip: { valueFormatter: (value: unknown) => string };
     series: [
       {
         data: {
@@ -568,6 +569,27 @@ describe("radar chart", () => {
     const svg = draw(option);
     for (const text of ["Quality", "price", "delivery", "Acme", "Bolt"])
       expect(svg).toContain(`>${text}<`);
+  });
+
+  it("extends a shared maximum that a value exceeds", () => {
+    const option = build(radar, rows, { max: 150 });
+    expect(option.radar.indicator.map((i) => i.max)).toEqual([200, 200, 200]);
+  });
+
+  it("draws small shapes over large ones, keeping colours and legend in the data's order", () => {
+    const option = build(radar, [
+      { supplier: "Small", quality: 1, price: 1, delivery: 1 },
+      { supplier: "Large", quality: 5, price: 5, delivery: 5 },
+    ]);
+    expect(option.series[0].data.map((d) => [d.name, d.itemStyle.color])).toEqual([
+      ["Large", light.palette[1]],
+      ["Small", light.palette[0]],
+    ]);
+    expect(option.legend.data).toEqual(["Small", "Large"]);
+  });
+
+  it("shows a missing value as missing in the tooltip", () => {
+    expect(build(radar, rows).tooltip.valueFormatter(Number.NaN)).toBe("—");
   });
 
   it("wraps long axis names", () => {

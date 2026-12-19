@@ -142,7 +142,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 
 - **Funnel** (`funnel-chart`), **treemap** (`treemap`, one or two levels), **heatmap** (`heatmap`,
   two categories coloured by a measure) and **radar chart** (`radar-chart`, three to eight measures).
-- Each has automatic titles, value labels, suggested fields, click-to-filter and selection
+- Each has automatic titles, `theme.labels`, suggested fields, click-to-filter and selection
   highlight. The editor offers only categories as click channels.
 - Measured again and not kept: loading the new charts apart from the rest. It saves about 25 kB
   gzip for dashboards without them and costs about 5 kB for dashboards with them.

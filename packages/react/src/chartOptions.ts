@@ -850,6 +850,10 @@ export function radarOption(
       return typeof value === "number" ? value : null;
     }),
   }));
+  // ECharts draws values past the end of an axis outside the chart.
+  const highest = shapes.flatMap((s) => s.values).reduce<number>((a, b) => Math.max(a, b ?? 0), 0);
+  const shared =
+    options.max !== undefined && highest > options.max ? niceMax(highest) : options.max;
   const indicator = measures.map(({ name }, axis) => {
     const values = shapes.map((s) => s.values[axis] ?? 0);
     const low = values.reduce((a, b) => Math.min(a, b), 0);
@@ -857,13 +861,16 @@ export function radarOption(
     return {
       name,
       min: low < 0 ? -niceMax(-low) : 0,
-      max: options.max ?? (low < 0 && high === 0 ? 0 : niceMax(high)),
+      max: shared ?? (low < 0 && high === 0 ? 0 : niceMax(high)),
       nameTruncate: { maxWidth: 96 },
     };
   });
+  const size = (values: (number | null)[]) =>
+    values.reduce<number>((sum, v, axis) => sum + (v ?? 0) / (indicator[axis]?.max || 1), 0);
   const position = options.legend?.position ?? "top";
   const legend = {
     ...legendOption(options.legend, shapes.length, theme),
+    data: shapes.map((s) => s.name),
     // A side legend starts at the top: axis names sit at mid-height.
     ...(position === "left" || position === "right" ? { top: 0 } : {}),
   };
@@ -881,7 +888,9 @@ export function radarOption(
       show: options.tooltip ?? true,
       trigger: "item",
       confine: true,
-      valueFormatter: (value: unknown) => formatNumber(value, options.format),
+      // ECharts passes a missing value as NaN.
+      valueFormatter: (value: unknown) =>
+        formatNumber(Number.isNaN(value) ? null : value, options.format),
     },
     radar: {
       indicator,
@@ -901,18 +910,21 @@ export function radarOption(
       {
         type: "radar",
         symbolSize: 5,
-        data: shapes.map(({ name, values }, index) => {
-          const color = seriesColor(name, index, options, theme);
-          const opacity = dimmed(selection, "series", name) ?? 1;
-          return {
-            name,
-            value: values,
-            channels: { series: name },
-            itemStyle: { color, opacity },
-            lineStyle: { color, width: 2, opacity },
-            ...(options.fill === false ? {} : { areaStyle: { color, opacity: 0.15 * opacity } }),
-          };
-        }),
+        // Larger shapes first, so they do not cover smaller ones from the pointer.
+        data: shapes
+          .map((s, index) => ({ ...s, color: seriesColor(s.name, index, options, theme) }))
+          .sort((a, b) => size(b.values) - size(a.values))
+          .map(({ name, values, color }) => {
+            const opacity = dimmed(selection, "series", name) ?? 1;
+            return {
+              name,
+              value: values,
+              channels: { series: name },
+              itemStyle: { color, opacity },
+              lineStyle: { color, width: 2, opacity },
+              ...(options.fill === false ? {} : { areaStyle: { color, opacity: 0.15 * opacity } }),
+            };
+          }),
       },
     ],
   };

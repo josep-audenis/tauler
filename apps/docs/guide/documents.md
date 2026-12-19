@@ -146,8 +146,9 @@ can set a variable from the row or the column:
 A **radar chart** (`radar-chart`) compares series across three to eight measures. Each measure is a
 channel with its own axis: `value`, `value2` and `value3` are required, `value4` to `value8`
 optional. `series` draws one shape per value; a click on a shape can set a variable from it. Every
-axis runs to a round number above its highest value, so measures in different units can share the
-chart. When all measures use one scale, such as ratings, set `max` to give every axis the same end:
+axis runs to a round number at or above its highest value, so measures in different units can share the
+chart. When all measures use one scale, such as ratings, set `max` to give every axis the same end
+(a higher value extends them all):
 
 ```json
 {

@@ -435,7 +435,7 @@ export const radarChartWidget: WidgetDefinition = {
     max: z.number().positive().optional().meta({
       title: "Maximum",
       description:
-        "One maximum for every axis, for measures on the same scale. Default: a round number above the highest value of each measure.",
+        "One maximum for every axis, for measures on the same scale; a higher value extends it. Default: a round number at or above the highest value of each measure.",
     }),
     fill: z.boolean().optional().meta({ title: "Fill shapes", description: "Default on." }),
     format: numberFormat,
