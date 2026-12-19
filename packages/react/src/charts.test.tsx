@@ -1206,6 +1206,22 @@ describe("histogram", () => {
     expect(svg).toContain(`${num(-20)} – ${num(-10)}`);
   });
 
+  it("leaves the line between bars out when they are too thin for it", () => {
+    const border = (count: number) => {
+      const rows = Array.from({ length: count }, (_, age) => ({ age }));
+      const option = histogramOption({ ...ages, options: { width: 1 } }, fromRows(rows), light);
+      return (option.series as [{ itemStyle: { borderWidth: number } }])[0].itemStyle.borderWidth;
+    };
+    expect([border(100), border(101)]).toEqual([0.5, 0]);
+  });
+
+  it("shows no data for a source without rows or fields", () => {
+    const empty = { fields: [], columns: {}, rowCount: 0 };
+    const Renderer = builtinRenderers.histogram as ComponentType<WidgetRendererProps>;
+    render(<Renderer id="w" widget={ages} frame={empty} theme={light} />);
+    expect(screen.getByText("No data")).toBeTruthy();
+  });
+
   it("counts rows without a number under the chart and leaves clicks out", async () => {
     const click = { click: { variable: "picked", channel: "value" } };
     view({ ...ages, interactions: click }, [...people, { age: null }, { age: "old" }]);

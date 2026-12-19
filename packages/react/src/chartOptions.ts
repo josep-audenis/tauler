@@ -395,9 +395,9 @@ export function histogramOption(
         data: ranges.map((r) => r.value),
         itemStyle: {
           color: options.color ?? theme.palette[0] ?? "#3b6fd8",
-          // A hairline keeps neighbours of the same height apart.
+          // A hairline keeps neighbours of the same height apart; on very thin bars it would hide them.
           borderColor: theme.surface,
-          borderWidth: 0.5,
+          borderWidth: ranges.length > 100 ? 0 : 0.5,
         },
         label: {
           show: options.dataLabels?.show ?? false,

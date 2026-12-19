@@ -105,7 +105,7 @@ limits in `<field>_from` and `<field>_to`. Choose one of:
   0; their sum, average, lowest and highest are empty.
 - **Empty values, text, `NaN` and infinities** belong to no range. When there are any, they share one last row
   whose limits are empty. Filter with `notNull` on `<field>_from` to drop it.
-- One single value gets one range: 1 wide, or as wide as `width`.
+- One single value gets one range: as wide as `width`, or 1 wide (wider for numbers too large to tell 1 apart).
 - A `width` that would make more than 1000 ranges, or ranges too narrow for the precision of the numbers, fails
   with `BIN_WIDTH_TOO_SMALL`.
 

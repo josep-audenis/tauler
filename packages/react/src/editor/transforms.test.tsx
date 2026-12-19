@@ -110,6 +110,25 @@ describe("TransformBuilder", () => {
     expect(onWidth.mock.lastCall?.[0][0]).toEqual({ type: "bin", field: "revenue", width: 0.5 });
     cleanup();
 
+    // What cannot be used is not left in the box as if it were in force.
+    const rejected = (step: Transform, label: string, text: string) => {
+      const onReject = builder([step]);
+      const input = screen.getByLabelText(label) as HTMLInputElement;
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.blur(input);
+      expect(onReject).not.toHaveBeenCalled();
+      const shown = input.value;
+      cleanup();
+      return shown;
+    };
+    for (const text of ["0,5", "0", "-1", "abc", "1e999"])
+      expect(rejected({ type: "bin", field: "revenue", width: 10 }, "Range width", text)).toBe(
+        "10",
+      );
+    expect(rejected({ type: "bin", field: "revenue", bins: 1000 }, "Most ranges", "99999")).toBe(
+      "1000",
+    );
+
     const onAdd = builder([]);
     fireEvent.change(screen.getByLabelText("Add a step"), { target: { value: "bin" } });
     expect(onAdd).toHaveBeenLastCalledWith([{ type: "bin", field: "region", bins: 10 }]);

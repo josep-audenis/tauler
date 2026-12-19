@@ -116,7 +116,9 @@ that only part of the data is shown.
 
 For more rows than that limit, group them in SQL or a pipeline into narrow ranges, and let the histogram add
 them up: with `value` on the lower limit, `measure` on the count and a `width` that is a multiple of the narrow
-one, the result is the same as from the rows. A `bar-chart` can also show the output of a `bin` transform.
+one, the counts are the same as from the rows, except that a range without rows is empty instead of 0. Compute
+the limits as exact decimals (`numeric` in SQL): a floating-point limit such as `3 * 0.7` can fall just below
+its range. A `bar-chart` can also show the output of a `bin` transform.
 
 Clicking a bar does nothing: a click sets one variable and a range needs two. To filter by a range, use a
 `number-range` slicer.

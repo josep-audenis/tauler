@@ -90,7 +90,8 @@ function Text({
 }: {
   label: string;
   value: string;
-  onCommit: (text: string) => void;
+  /** Return false when the text was not used, to show the value in force again. */
+  onCommit: (text: string) => unknown;
   listId?: string;
   width?: string;
 }) {
@@ -102,7 +103,10 @@ function Text({
       defaultValue={value}
       list={listId}
       style={width ? { width } : undefined}
-      onBlur={(e) => e.currentTarget.value !== value && onCommit(e.currentTarget.value)}
+      onBlur={(e) => {
+        const input = e.currentTarget;
+        if (input.value !== value && onCommit(input.value) === false) input.value = value;
+      }}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
     />
   );
@@ -381,13 +385,16 @@ export function TransformBuilder({
               label={width === undefined ? "Most ranges" : "Range width"}
               value={String(width ?? bins ?? 10)}
               width="6em"
-              onCommit={(text) =>
-                width === undefined
-                  ? update({
-                      bins: Math.min(MAX_BINS, Math.max(2, Number.parseInt(text, 10) || 10)),
-                    })
-                  : update({ width: Number(text) > 0 ? Number(text) : width })
-              }
+              onCommit={(text) => {
+                if (width === undefined) {
+                  const most = Math.min(MAX_BINS, Math.max(2, Number.parseInt(text, 10) || 10));
+                  return most === (bins ?? 10) ? false : update({ bins: most });
+                }
+                const typed = Number(text);
+                return typed > 0 && typed !== width && Number.isFinite(typed)
+                  ? update({ width: typed })
+                  : false;
+              }}
             />
             {measuresEditor(step.measures ?? [{ operation: "count", as: "count" }], (measures) =>
               update({ measures }),

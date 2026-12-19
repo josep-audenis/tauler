@@ -191,7 +191,7 @@ function TruncatedNote({ frame }: { frame: DataFrame }) {
 /** Bars over the number of rows in no range. Clicks do nothing: a range is two values, not one. */
 export const HistogramRenderer: WidgetRenderer = ({ id, widget, frame, theme }) => {
   const built = useMemo(() => {
-    if (!frame) return undefined;
+    if (!frame || frame.rowCount === 0) return undefined;
     try {
       const read = histogramRanges(widget, frame);
       return { ...read, option: histogramOption(widget, frame, theme, read) };
@@ -200,7 +200,7 @@ export const HistogramRenderer: WidgetRenderer = ({ id, widget, frame, theme }) 
       throw error;
     }
   }, [widget, frame, theme]);
-  if (!frame || !built || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  if (!frame || !built) return <p className="tauler-empty">No data</p>;
   if (built instanceof BinWidthError)
     return (
       <Problem
