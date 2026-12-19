@@ -16,6 +16,11 @@ export function encodingTypeOf(type: LogicalType): EncodingType {
   return "nominal";
 }
 
+/** Field names that say what a map channel holds. */
+const FIELD_HINTS: Record<string, RegExp> = {
+  location: /country|nation|iso|region|province|state/i,
+};
+
 /**
  * Bind each required channel to the first unused field whose type it accepts, preferring time for
  * x. A new chart shows something immediately; the user (or agent) refines it in the field wells.
@@ -37,12 +42,15 @@ export function suggestEncoding(
     const preferred: EncodingType[] =
       channel === "x" && (def.type === "line-chart" || def.type === "scatter-chart")
         ? ["temporal"]
-        : channel === "x" || channel === "category"
+        : channel === "x" || channel === "category" || channel === "location"
           ? ["nominal"]
           : def.type === "heatmap" && channel !== "values"
             ? ["nominal", "temporal"]
             : [];
+    // A map needs one particular field: take the one named like it.
+    const hint = FIELD_HINTS[channel];
     const pick =
+      (hint && candidates.find((f) => hint.test(f.name))) ??
       preferred.flatMap((t) => candidates.filter((f) => encodingTypeOf(f.type) === t))[0] ??
       candidates[0];
     if (pick) {

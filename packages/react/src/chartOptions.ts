@@ -10,6 +10,7 @@ import {
 } from "@tauler/core";
 import { aggregateValues, type DataFrame, type LogicalType } from "@tauler/data";
 import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
+import type { LoadedMap } from "./maps.js";
 
 /**
  * Translation from Tauler's portable widget description to ECharts options. Pure (no DOM), so it
@@ -672,11 +673,64 @@ export function treemapOption(
   };
 }
 
-interface HeatmapOptions {
-  aggregate?: Parameters<typeof aggregateValues>[1];
+interface ColorScaleOptions {
   colorScale?: ColorScale;
   format?: NumberFormat;
   legend?: CartesianOptions["legend"];
+}
+
+/** Colour per value, between the two ends of a scale, and the legend that explains it. */
+function colorLegend(values: number[], options: ColorScaleOptions, theme: ResolvedTheme) {
+  const main = theme.palette[0] ?? "#3b6fd8";
+  const scale = options.colorScale ?? {
+    min: scaleColor(0.1, { min: theme.surface, max: main }, { min: 0, max: 1 }) ?? main,
+    max: main,
+  };
+  const range = {
+    min: values.reduce((m, v) => Math.min(m, v), Number.POSITIVE_INFINITY),
+    max: values.reduce((m, v) => Math.max(m, v), Number.NEGATIVE_INFINITY),
+  };
+  const stops = (scale.mid ? [0, 0.5, 1] : [0, 1]).map((t) =>
+    scaleColor(t, { ...scale, minValue: 0, maxValue: 1 }, { min: 0, max: 1 }),
+  );
+  let low = scale.minValue ?? range.min;
+  let high = scale.maxValue ?? range.max;
+  // A scale may run from a high value to a low one; the legend needs its lowest value first.
+  if (values.length && low > high) {
+    [low, high] = [high, low];
+    stops.reverse();
+  }
+  const ends = values.length ? [high, low].map((v) => formatNumber(v, options.format)) : [];
+  // Without a range the legend still needs two different ends.
+  if (!values.length) [low, high] = [0, 1];
+  else if (low === high) [low, high] = [low - 1, low + 1];
+
+  const position = options.legend?.position ?? "top";
+  const vertical = position === "left" || position === "right";
+  return {
+    colorOf: (value: number) => scaleColor(value, scale, range) ?? main,
+    visualMap: {
+      type: "continuous",
+      show: options.legend?.show ?? true,
+      min: low,
+      max: high,
+      text: ends,
+      formatter: (value: unknown) => formatNumber(value, options.format),
+      inRange: { color: stops },
+      orient: vertical ? "vertical" : "horizontal",
+      left: vertical ? undefined : "center",
+      ...(vertical ? { top: "middle" } : {}),
+      [position]: 0,
+      itemWidth: 12,
+      itemHeight: 60,
+      padding: 0,
+      textStyle: { color: theme.mutedText },
+    },
+  };
+}
+
+interface HeatmapOptions extends ColorScaleOptions {
+  aggregate?: Parameters<typeof aggregateValues>[1];
   xAxis?: Axis;
   yAxis?: Axis;
   dataLabels?: CartesianOptions["dataLabels"];
@@ -719,61 +773,22 @@ export function heatmapOption(
     }),
   );
 
-  const main = theme.palette[0] ?? "#3b6fd8";
-  const scale = options.colorScale ?? {
-    min: scaleColor(0.1, { min: theme.surface, max: main }, { min: 0, max: 1 }) ?? main,
-    max: main,
-  };
-  const range = {
-    min: cells.reduce((m, c) => Math.min(m, c.value), Number.POSITIVE_INFINITY),
-    max: cells.reduce((m, c) => Math.max(m, c.value), Number.NEGATIVE_INFINITY),
-  };
-  const stops = (scale.mid ? [0, 0.5, 1] : [0, 1]).map((t) =>
-    scaleColor(t, { ...scale, minValue: 0, maxValue: 1 }, { min: 0, max: 1 }),
+  const { colorOf, visualMap } = colorLegend(
+    cells.map((c) => c.value),
+    options,
+    theme,
   );
-  let low = scale.minValue ?? range.min;
-  let high = scale.maxValue ?? range.max;
-  // A scale may run from a high value to a low one; the legend needs its lowest value first.
-  if (cells.length && low > high) {
-    [low, high] = [high, low];
-    stops.reverse();
-  }
-  const ends = cells.length ? [high, low].map((v) => formatNumber(v, options.format)) : [];
-  // Without a range the legend still needs two different ends.
-  if (!cells.length) [low, high] = [0, 1];
-  else if (low === high) [low, high] = [low - 1, low + 1];
-
-  const show = options.legend?.show ?? true;
-  const position = options.legend?.position ?? "top";
-  const vertical = position === "left" || position === "right";
   const axis = { type: "category", splitArea: { show: false } };
   return {
     ...base(theme),
-    grid: gridOption(show, position),
+    grid: gridOption(visualMap.show, options.legend?.position ?? "top"),
     tooltip: {
       show: options.tooltip ?? true,
       trigger: "item",
       confine: true,
       valueFormatter: (value: unknown) => formatNumber(value, options.format),
     },
-    visualMap: {
-      type: "continuous",
-      show,
-      dimension: 2,
-      min: low,
-      max: high,
-      text: ends,
-      formatter: (value: unknown) => formatNumber(value, options.format),
-      inRange: { color: stops },
-      orient: vertical ? "vertical" : "horizontal",
-      left: vertical ? undefined : "center",
-      ...(vertical ? { top: "middle" } : {}),
-      [position]: 0,
-      itemWidth: 12,
-      itemHeight: 60,
-      padding: 0,
-      textStyle: { color: theme.mutedText },
-    },
+    visualMap: { ...visualMap, dimension: 2 },
     xAxis: axisOption({ ...axis, data: columns }, options.xAxis, false, theme),
     yAxis: axisOption({ ...axis, data: rows, inverse: true }, options.yAxis, false, theme),
     series: [
@@ -782,7 +797,7 @@ export function heatmapOption(
         encode: { x: 0, y: 1, value: 2, tooltip: 2 },
         data: cells.map(({ row, column, x, y, value }) => {
           const off = dimmed(selection, "rows", row) ?? dimmed(selection, "columns", column);
-          const color = scaleColor(value, scale, range) ?? main;
+          const color = colorOf(value);
           // Dimmed by blending: ECharts would apply an opacity to the label too.
           const fill =
             (off && scaleColor(off, { min: theme.surface, max: color }, { min: 0, max: 1 })) ||
@@ -801,6 +816,111 @@ export function heatmapOption(
           show: options.dataLabels?.show ?? false,
           formatter: (p: { value: unknown[] }) =>
             formatNumber(p.value[2], options.dataLabels?.format ?? options.format),
+        },
+      },
+    ],
+  };
+}
+
+interface RegionMapOptions extends ColorScaleOptions {
+  aggregate?: Parameters<typeof aggregateValues>[1];
+  tooltip?: boolean;
+}
+
+/** Rows per region of a map, and the locations that are not on it. */
+export function matchRegions(widget: Widget, frame: DataFrame, map: LoadedMap) {
+  const locations = frame.columns[widget.encoding?.location?.field ?? ""] ?? [];
+  const regions = new Map<string, number[]>();
+  const unmatched = new Set<unknown>();
+  locations.forEach((location, i) => {
+    const name = map.region(location);
+    if (name === undefined) unmatched.add(location);
+    else if (regions.has(name)) regions.get(name)?.push(i);
+    else regions.set(name, [i]);
+  });
+  return { regions, unmatched: [...unmatched] };
+}
+
+/** Region map: `value` aggregated per region, as colours; regions without a value are hatched. */
+export function regionMapOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  map: LoadedMap,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as RegionMapOptions;
+  const enc = widget.encoding ?? {};
+  const locations = frame.columns[enc.location?.field ?? ""] ?? [];
+  const values = frame.columns[enc.value?.field ?? ""] ?? [];
+  const regions = [...matchRegions(widget, frame, map).regions].flatMap(([name, rows]) => {
+    const value = aggregateValues(
+      rows.map((i) => values[i]),
+      options.aggregate ?? "sum",
+    );
+    // One region may be written in several ways ("ES", "Spain").
+    const texts = [...new Set(rows.map((i) => valueText(locations[i], theme.labels)))];
+    return typeof value === "number" && Number.isFinite(value) ? [{ name, value, texts }] : [];
+  });
+  const { colorOf, visualMap } = colorLegend(
+    regions.map((r) => r.value),
+    options,
+    theme,
+  );
+  const position = options.legend?.position ?? "top";
+  const byName = new Map(regions.map((r) => [r.name, r]));
+  // Hatching, so that no colour of a scale can be taken for missing data.
+  const line = scaleColor(0.35, { min: theme.surface, max: theme.mutedText }, { min: 0, max: 1 });
+  const noData = {
+    areaColor: theme.surface,
+    decal: { color: line, dashArrayX: [1, 0], dashArrayY: [1, 3], rotation: -0.785 },
+  };
+  return {
+    ...base(theme),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "item",
+      confine: true,
+      // ECharts passes a missing value as NaN.
+      valueFormatter: (value: unknown) =>
+        Number.isNaN(value) ? "No data" : formatNumber(value, options.format),
+    },
+    // Colours are set per region: the scale must not colour the ones without data.
+    visualMap: { ...visualMap, seriesIndex: [] },
+    series: [
+      {
+        type: "map",
+        map: map.id,
+        name: enc.value?.title ?? enc.value?.field,
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        ...(visualMap.show
+          ? { [position]: position === "left" || position === "right" ? 64 : 24 }
+          : {}),
+        preserveAspect: "contain",
+        selectedMode: false,
+        data: map.regions.map((name) => {
+          const found = byName.get(name);
+          const off =
+            found && selection?.channel === "location" && !found.texts.some(selection.isSelected);
+          const style = found
+            ? { areaColor: colorOf(found.value), opacity: off ? DIMMED : 1 }
+            : noData;
+          return {
+            name,
+            value: found?.value ?? null,
+            // Only regions with data can be clicked.
+            ...(found ? { channels: { location: found.texts[0] ?? name } } : {}),
+            itemStyle: style,
+            emphasis: { itemStyle: style },
+          };
+        }),
+        itemStyle: { borderColor: theme.mutedText, borderWidth: 0.3 },
+        emphasis: {
+          label: { show: false },
+          itemStyle: { borderColor: theme.text, borderWidth: 1 },
         },
       },
     ],

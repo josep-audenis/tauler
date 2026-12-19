@@ -7,9 +7,11 @@ export {
   funnelOption,
   gaugeOption,
   heatmapOption,
+  matchRegions,
   niceMax,
   pieOption,
   radarOption,
+  regionMapOption,
   scatterOption,
   treemapOption,
 } from "./chartOptions.js";
@@ -34,6 +36,7 @@ export {
   type ValueLabels,
   valueText,
 } from "./format.js";
+export { builtinMaps, type LoadedMap, loadMap, type MapData, type MapSources } from "./maps.js";
 export {
   AreaChartRenderer,
   BarChartRenderer,
@@ -49,6 +52,7 @@ export {
   KpiRenderer,
   LineChartRenderer,
   MatrixRenderer,
+  mapRenderers,
   PieChartRenderer,
   type Pivot,
   periodWindows,

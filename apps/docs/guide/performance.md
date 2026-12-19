@@ -7,14 +7,19 @@ only KPIs, tables or text never download it. For the basic example (Vite product
 
 | Chunk                                 | Minified | Gzip   |
 | ------------------------------------- | -------- | ------ |
-| App, React and Tauler (loaded first)  | 422 kB   | 130 kB |
-| ECharts (loaded with the first chart) | 664 kB   | 225 kB |
+| App, React and Tauler (loaded first)  | 428 kB   | 132 kB |
+| ECharts (loaded with the first chart) | 674 kB   | 230 kB |
+| Maps (loaded with the first map)      | 41 kB    | 14 kB  |
+| World borders (same)                  | 127 kB   | 40 kB  |
 
 Before this split, everything was one 968 kB (318 kB gzip) file. Splitting ECharts further, per
 chart type, was measured and not kept: most of it is a core every chart needs, so a dashboard with
 an axis chart would save 3 to 12 kB gzip and one using every type would load more, in about 25
 files. Loading only the funnel, treemap, heatmap and radar charts apart was measured too: it saves
 about 25 kB gzip for dashboards without them and costs about 5 kB for dashboards with them.
+
+Maps are apart because of their borders. Splitting them from ECharts makes bundlers load it as two
+files, which adds about 5 kB gzip to dashboards with charts but no map.
 
 ## Tables
 

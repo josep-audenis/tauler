@@ -39,6 +39,13 @@ describe("autoTitle", () => {
         encoding: enc({ rows: "weekday", columns: "hour", values: "visits" }),
       }),
     ).toBe("Visits by weekday and hour");
+    expect(
+      autoTitle({
+        type: "region-map",
+        encoding: enc({ location: "country", value: "revenue" }),
+        options: { aggregate: "avg" },
+      }),
+    ).toBe("Revenue by country");
     const measures = { value: "quality", value2: "price", value3: "delivery" };
     expect(autoTitle({ type: "radar-chart", encoding: enc(measures) })).toBe(
       "Quality, price and delivery",
