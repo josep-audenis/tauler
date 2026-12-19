@@ -165,7 +165,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   a treemap. Totals of zero or less and rows without a number are counted under the charts.
 - **Many categories:** pie, funnel, waterfall, box plot, treemap, sunburst and radar charts draw at most 1000
   parts, and line, area, bar and scatter charts at most 1000 series, and pin maps 1000 groups. A note says so. With 20,000 IDs as
-  categories they took 1 to 7 seconds, and now take at most 0.2.
+  categories they took 1 to 7 seconds, and now take at most 0.2 (a pin map with 20,000 groups: 10 seconds, now 0.4).
 - A measure of a `bin` transform with the name of one of its limits is an error (`MEASURE_NAME_TAKEN`), and a
   box plot with its axis limits the wrong way round keeps its outliers.
 - Left out: flows that go back in a sankey, vertical sankeys, moving bars or choosing their order and column, colour by

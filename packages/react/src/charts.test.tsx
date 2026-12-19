@@ -2442,6 +2442,15 @@ describe("charts with more to draw than can be told apart", () => {
     expect(up.data.at(-3)).toMatchObject({ channels: { category: `ID-${DRAWN - 1}` } });
   });
 
+  it("keeps the largest slices when some numbers are not finite", () => {
+    const odd = rows.flatMap((r, i) =>
+      i % 100 ? [r] : [r, { id: `NaN-${i}`, group: "g", amount: Number.NaN }],
+    );
+    const option = pieOption({ type: "pie-chart", encoding: parts }, fromRows(odd), light);
+    const amounts = seriesOf(option)[0]?.data.map((d) => d.value as number) ?? [];
+    expect([amounts.length, Math.min(...amounts)]).toEqual([DRAWN + 1, 501]);
+  });
+
   it("leaves the step of the others empty when none of them has a number", () => {
     const few = rows.map((r, i) => ({ ...r, amount: i < DRAWN ? 1 : null }));
     const option = waterfallOption(
@@ -2540,6 +2549,7 @@ describe("charts with more to draw than can be told apart", () => {
     const some = rows.slice(0, DRAWN);
     view({ type: "pie-chart", encoding: parts }, [...some, { id: "none", amount: null }]);
     await screen.findByText("chart");
+    expect(screen.queryByText(/Too many/)).toBeNull();
     cleanup();
     // The number 7 and the text "7" are one category.
     const pairs = some.flatMap((r, i) => [
