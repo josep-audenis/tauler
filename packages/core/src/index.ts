@@ -111,6 +111,7 @@ export {
   scatterChartWidget,
   slicerWidget,
   styleJsonSchema,
+  sunburstWidget,
   tableWidget,
   textWidget,
   timelineWidget,

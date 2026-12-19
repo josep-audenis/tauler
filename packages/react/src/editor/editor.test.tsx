@@ -14,6 +14,7 @@ import {
   radarChartWidget,
   regionMapWidget,
   sankeyWidget,
+  sunburstWidget,
   timelineWidget,
   treemapWidget,
   waterfallChartWidget,
@@ -82,7 +83,13 @@ describe("SchemaForm", () => {
 describe("suggestEncoding", () => {
   const frame = fromRows(rows);
   it("binds a category and a measure for charts of one number per category", () => {
-    for (const def of [funnelChartWidget, treemapWidget, waterfallChartWidget, boxPlotWidget])
+    for (const def of [
+      funnelChartWidget,
+      treemapWidget,
+      sunburstWidget,
+      waterfallChartWidget,
+      boxPlotWidget,
+    ])
       expect(suggestEncoding(def, frame)).toEqual({
         category: { field: "region" },
         value: { field: "revenue" },
@@ -299,9 +306,11 @@ describe("report features in the editor", () => {
     await waitFor(() =>
       expect(dash.document.widgets.total?.interactions?.click?.variable).toBe("region"),
     );
-    fireEvent.change(screen.getByLabelText("Visual type"), { target: { value: "sankey" } });
-    expect(dash.document.widgets.total?.type).toBe("sankey");
-    expect(screen.getByLabelText("Set variable")).toBeTruthy();
+    for (const type of ["sankey", "sunburst"]) {
+      fireEvent.change(screen.getByLabelText("Visual type"), { target: { value: type } });
+      expect(dash.document.widgets.total?.type).toBe(type);
+      expect(screen.getByLabelText("Set variable")).toBeTruthy();
+    }
   });
 
   it("offers only categories, not measures, for a chart's click filter", async () => {

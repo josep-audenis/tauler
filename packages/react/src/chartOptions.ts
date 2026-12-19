@@ -1077,7 +1077,96 @@ interface TreemapOptions {
   tooltip?: boolean;
 }
 
-/** Treemap: rectangles per `category`, or per `detail` grouped under a header for its category. */
+/** Channels that split a total into levels, outermost first. */
+const LEVELS = ["category", "detail", "detail2", "detail3"] as const;
+
+/** One value of a level, within one value of each level before it. */
+export interface Part {
+  text: string;
+  /** What is drawn of it: its children and `own`. */
+  value: number;
+  /** Amount of the rows that end here, with every deeper level empty. Zero when nothing is drawn. */
+  own: number;
+  /** Text of this level and the ones before it. */
+  channels: Record<string, string>;
+  children: Part[];
+}
+
+interface Group {
+  /** Rows that end here and have a number. */
+  rows: number;
+  sum: number;
+  largest: number;
+  children: Map<string, Group>;
+}
+
+/**
+ * Sums `value` per path through the levels. A path ends at its last level that is not empty; empty
+ * values before that are a part of their own. Totals of zero or less are left out and counted, and
+ * so are rows without a number. First-level parts stay in the list, even with nothing to draw, so
+ * that the colours of the others do not depend on it.
+ */
+export function readParts(widget: Widget, frame: DataFrame, labels: ValueLabels) {
+  const enc = widget.encoding ?? {};
+  const levels = LEVELS.filter((c) => enc[c]);
+  const columns = levels.map((c) => frame.columns[enc[c]?.field ?? ""] ?? []);
+  const values = frame.columns[enc.value?.field ?? ""] ?? [];
+  const group = (groups: Map<string, Group>, value: unknown) => {
+    const text = valueText(value, labels);
+    const found = groups.get(text) ?? { rows: 0, sum: 0, largest: 0, children: new Map() };
+    groups.set(text, found);
+    return found;
+  };
+  const root = new Map<string, Group>();
+  let unnumbered = 0;
+  for (let i = 0; i < frame.rowCount; i++) {
+    const path = columns.map((column) => column[i] ?? null);
+    while (path.length > 1 && path.at(-1) === null) path.pop();
+    const v = values[i];
+    let end = group(root, path[0]);
+    if (!isNumber(v)) {
+      unnumbered++;
+      continue;
+    }
+    for (const value of path.slice(1)) end = group(end.children, value);
+    end.rows++;
+    end.sum += v;
+    end.largest = Math.max(end.largest, Math.abs(v), Math.abs(end.sum));
+  }
+  let count = 0;
+  let without = 0;
+  const read = (groups: Map<string, Group>, above: Record<string, string>, depth: number): Part[] =>
+    [...groups].map(([text, { rows, sum, largest, children }]) => {
+      const channels = { ...above, [levels[depth] ?? ""]: text };
+      const parts = read(children, channels, depth + 1).filter((p) => p.value > 0);
+      const own = Math.max(0, settle(sum, largest));
+      if (own > 0) count++;
+      else if (rows > 0) without++;
+      return {
+        text,
+        value: parts.reduce((n, p) => n + p.value, own),
+        own,
+        channels,
+        children: parts,
+      };
+    });
+  const parts = read(root, {}, 0);
+  return { parts, levels, count, without, unnumbered };
+}
+
+/** `color` as far into the widget's background as `share` leaves, for parts of the same family. */
+const faded = (color: string, share: number, theme: ResolvedTheme) =>
+  scaleColor(share, { min: theme.surface, max: color }, { min: 0, max: 1 }) ?? color;
+
+/** Whether a part is out of the selection: of another value on its level, or ending before it. */
+const isOff = (selection: ChartSelection, channels: Part["channels"]) =>
+  !(selection.channel in channels) || !selection.isSelected(channels[selection.channel] ?? "");
+
+/** Readable text on a fill. On a see-through one it sits on the widget's background. */
+const textOver = (fill: string, theme: ResolvedTheme) =>
+  /^#(.{3}|.{6}(ff)?)$/i.test(fill) ? textOn(fill) : theme.text;
+
+/** Treemap: rectangles per value of the last level, in groups under a header for each level before it. */
 export function treemapOption(
   widget: Widget,
   frame: DataFrame,
@@ -1085,47 +1174,47 @@ export function treemapOption(
   selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as TreemapOptions;
-  const enc = widget.encoding ?? {};
-  const values = frame.columns[enc.value?.field ?? ""] ?? [];
-  const details = enc.detail ? (frame.columns[enc.detail.field] ?? []) : undefined;
-  const tree = new Map<string, Map<string, number>>();
-  (frame.columns[enc.category?.field ?? ""] ?? []).forEach((value, i) => {
-    const v = values[i];
-    const category = valueText(value, theme.labels);
-    const leaves = tree.get(category) ?? new Map<string, number>();
-    tree.set(category, leaves);
-    const leaf = details ? valueText(details[i], theme.labels) : category;
-    if (typeof v === "number") leaves.set(leaf, (leaves.get(leaf) ?? 0) + v);
-  });
+  const { value: measure } = widget.encoding ?? {};
+  const { parts, levels } = readParts(widget, frame, theme.labels);
   const content = options.labels?.content ?? "all";
-  const groups = [...tree].flatMap(([category, leaves], index) => {
-    const color = seriesColor(category, index, options, theme);
-    const children = [...leaves]
-      .filter(([, value]) => value > 0)
-      .map(([leaf, value]) => {
-        const off = dimmed(selection, "category", category) ?? dimmed(selection, "detail", leaf);
-        // Treemaps apply opacity to labels only, so blend the rectangle into the background.
-        const fill =
-          (off && scaleColor(off, { min: theme.surface, max: color }, { min: 0, max: 1 })) || color;
-        return {
-          name: details ? `${category} › ${leaf}` : category,
-          value,
-          channels: details ? { category, detail: leaf } : { category },
-          itemStyle: { color: fill, ...(off ? { opacity: off } : {}) },
-          label: {
-            // Text on a see-through colour sits on the widget's background.
-            color: /^#(.{3}|.{6}(ff)?)$/i.test(fill) ? textOn(fill) : theme.text,
-            // A function: ECharts would read "{c}" in a string as a template.
-            formatter: () =>
-              [
-                ...(content === "value" ? [] : [leaf]),
-                ...(content === "category" ? [] : [formatNumber(value, options.format)]),
-              ].join("\n"),
-          },
-        };
-      });
-    return children.length ? [{ name: category, channels: { category }, children }] : [];
-  });
+  const picked = levels.some((c) => c === selection?.channel) ? selection : undefined;
+  const isLast = (depth: number) => depth === levels.length - 1;
+  const leaf = (text: string, value: number, channels: Part["channels"], color: string) => {
+    const off = picked !== undefined && isOff(picked, channels);
+    // Treemaps apply opacity to labels only, so blend the rectangle into the background.
+    const fill = off ? faded(color, DIMMED, theme) : color;
+    return {
+      name: Object.values(channels).join(" › "),
+      value,
+      channels,
+      itemStyle: { color: fill, ...(off ? { opacity: DIMMED } : {}) },
+      label: {
+        color: textOver(fill, theme),
+        // A function: ECharts would read "{c}" in a string as a template.
+        formatter: () =>
+          [
+            ...(content === "value" ? [] : [text]),
+            ...(content === "category" ? [] : [formatNumber(value, options.format)]),
+          ].join("\n"),
+      },
+    };
+  };
+  const draw = (part: Part, color: string, depth: number): object => {
+    const { text, own, channels } = part;
+    if (isLast(depth)) return leaf(text, own, channels, color);
+    const children = part.children.map((p) => draw(p, color, depth + 1));
+    if (own > 0) {
+      // What has no value in the next level is a rectangle of its own there.
+      const none = valueText(null, theme.labels);
+      children.push(leaf(none, own, { ...channels, [levels[depth + 1] ?? ""]: none }, color));
+    }
+    return {
+      name: Object.values(channels).join(" › "),
+      channels,
+      children,
+      ...(depth > 0 ? { upperLabel: { formatter: () => text } } : {}),
+    };
+  };
   return {
     ...base(theme),
     tooltip: {
@@ -1138,7 +1227,7 @@ export function treemapOption(
       {
         type: "treemap",
         // Names the root, whose total shows when hovering the gaps between rectangles.
-        name: enc.value?.title ?? enc.value?.field,
+        name: measure?.title ?? measure?.field,
         left: 0,
         right: 0,
         top: 0,
@@ -1146,12 +1235,100 @@ export function treemapOption(
         roam: false,
         nodeClick: false,
         breadcrumb: { show: false },
-        data: details ? groups : groups.flatMap((g) => g.children),
+        data: parts.flatMap((part, index) =>
+          part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0)] : [],
+        ),
         label: { show: options.labels?.show ?? true },
-        upperLabel: { show: details !== undefined, color: theme.text, height: 22 },
+        upperLabel: { show: levels.length > 1, color: theme.text, height: 22 },
         itemStyle: { borderColor: theme.surface, gapWidth: 2 },
         // The root gets no header.
         levels: [{ upperLabel: { show: false } }],
+      },
+    ],
+  };
+}
+
+/**
+ * Sunburst: a ring per level, each part in the colour of its category, paler further out. A part
+ * whose rows end at its level leaves the rings around it empty. `size` is the room to draw in.
+ */
+export function sunburstOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+  size?: ChartSize,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as TreemapOptions;
+  const { value: measure } = widget.encoding ?? {};
+  const { parts, levels } = readParts(widget, frame, theme.labels);
+  const content = options.labels?.content ?? "category";
+  const picked = levels.some((c) => c === selection?.channel) ? selection : undefined;
+  const radius = Math.max(0, Math.min(size?.width || 300, size?.height || 300) / 2 - 4);
+  const ring = radius / levels.length;
+  const draw = (part: Part, color: string, depth: number): { off: boolean; item: object } => {
+    const { text, value, channels } = part;
+    const children = part.children.map((p) => draw(p, color, depth + 1));
+    // What holds a selected part stays as it is.
+    const off = picked !== undefined && isOff(picked, channels) && children.every((c) => c.off);
+    const fill =
+      depth === 0 && !off ? color : faded(color, 0.8 ** depth * (off ? DIMMED : 1), theme);
+    return {
+      off,
+      item: {
+        name: Object.values(channels).join(" › "),
+        value,
+        channels,
+        children: children.map((c) => c.item),
+        itemStyle: { color: fill },
+        label: {
+          color: textOver(fill, theme),
+          // Room for the lines of text in the middle of the ring.
+          minAngle: ((content === "all" ? 28 : 14) / ((depth + 0.5) * ring)) * (180 / Math.PI),
+          // A function: ECharts would read "{c}" in a string as a template.
+          formatter: () =>
+            [
+              ...(content === "value" ? [] : [text]),
+              ...(content === "category" ? [] : [formatNumber(value, options.format)]),
+            ].join("\n"),
+        },
+      },
+    };
+  };
+  return {
+    ...base(theme),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "item",
+      confine: true,
+      valueFormatter: (value: unknown) => formatNumber(value, options.format),
+    },
+    series: [
+      {
+        type: "sunburst",
+        // Names the centre, whose total shows when hovering it.
+        name: measure?.title ?? measure?.field,
+        radius: [0, radius],
+        // One click does one thing: where it sets a variable it does not zoom in too.
+        nodeClick: widget.interactions?.click ? false : "rootToNode",
+        data: parts.flatMap((part, index) =>
+          part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0).item] : [],
+        ),
+        label: {
+          // In a thinner ring nothing is left of a name but dots.
+          show: (options.labels?.show ?? true) && ring >= 24,
+          fontSize: 11,
+          width: Math.max(0, ring - 4),
+          overflow: "truncate",
+        },
+        itemStyle: { borderColor: theme.surface, borderWidth: 1 },
+        // The centre, there once a part is zoomed in on: a click on it goes back.
+        levels: [
+          {
+            itemStyle: { color: theme.surface },
+            label: { show: true, color: theme.text, fontSize: 18, rotate: 0, formatter: () => "←" },
+          },
+        ],
       },
     ],
   };

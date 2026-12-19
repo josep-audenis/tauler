@@ -44,10 +44,12 @@ import {
   radarOption,
   readCandles,
   readFlows,
+  readParts,
   regionMapOption,
   rowsWithoutNumber,
   sankeyOption,
   scatterOption,
+  sunburstOption,
   treemapOption,
   waterfallColors,
   waterfallOption,
@@ -164,7 +166,11 @@ function useSize() {
   const [size, setSize] = useState<ChartSize>();
   useLayoutEffect(() => {
     if (!element) return;
-    const update = () => setSize({ width: element.clientWidth, height: element.clientHeight });
+    const update = () => {
+      const { clientWidth: width, clientHeight: height } = element;
+      // The observer also reports the first size, which is known by then.
+      setSize((s) => (s?.width === width && s.height === height ? s : { width, height }));
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
@@ -322,6 +328,39 @@ export const WaterfallChartRenderer: WidgetRenderer = (props) => {
           </>
         )}
         {empty > 0 && <span>{rowsText(empty)} without a number</span>}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+const Sunburst = chartRenderer(sunburstOption);
+
+/** Rings over what they leave out. */
+export const SunburstRenderer: WidgetRenderer = (props) => {
+  const { widget, frame, theme } = props;
+  const read = useMemo(
+    () => frame && readParts(widget, frame, theme.labels),
+    [widget, frame, theme.labels],
+  );
+  const [chart, size] = useSize();
+  if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  return (
+    <div className="tauler-noted">
+      <div ref={chart} className="tauler-noted-chart">
+        {read.count > 0 ? (
+          <Sunburst {...props} size={size} />
+        ) : (
+          <p className="tauler-empty">No part has a total above zero</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {read.unnumbered > 0 && <span>{rowsText(read.unnumbered)} without a number</span>}
+        {read.without > 0 && (
+          <span>
+            {read.without} {read.without === 1 ? "part" : "parts"} with a total of zero or less
+          </span>
+        )}
         <TruncatedNote frame={frame} />
       </div>
     </div>
@@ -1387,6 +1426,7 @@ export const builtinRenderers: WidgetRenderers = {
   "funnel-chart": FunnelChartRenderer,
   "waterfall-chart": WaterfallChartRenderer,
   treemap: TreemapRenderer,
+  sunburst: SunburstRenderer,
   sankey: SankeyRenderer,
   heatmap: HeatmapRenderer,
   "radar-chart": RadarChartRenderer,

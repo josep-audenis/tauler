@@ -7,8 +7,8 @@ only KPIs, tables, timelines or text never download it. For the basic example (V
 
 | Chunk                                 | Minified | Gzip   |
 | ------------------------------------- | -------- | ------ |
-| App, React and Tauler (loaded first)  | 468 kB   | 144 kB |
-| ECharts (loaded with the first chart) | 717 kB   | 244 kB |
+| App, React and Tauler (loaded first)  | 472 kB   | 145 kB |
+| ECharts (loaded with the first chart) | 726 kB   | 247 kB |
 | Maps (loaded with the first map)      | 41 kB    | 14 kB  |
 | World borders (same)                  | 161 kB   | 53 kB  |
 

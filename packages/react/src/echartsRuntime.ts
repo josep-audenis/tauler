@@ -10,6 +10,7 @@ import {
   RadarChart,
   SankeyChart,
   ScatterChart,
+  SunburstChart,
   TreemapChart,
 } from "echarts/charts";
 import {
@@ -41,6 +42,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       GaugeChart,
       FunnelChart,
       TreemapChart,
+      SunburstChart,
       SankeyChart,
       HeatmapChart,
       RadarChart,
@@ -49,6 +51,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       TooltipComponent,
       LegendComponent,
       VisualMapContinuousComponent,
+      // echarts/core registers this too, but bundlers drop that: without it no label is hidden.
       LabelLayout,
       SVGRenderer,
     ]);

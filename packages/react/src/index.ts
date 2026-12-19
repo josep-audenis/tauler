@@ -1,6 +1,7 @@
 export {
   boxPlotOption,
   type ChartSelection,
+  type ChartSize,
   candlestickOption,
   cartesianOption,
   comboOption,
@@ -19,6 +20,7 @@ export {
   regionMapOption,
   sankeyOption,
   scatterOption,
+  sunburstOption,
   treemapOption,
   waterfallOption,
 } from "./chartOptions.js";
@@ -72,6 +74,7 @@ export {
   SankeyRenderer,
   ScatterChartRenderer,
   SlicerRenderer,
+  SunburstRenderer,
   TABLE_DEFAULT_MAX_ROWS,
   TableRenderer,
   TextRenderer,

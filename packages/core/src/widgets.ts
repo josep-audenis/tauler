@@ -432,48 +432,77 @@ export const waterfallChartWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+/** Levels that split a total, outermost first, for the visuals that draw parts within parts. */
+const levelChannels: Record<string, ChannelDefinition> = {
+  category: {
+    label: "Categories",
+    required: true,
+    description: "First level: one part per distinct value.",
+    accepts: ["nominal", "ordinal"],
+  },
+  detail: {
+    label: "Details",
+    required: false,
+    description: "Second level: splits each category into its own values.",
+    accepts: ["nominal", "ordinal"],
+  },
+  detail2: {
+    label: "Third level",
+    required: false,
+    description: "Splits each part of the level above into its own values.",
+    accepts: ["nominal", "ordinal"],
+  },
+  detail3: {
+    label: "Fourth level",
+    required: false,
+    description: "Splits each part of the level above into its own values.",
+    accepts: ["nominal", "ordinal"],
+  },
+  value: {
+    label: "Values",
+    required: true,
+    description: "Measure summed per part. Only totals above zero have an area.",
+    accepts: ["quantitative"],
+  },
+};
+
+/** Formatting shared by the visuals that name their parts. */
+const partsFormat = (content: "all" | "category") => ({
+  labels: z
+    .strictObject({
+      show: z.boolean().optional().meta({ title: "Show labels" }),
+      content: z
+        .enum(["category", "value", "all"])
+        .optional()
+        .meta({ title: "Content", description: `Default: ${content}.` }),
+    })
+    .optional()
+    .meta({ title: "Detail labels" }),
+  format: numberFormat,
+  seriesColors: SeriesColorsSchema.optional(),
+  tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+});
+
 export const treemapWidget: WidgetDefinition = {
   type: "treemap",
   displayName: "Treemap",
   description:
-    "Parts of a total as rectangles sized by a measure, split by one or two levels of categories.",
+    "Parts of a total as rectangles sized by a measure, split by one to four levels of categories.",
   requiresDataset: true,
-  channels: {
-    category: {
-      label: "Categories",
-      required: true,
-      description: "One rectangle, or group of rectangles, per distinct value.",
-      accepts: ["nominal", "ordinal"],
-    },
-    detail: {
-      label: "Details",
-      required: false,
-      description: "Second level: splits each category into its own values.",
-      accepts: ["nominal", "ordinal"],
-    },
-    value: {
-      label: "Values",
-      required: true,
-      description: "Measure summed per rectangle. Only totals above zero have an area.",
-      accepts: ["quantitative"],
-    },
-  },
-  options: z.strictObject({
-    labels: z
-      .strictObject({
-        show: z.boolean().optional().meta({ title: "Show labels" }),
-        content: z
-          .enum(["category", "value", "all"])
-          .optional()
-          .meta({ title: "Content", description: "Default: all." }),
-      })
-      .optional()
-      .meta({ title: "Detail labels" }),
-    format: numberFormat,
-    seriesColors: SeriesColorsSchema.optional(),
-    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
-  }),
+  channels: levelChannels,
+  options: z.strictObject(partsFormat("all")),
   defaultSize: { w: 6, h: 4 },
+};
+
+export const sunburstWidget: WidgetDefinition = {
+  type: "sunburst",
+  displayName: "Sunburst",
+  description:
+    "Parts of a total as rings, one per level of categories: each part is split by the ring around it. Suits levels of uneven depth.",
+  requiresDataset: true,
+  channels: levelChannels,
+  options: z.strictObject(partsFormat("category")),
+  defaultSize: { w: 5, h: 5 },
 };
 
 export const sankeyWidget: WidgetDefinition = {
@@ -502,21 +531,7 @@ export const sankeyWidget: WidgetDefinition = {
       accepts: ["quantitative"],
     },
   },
-  options: z.strictObject({
-    labels: z
-      .strictObject({
-        show: z.boolean().optional().meta({ title: "Show labels" }),
-        content: z
-          .enum(["category", "value", "all"])
-          .optional()
-          .meta({ title: "Content", description: "Default: category." }),
-      })
-      .optional()
-      .meta({ title: "Detail labels" }),
-    format: numberFormat,
-    seriesColors: SeriesColorsSchema.optional(),
-    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
-  }),
+  options: z.strictObject(partsFormat("category")),
   defaultSize: { w: 6, h: 4 },
 };
 
@@ -1080,7 +1095,11 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     const c = widget.encoding?.[channel];
     return c ? (c.title ?? c.field.replaceAll("_", " ")) : undefined;
   };
-  const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" and ");
+  const join = (...parts: (string | undefined)[]) => {
+    const named = parts.filter(Boolean);
+    const last = named.pop();
+    return named.length ? `${named.join(", ")} and ${last}` : (last ?? "");
+  };
   const by = (measure: string | undefined, ...dims: (string | undefined)[]) =>
     measure && dims[0] ? `${measure} by ${join(...dims)}` : undefined;
   const aggregated = (field: string | undefined) => {
@@ -1113,7 +1132,8 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
       title = by(name("value"), name("category"));
       break;
     case "treemap":
-      title = by(name("value"), name("category"), name("detail"));
+    case "sunburst":
+      title = by(name("value"), name("category"), name("detail"), name("detail2"), name("detail3"));
       break;
     case "sankey":
       title = by(name("value"), name("from"), name("to"));
@@ -1133,7 +1153,7 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "radar-chart": {
       const measures = Object.keys(radarMeasures).flatMap((c) => name(c) ?? []);
       if (measures.length < 3) break;
-      const list = `${measures.slice(0, -1).join(", ")} and ${measures.at(-1)}`;
+      const list = join(...measures);
       title = name("series") ? `${list} by ${name("series")}` : list;
       break;
     }
@@ -1167,6 +1187,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   funnelChartWidget,
   waterfallChartWidget,
   treemapWidget,
+  sunburstWidget,
   sankeyWidget,
   heatmapWidget,
   radarChartWidget,
