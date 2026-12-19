@@ -11,6 +11,7 @@ import {
   formatNumber,
   funnelOption,
   heatmapOption,
+  radarOption,
   resolveTheme,
   treemapOption,
 } from "./index.js";
@@ -498,6 +499,125 @@ describe("heatmap", () => {
 
   it("says so when there is no data", async () => {
     view(heatmap, rows, true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+  });
+});
+
+describe("radar chart", () => {
+  const radar = {
+    type: "radar-chart",
+    encoding: {
+      value3: { field: "delivery" },
+      series: { field: "supplier" },
+      value: { field: "quality", title: "Quality" },
+      value2: { field: "price" },
+    },
+  };
+  const rows = [
+    { supplier: "Acme", quality: 4, price: 120, delivery: 3 },
+    { supplier: "Bolt", quality: 2, price: 80, delivery: 5 },
+    { supplier: "Acme", quality: 2, price: 60, delivery: 1 },
+  ];
+  interface Built extends Record<string, unknown> {
+    radar: { indicator: { name: string; min: number; max: number }[] };
+    legend: { show: boolean };
+    series: [
+      {
+        data: {
+          name: string;
+          value: unknown[];
+          itemStyle: { color: string; opacity: number };
+          areaStyle?: object;
+        }[];
+      },
+    ];
+  }
+  const build = (widget: Widget, data: Record<string, unknown>[], options = {}) =>
+    radarOption({ ...widget, options }, fromRows(data), light) as Built;
+
+  it("needs three measures and validates its options", () => {
+    const bad = validateWidgetConfig(
+      "r",
+      {
+        type: "radar-chart",
+        dataset: "d",
+        encoding: { value: { field: "quality" } },
+        options: { max: 0 },
+      },
+      builtinWidgets,
+    );
+    expect(bad.map((i) => i.code)).toEqual([
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+      "INVALID_OPTION",
+    ]);
+  });
+
+  it("draws a shape per series with an axis per measure, in channel order", () => {
+    const option = build(radar, rows);
+    expect(option.radar.indicator).toEqual([
+      expect.objectContaining({ name: "Quality", min: 0, max: 10 }),
+      expect.objectContaining({ name: "price", min: 0, max: 200 }),
+      expect.objectContaining({ name: "delivery", min: 0, max: 5 }),
+    ]);
+    expect(option.series[0].data.map((d) => [d.name, d.value])).toEqual([
+      ["Acme", [6, 180, 4]],
+      ["Bolt", [2, 80, 5]],
+    ]);
+    expect(option.legend.show).toBe(true);
+    const svg = draw(option);
+    for (const text of ["Quality", "price", "delivery", "Acme", "Bolt"])
+      expect(svg).toContain(`>${text}<`);
+  });
+
+  it("wraps long axis names", () => {
+    const encoding = {
+      ...radar.encoding,
+      value: { field: "quality", title: "Average response time" },
+    };
+    const svg = draw(build({ ...radar, encoding }, rows));
+    for (const text of ["Average", "response", "time"]) expect(svg).toContain(`>${text}<`);
+  });
+
+  it("averages on one shared scale, without fill", () => {
+    const option = build(radar, rows, { aggregate: "avg", max: 100, fill: false });
+    expect(option.radar.indicator.map((i) => i.max)).toEqual([100, 100, 100]);
+    expect(option.series[0].data[0]).toMatchObject({ value: [3, 90, 2] });
+    expect(option.series[0].data[0]?.areaStyle).toBeUndefined();
+  });
+
+  it("draws one shape without a series, and empty or negative values", () => {
+    const { series: _, ...encoding } = radar.encoding;
+    const option = build({ type: "radar-chart", title: "Suppliers", encoding }, [
+      { quality: null, price: -30, delivery: 4 },
+    ]);
+    expect(option.series[0].data.map((d) => [d.name, d.value])).toEqual([
+      ["Suppliers", [null, -30, 4]],
+    ]);
+    expect(option.radar.indicator.map((i) => [i.min, i.max])).toEqual([
+      [0, 100],
+      [-50, 0],
+      [0, 5],
+    ]);
+    expect(option.legend.show).toBe(false);
+    expect(draw(option)).not.toContain("NaN");
+    expect(build(radar, [{ ...rows[0], supplier: null }]).series[0].data[0]?.name).toBe("(None)");
+  });
+
+  it("sets the series of a clicked shape and dims the rest", async () => {
+    const picked = view(
+      { ...radar, interactions: { click: { variable: "picked", channel: "series" } } },
+      rows,
+    );
+    await screen.findByText("chart");
+    const shapes = () => (chart.option as Built).series[0].data;
+    act(() => chart.onClick?.({ name: "Bolt", data: shapes()[1] }));
+    expect(picked.at(-1)).toBe("Bolt");
+    expect(shapes().map((d) => d.itemStyle.opacity)).toEqual([DIMMED, 1]);
+  });
+
+  it("says so when there is no data", async () => {
+    view(radar, rows, true);
     expect(await screen.findByText("No data")).toBeTruthy();
   });
 });

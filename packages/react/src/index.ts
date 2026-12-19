@@ -9,6 +9,7 @@ export {
   heatmapOption,
   niceMax,
   pieOption,
+  radarOption,
   scatterOption,
   treemapOption,
 } from "./chartOptions.js";
@@ -52,6 +53,7 @@ export {
   type Pivot,
   periodWindows,
   pivot,
+  RadarChartRenderer,
   relativeRange,
   ScatterChartRenderer,
   SlicerRenderer,

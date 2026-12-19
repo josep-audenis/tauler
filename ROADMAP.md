@@ -22,6 +22,11 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 15    | Data: distinct count, date periods, Top N + Other, contains                    | **Done**             |
 | 16    | Slicers: value labels, counts, relative date presets, number ranges            | **Done**             |
 | 17    | KPI comparison, formats, automatic titles, field groups, cancel, palette drag  | **Done**             |
+| 18    | Everyday charts: funnel, treemap, heatmap, radar                               | **Done**             |
+| 19    | Maps                                                                           | Planned              |
+| 20    | Histogram, waterfall and box plot                                              | Planned              |
+| 21    | Sankey and sunburst                                                            | Planned              |
+| 22    | Timeline (Gantt) and candlestick                                               | Planned              |
 
 ## Done
 
@@ -132,6 +137,15 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   address over HTTP; no payloads or data.
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
+
+### Phase 18: everyday charts
+
+- **Funnel** (`funnel-chart`), **treemap** (`treemap`, one or two levels), **heatmap** (`heatmap`,
+  two categories coloured by a measure) and **radar chart** (`radar-chart`, three to eight measures).
+- Each has automatic titles, value labels, suggested fields, click-to-filter and selection
+  highlight. The editor offers only categories as click channels.
+- Measured again and not kept: loading the new charts apart from the rest. It saves about 25 kB
+  gzip for dashboards without them and costs about 5 kB for dashboards with them.
 
 ### Phase 17: KPIs, formats and editing
 
@@ -266,7 +280,7 @@ execution in documents.
 - Transforms that are not pushed down run in memory (rename, aggregate and join through row
   objects); joins are in-memory hash joins
   capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
-- ECharts is one 575 kB (196 kB gzip) chunk covering every built-in chart type; it is not split
+- ECharts is one 664 kB (225 kB gzip) chunk covering every built-in chart type; it is not split
   per chart type.
 - Tables show at most 10,000 rows (200 by default); row heights are assumed equal when windowing.
 - Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the
