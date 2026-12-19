@@ -17,7 +17,11 @@ export function encodingTypeOf(type: LogicalType): EncodingType {
 }
 
 /** Field names that say what a map channel holds. The default map has countries. */
-const FIELD_HINTS: Record<string, RegExp> = { location: /country/i };
+const FIELD_HINTS: Record<string, RegExp> = {
+  location: /country/i,
+  latitude: /(^|_)lat(_|$)|latitude/i,
+  longitude: /(^|_)(lon|lng|long)(_|$)|longitude/i,
+};
 
 /**
  * Bind each required channel to the first unused field whose type it accepts, preferring time for
@@ -45,10 +49,12 @@ export function suggestEncoding(
           : def.type === "heatmap" && channel !== "values"
             ? ["nominal", "temporal"]
             : [];
-    // A map needs one particular field: take the one named like it.
     const hint = FIELD_HINTS[channel];
+    const hinted = hint && candidates.find((f) => hint.test(f.name));
+    // Any other number would put pins in the wrong place.
+    if (!hinted && (channel === "latitude" || channel === "longitude")) continue;
     const pick =
-      (hint && candidates.find((f) => hint.test(f.name))) ??
+      hinted ??
       preferred.flatMap((t) => candidates.filter((f) => encodingTypeOf(f.type) === t))[0] ??
       candidates[0];
     if (pick) {

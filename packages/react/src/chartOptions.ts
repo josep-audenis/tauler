@@ -867,7 +867,6 @@ export function regionMapOption(
     options,
     theme,
   );
-  const position = options.legend?.position ?? "top";
   const byName = new Map(regions.map((r) => [r.name, r]));
   // Hatching, so that no colour of a scale can be taken for missing data.
   const line = scaleColor(0.35, { min: theme.surface, max: theme.mutedText }, { min: 0, max: 1 });
@@ -892,14 +891,7 @@ export function regionMapOption(
         type: "map",
         map: map.id,
         name: enc.value?.title ?? enc.value?.field,
-        left: 0,
-        right: 0,
-        top: 0,
-        bottom: 0,
-        ...(visualMap.show
-          ? { [position]: position === "left" || position === "right" ? 64 : 24 }
-          : {}),
-        preserveAspect: "contain",
+        ...mapBox(visualMap.show, options.legend?.position ?? "top"),
         selectedMode: false,
         data: map.regions.map((name) => {
           const found = byName.get(name);
@@ -924,6 +916,143 @@ export function regionMapOption(
         },
       },
     ],
+  };
+}
+
+interface PinMapOptions extends Pick<CartesianOptions, "points" | "legend" | "seriesColors"> {
+  labels?: { show?: boolean };
+  format?: NumberFormat;
+  tooltip?: boolean;
+}
+
+/** Degrees as a number; numeric text counts, since one bad cell makes a CSV column text. */
+function degrees(value: unknown, limit: number): number | undefined {
+  const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof n === "number" && Math.abs(n) <= limit ? n : undefined;
+}
+
+/** Rows of a pin map that can be drawn, and how many cannot: bad coordinates, or off the map. */
+export function locatePins(widget: Widget, frame: DataFrame, map: LoadedMap) {
+  const enc = widget.encoding ?? {};
+  const lats = frame.columns[enc.latitude?.field ?? ""] ?? [];
+  const lons = frame.columns[enc.longitude?.field ?? ""] ?? [];
+  const [west, south, east, north] = map.bounds;
+  const pins: { row: number; lon: number; lat: number }[] = [];
+  let invalid = 0;
+  let outside = 0;
+  for (let row = 0; row < frame.rowCount; row++) {
+    const lat = degrees(lats[row], 90);
+    const lon = degrees(lons[row], 180);
+    if (lat === undefined || lon === undefined) invalid++;
+    else if (lon < west || lon > east || lat < south || lat > north) outside++;
+    else pins.push({ row, lon, lat });
+  }
+  return { pins, invalid, outside };
+}
+
+/** Pin map: a circle per row, its area from `size` and its colour from `series`. */
+export function pinMapOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  map: LoadedMap,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as PinMapOptions;
+  const enc = widget.encoding ?? {};
+  const column = (channel: string) =>
+    enc[channel] ? (frame.columns[enc[channel].field] ?? []) : undefined;
+  const labels = column("label");
+  const groups = column("series");
+  const sizes = column("size");
+  const baseSize = options.points?.size ?? 10;
+  const sizeOf = (row: number) => {
+    const size = sizes?.[row];
+    return typeof size === "number" && Number.isFinite(size) ? size : null;
+  };
+  const { pins } = locatePins(widget, frame, map);
+  const largest = pins.reduce((max, { row }) => Math.max(max, sizeOf(row) ?? 0), 0);
+  const series = new Map<string, Record<string, unknown>[]>();
+  // Larger pins first, so that they do not cover smaller ones.
+  if (sizes) pins.sort((a, b) => (sizeOf(b.row) ?? 0) - (sizeOf(a.row) ?? 0));
+  // Colours and legend follow the data, not the sizes.
+  for (const group of groups ?? []) series.set(valueText(group, theme.labels), []);
+  for (const { row, lon, lat } of pins) {
+    const group = groups ? valueText(groups[row], theme.labels) : "";
+    const label = labels && valueText(labels[row], theme.labels);
+    const size = sizeOf(row);
+    const off = dimmed(selection, "series", group) ?? dimmed(selection, "label", label ?? "") ?? 1;
+    const point = {
+      name: label ?? `${lat}, ${lon}`,
+      value: sizes ? [lon, lat, size] : [lon, lat],
+      channels: { ...(groups ? { series: group } : {}), ...(labels ? { label } : {}) },
+      ...(sizes && largest > 0
+        ? { symbolSize: Math.max(4, Math.sqrt(Math.max(0, size ?? 0) / largest) * baseSize * 3) }
+        : {}),
+      itemStyle: { opacity: (options.points?.opacity ?? 0.8) * off },
+    };
+    const points = series.get(group);
+    if (points) points.push(point);
+    else series.set(group, [point]);
+  }
+  const legend = legendOption(options.legend, groups ? series.size : 1, theme);
+  const position = options.legend?.position ?? "top";
+  return {
+    ...base(theme),
+    legend,
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "item",
+      confine: true,
+      // ECharts passes a missing value as NaN.
+      valueFormatter: (value: unknown) =>
+        formatNumber(Number.isNaN(value) ? null : value, options.format),
+    },
+    geo: {
+      map: map.id,
+      ...mapBox(legend.show, position),
+      silent: true,
+      itemStyle: { areaColor: theme.gridline, borderColor: theme.surface, borderWidth: 0.5 },
+    },
+    series: [...series].map(([name, data], index) => ({
+      name,
+      type: "scatter",
+      coordinateSystem: "geo",
+      symbolSize: baseSize,
+      // Without a size, the name says it all.
+      ...(sizes
+        ? { encode: { tooltip: 2 } }
+        : { encode: { tooltip: 0 }, tooltip: { valueFormatter: () => "" } }),
+      data,
+      itemStyle: {
+        color: seriesColor(name, index, options, theme),
+        borderColor: theme.surface,
+        borderWidth: 1,
+      },
+      label: {
+        show: labels !== undefined && options.labels?.show === true,
+        position: "right",
+        color: theme.text,
+        textBorderColor: theme.surface,
+        textBorderWidth: 2,
+        // A function: ECharts would read "{c}" in a string as a template.
+        formatter: ({ name }: { name: string }) => name,
+      },
+      labelLayout: { hideOverlap: true },
+    })),
+  };
+}
+
+/** Place of a map in its widget, as large as fits beside the legend. */
+function mapBox(legendShown: boolean, position: string) {
+  const beside = position === "left" || position === "right";
+  return {
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    ...(legendShown ? { [position]: beside ? 64 : 24 } : {}),
+    preserveAspect: "contain",
   };
 }
 

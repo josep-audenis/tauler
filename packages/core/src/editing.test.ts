@@ -46,6 +46,12 @@ describe("autoTitle", () => {
         options: { aggregate: "avg" },
       }),
     ).toBe("Revenue by country");
+    const place = { latitude: "lat", longitude: "lon" };
+    expect(
+      autoTitle({ type: "pin-map", encoding: enc({ ...place, label: "shop", size: "revenue" }) }),
+    ).toBe("Revenue by shop");
+    expect(autoTitle({ type: "pin-map", encoding: enc({ ...place, label: "shop" }) })).toBe("Shop");
+    expect(autoTitle({ type: "pin-map", encoding: enc(place) })).toBeUndefined();
     const measures = { value: "quality", value2: "price", value3: "delivery" };
     expect(autoTitle({ type: "radar-chart", encoding: enc(measures) })).toBe(
       "Quality, price and delivery",

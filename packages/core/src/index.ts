@@ -101,6 +101,7 @@ export {
   missingChannels,
   optionsJsonSchema,
   pieChartWidget,
+  pinMapWidget,
   radarChartWidget,
   regionMapWidget,
   scatterChartWidget,

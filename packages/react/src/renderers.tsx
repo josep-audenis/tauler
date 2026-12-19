@@ -14,6 +14,7 @@ import {
   type ComponentType,
   type CSSProperties,
   lazy,
+  type ReactNode,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -28,8 +29,10 @@ import {
   funnelOption,
   gaugeOption,
   heatmapOption,
+  locatePins,
   matchRegions,
   pieOption,
+  pinMapOption,
   radarOption,
   regionMapOption,
   scatterOption,
@@ -189,28 +192,75 @@ function useMap(maps: MapSources, name: string): LoadedMap | Error | undefined {
 /** Locations listed under a map before "N more". */
 const UNMATCHED_SHOWN = 50;
 
-function regionMapRenderer(maps: MapSources): WidgetRenderer {
+type MapBuilder = (
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  map: LoadedMap,
+  selection?: ChartSelection,
+) => { option: Record<string, unknown>; notes: ReactNode };
+
+const regionMap: MapBuilder = (widget, frame, theme, map, selection) => {
+  const { legend } = (widget.options ?? {}) as { legend?: { show?: boolean } };
+  const unmatched = [
+    ...new Set(
+      matchRegions(widget, frame, map).unmatched.map((v) =>
+        valueText(v === "" ? null : v, theme.labels),
+      ),
+    ),
+  ];
+  return {
+    option: regionMapOption(widget, frame, theme, map, selection),
+    notes: (
+      <>
+        {legend?.show !== false && <span className="tauler-map-nodata">No data</span>}
+        {unmatched.length > 0 && (
+          <details>
+            <summary>{unmatched.length} not on the map</summary>
+            <ul>
+              {unmatched.slice(0, UNMATCHED_SHOWN).map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+              {unmatched.length > UNMATCHED_SHOWN && (
+                <li>{unmatched.length - UNMATCHED_SHOWN} more</li>
+              )}
+            </ul>
+          </details>
+        )}
+      </>
+    ),
+  };
+};
+
+const pinMap: MapBuilder = (widget, frame, theme, map, selection) => {
+  const { invalid, outside } = locatePins(widget, frame, map);
+  const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
+  return {
+    option: pinMapOption(widget, frame, theme, map, selection),
+    notes: (
+      <>
+        {invalid > 0 && <span>{rows(invalid)} without valid coordinates</span>}
+        {outside > 0 && <span>{rows(outside)} outside the map</span>}
+      </>
+    ),
+  };
+};
+
+function mapRenderer(build: MapBuilder, maps: MapSources): WidgetRenderer {
   // biome-ignore lint/correctness/noComponentHookFactories: called once per set of maps, never during render.
-  return function RegionMapRenderer(props) {
+  return function MapRenderer(props) {
     const { id, widget, frame, theme, variables } = props;
-    const options = (widget.options ?? {}) as { map?: string; legend?: { show?: boolean } };
-    const map = useMap(maps, options.map ?? "world");
+    const { map: name } = (widget.options ?? {}) as { map?: string };
+    const map = useMap(maps, name ?? "world");
     const target = widget.interactions?.click?.variable;
     const current = target === undefined ? undefined : variables?.[target];
-    const built = useMemo(() => {
-      if (!frame || !map || map instanceof Error) return undefined;
-      const selection = chartSelection(widget, current, theme.labels);
-      return {
-        option: regionMapOption(widget, frame, theme, map, selection),
-        unmatched: [
-          ...new Set(
-            matchRegions(widget, frame, map).unmatched.map((v) =>
-              valueText(v === "" ? null : v, theme.labels),
-            ),
-          ),
-        ],
-      };
-    }, [widget, frame, theme, map, current]);
+    const built = useMemo(
+      () =>
+        frame && map && !(map instanceof Error)
+          ? build(widget, frame, theme, map, chartSelection(widget, current, theme.labels))
+          : undefined,
+      [widget, frame, theme, map, current],
+    );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
     if (map instanceof Error)
       return (
@@ -220,7 +270,7 @@ function regionMapRenderer(maps: MapSources): WidgetRenderer {
             {
               code: "MAP_UNAVAILABLE",
               message: map.message,
-              path: `/widgets/${id}${options.map ? "/options/map" : ""}`,
+              path: `/widgets/${id}${name ? "/options/map" : ""}`,
               severity: "error",
             },
           ]}
@@ -232,32 +282,16 @@ function regionMapRenderer(maps: MapSources): WidgetRenderer {
           Loading…
         </div>
       );
-    const { option, unmatched } = built;
     const click = chartClick(props, Array.isArray(current));
     return (
       <div className="tauler-map">
         <EChart
-          option={option}
+          option={built.option}
           dark={theme.dark}
           // Regions without data have no value to set.
           onClick={click && ((p) => (p.data as { channels?: unknown })?.channels && click(p))}
         />
-        <div className="tauler-map-notes">
-          {options.legend?.show !== false && <span className="tauler-map-nodata">No data</span>}
-          {unmatched.length > 0 && (
-            <details>
-              <summary>{unmatched.length} not on the map</summary>
-              <ul>
-                {unmatched.slice(0, UNMATCHED_SHOWN).map((text) => (
-                  <li key={text}>{text}</li>
-                ))}
-                {unmatched.length > UNMATCHED_SHOWN && (
-                  <li>{unmatched.length - UNMATCHED_SHOWN} more</li>
-                )}
-              </ul>
-            </details>
-          )}
-        </div>
+        <div className="tauler-map-notes">{built.notes}</div>
       </div>
     );
   };
@@ -268,7 +302,7 @@ function regionMapRenderer(maps: MapSources): WidgetRenderer {
  * them over `builtinRenderers`. Call it once, outside components: each call makes new renderers.
  */
 export function mapRenderers(maps: MapSources = builtinMaps): WidgetRenderers {
-  return { "region-map": regionMapRenderer(maps) };
+  return { "region-map": mapRenderer(regionMap, maps), "pin-map": mapRenderer(pinMap, maps) };
 }
 
 interface KpiOptions {
