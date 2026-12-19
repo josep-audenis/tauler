@@ -350,6 +350,54 @@ export const treemapWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+export const heatmapWidget: WidgetDefinition = {
+  type: "heatmap",
+  displayName: "Heatmap",
+  description: "A grid of two categories whose cells are coloured by an aggregated measure.",
+  requiresDataset: true,
+  channels: {
+    rows: {
+      label: "Rows",
+      required: true,
+      description: "One row per distinct value, in the order of the data.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    columns: {
+      label: "Columns",
+      required: true,
+      description: "One column per distinct value, in the order of the data.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    values: {
+      label: "Values",
+      required: true,
+      description: "Measure aggregated in each cell.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Defaults to sum.",
+    }),
+    colorScale: ColorScaleSchema.optional().meta({
+      title: "Colour scale",
+      description: "Default: a light to full shade of the first data colour.",
+    }),
+    format: numberFormat,
+    legend: LegendSchema.extend({
+      show: z.boolean().optional().meta({ title: "Show colour legend" }),
+    })
+      .optional()
+      .meta({ title: "Legend" }),
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    dataLabels: DataLabelsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
 export const kpiWidget: WidgetDefinition = {
   type: "kpi",
   displayName: "KPI card",
@@ -655,6 +703,7 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
       title = by(name("value"), name("category"), name("detail"));
       break;
     case "matrix":
+    case "heatmap":
       title = by(name("values"), name("rows"), name("columns"));
       break;
     case "kpi":
@@ -680,6 +729,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   pieChartWidget,
   funnelChartWidget,
   treemapWidget,
+  heatmapWidget,
   kpiWidget,
   tableWidget,
   matrixWidget,

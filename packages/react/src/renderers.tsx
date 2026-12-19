@@ -26,6 +26,7 @@ import {
   comboOption,
   funnelOption,
   gaugeOption,
+  heatmapOption,
   pieOption,
   scatterOption,
   treemapOption,
@@ -154,6 +155,7 @@ export const ScatterChartRenderer = chartRenderer(scatterOption);
 export const PieChartRenderer = chartRenderer(pieOption);
 export const FunnelChartRenderer = chartRenderer(funnelOption);
 export const TreemapRenderer = chartRenderer(treemapOption);
+export const HeatmapRenderer = chartRenderer(heatmapOption);
 export const GaugeRenderer = chartRenderer(gaugeOption);
 
 interface KpiOptions {
@@ -975,6 +977,7 @@ export const builtinRenderers: WidgetRenderers = {
   "pie-chart": PieChartRenderer,
   "funnel-chart": FunnelChartRenderer,
   treemap: TreemapRenderer,
+  heatmap: HeatmapRenderer,
   kpi: KpiRenderer,
   table: TableRenderer,
   matrix: MatrixRenderer,

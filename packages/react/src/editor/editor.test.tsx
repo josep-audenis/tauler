@@ -3,6 +3,7 @@ import {
   barChartWidget,
   createDashboard,
   funnelChartWidget,
+  heatmapWidget,
   kpiWidget,
   lineChartWidget,
   optionsJsonSchema,
@@ -77,6 +78,14 @@ describe("suggestEncoding", () => {
         category: { field: "region" },
         value: { field: "revenue" },
       });
+  });
+  it("binds text and dates before numbers for heatmaps", () => {
+    const days = fromRows([{ visits: 3, hour: 9, day: "2026-01-01", region: "north" }]);
+    expect(suggestEncoding(heatmapWidget, days)).toEqual({
+      rows: { field: "region" },
+      columns: { field: "day" },
+      values: { field: "visits" },
+    });
   });
   it("puts time on x for lines and a category on x for bars", () => {
     expect(suggestEncoding(lineChartWidget, frame)).toEqual({
@@ -199,5 +208,17 @@ describe("report features in the editor", () => {
     await waitFor(() =>
       expect(dash.document.widgets.total?.interactions?.click?.variable).toBe("region"),
     );
+  });
+
+  it("offers only categories, not measures, for a chart's click filter", async () => {
+    const dash = setup();
+    await screen.findByText("250");
+    act(() => {
+      dash.execute({ type: "variable.add", payload: { id: "region", type: "string" } });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Heatmap" }));
+    fireEvent.change(await screen.findByLabelText("Set variable"), { target: { value: "region" } });
+    const from = await screen.findByLabelText<HTMLSelectElement>("From");
+    expect([...from.options].map((o) => o.text)).toEqual(["rows", "columns"]);
   });
 });

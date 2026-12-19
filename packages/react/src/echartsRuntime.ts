@@ -2,12 +2,18 @@ import {
   BarChart,
   FunnelChart,
   GaugeChart,
+  HeatmapChart,
   LineChart,
   PieChart,
   ScatterChart,
   TreemapChart,
 } from "echarts/charts";
-import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
+import {
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+  VisualMapContinuousComponent,
+} from "echarts/components";
 import { init, use } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 
@@ -28,9 +34,11 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       GaugeChart,
       FunnelChart,
       TreemapChart,
+      HeatmapChart,
       GridComponent,
       TooltipComponent,
       LegendComponent,
+      VisualMapContinuousComponent,
       SVGRenderer,
     ]);
     registered = true;

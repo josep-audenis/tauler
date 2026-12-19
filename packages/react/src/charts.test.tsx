@@ -10,6 +10,7 @@ import {
   DIMMED,
   formatNumber,
   funnelOption,
+  heatmapOption,
   resolveTheme,
   treemapOption,
 } from "./index.js";
@@ -354,6 +355,149 @@ describe("treemap", () => {
 
   it("says so when there is no data", async () => {
     view(one, rows, true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+  });
+});
+
+describe("heatmap", () => {
+  const heatmap = {
+    type: "heatmap",
+    encoding: {
+      rows: { field: "day" },
+      columns: { field: "hour" },
+      values: { field: "visits" },
+    },
+  };
+  const rows = [
+    { day: "Mon", hour: 9, visits: 10 },
+    { day: "Mon", hour: 12, visits: 40 },
+    { day: "Fri", hour: 9, visits: 20 },
+    { day: "Mon", hour: 9, visits: 20 },
+  ];
+  interface Built extends Record<string, unknown> {
+    xAxis: { data: string[] };
+    yAxis: { data: string[] };
+    visualMap: { show: boolean; min: number; max: number; inRange: { color: string[] } };
+    series: [
+      {
+        data: {
+          value: number[];
+          channels: Record<string, string>;
+          itemStyle: { color: string };
+          label: { color: string };
+        }[];
+      },
+    ];
+  }
+  const build = (data: Record<string, unknown>[], options = {}) =>
+    heatmapOption({ ...heatmap, options }, fromRows(data), light) as Built;
+
+  it("validates its channels and options", () => {
+    const bad = validateWidgetConfig(
+      "h",
+      { type: "heatmap", dataset: "d", options: { colorScale: { min: "red", max: "#000000" } } },
+      builtinWidgets,
+    );
+    expect(bad.map((i) => i.code)).toEqual([
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+      "INVALID_OPTION",
+    ]);
+  });
+
+  it("aggregates each cell, keeps the data's order and leaves missing cells empty", () => {
+    const option = build(rows, { dataLabels: { show: true } });
+    expect(option.xAxis.data).toEqual(["9", "12"]);
+    expect(option.yAxis.data).toEqual(["Mon", "Fri"]);
+    expect(option.series[0].data.map((d) => d.value)).toEqual([
+      [0, 0, 30],
+      [1, 0, 40],
+      [0, 1, 20],
+    ]);
+    expect(option.visualMap).toMatchObject({ show: true, min: 20, max: 40 });
+    const svg = draw(option);
+    for (const text of ["Mon", "Fri", num(30), num(40)]) expect(svg).toContain(`>${text}<`);
+    expect(build(rows, { aggregate: "avg" }).series[0].data[0]?.value).toEqual([0, 0, 15]);
+  });
+
+  it("colours cells between the ends of the scale, with readable labels", () => {
+    const option = build(rows, {
+      colorScale: { min: "#ffffff", max: "#000000", minValue: 0, maxValue: 40 },
+      legend: { show: false },
+    });
+    expect(option.visualMap).toMatchObject({ show: false, min: 0, max: 40 });
+    expect(option.series[0].data.map((d) => d.label.color)).toEqual([
+      "#ffffff",
+      "#ffffff",
+      "#1d2026",
+    ]);
+    expect(draw(option)).toMatch(/fill="(#000000|#000|rgb\(0,0,0\))"/);
+    const clear = build(rows, { colorScale: { min: "transparent", mid: "#888888", max: "#000" } });
+    expect(clear.visualMap.inRange.color).toEqual(["#ffffff", "#888888", "#000000"]);
+  });
+
+  it("accepts a scale that runs from a high value to a low one", () => {
+    const option = build(rows, {
+      colorScale: { min: "#ffffff", max: "#000000", minValue: 40, maxValue: 0 },
+    });
+    expect(option.visualMap).toMatchObject({
+      min: 0,
+      max: 40,
+      text: [num(40), num(0)],
+      inRange: { color: ["#000000", "#ffffff"] },
+    });
+    expect(option.series[0].data.map((d) => d.itemStyle.color)).toEqual([
+      "#bfbfbf",
+      "#ffffff",
+      "#808080",
+    ]);
+  });
+
+  it("draws equal values, empty categories and no values at all", () => {
+    const equal = build([
+      { day: null, hour: true, visits: 5 },
+      { day: "Mon", hour: true, visits: 5 },
+    ]);
+    expect(equal.yAxis.data).toEqual(["(None)", "Mon"]);
+    expect(equal.xAxis.data).toEqual(["Yes"]);
+    expect(draw(equal)).not.toContain("NaN");
+    const none = build([{ day: "Mon", hour: 9, visits: null }], { aggregate: "avg" });
+    expect(none.series[0].data).toEqual([]);
+    expect(draw(none)).not.toMatch(/NaN|Infinity/);
+    expect(none.visualMap.inRange).toEqual(equal.visualMap.inRange);
+  });
+
+  it("sets the raw row or column of a clicked cell and dims the rest", async () => {
+    const options = {
+      colorScale: { min: "#000000", max: "#000000" },
+      dataLabels: { show: true },
+    };
+    for (const [channel, type, value, dim] of [
+      ["rows", "string", "Mon", [false, false, true]],
+      ["columns", "number", 9, [false, true, false]],
+    ] as const) {
+      const picked = view(
+        { ...heatmap, options, interactions: { click: { variable: "picked", channel } } },
+        rows,
+        false,
+        type,
+      );
+      await screen.findByText("chart");
+      const cells = () => (chart.option as Built).series[0].data;
+      act(() => chart.onClick?.({ data: cells()[0] }));
+      expect(picked.at(-1)).toBe(value);
+      // Labels follow the dimmed colour, so they stay readable.
+      expect(cells().map((d) => [d.itemStyle.color, d.label.color])).toEqual(
+        dim.map((d) => (d ? ["#b3b3b3", "#1d2026"] : ["#000000", "#ffffff"])),
+      );
+      expect(draw(chart.option ?? {})).toMatch(/#b3b3b3|rgb\(179,179,179\)/);
+      cleanup();
+    }
+  });
+
+  it("says so when there is no data", async () => {
+    view(heatmap, rows, true);
     expect(await screen.findByText("No data")).toBeTruthy();
   });
 });

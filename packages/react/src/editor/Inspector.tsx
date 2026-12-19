@@ -34,6 +34,7 @@ const CLICKABLE = new Set([
   "pie-chart",
   "funnel-chart",
   "treemap",
+  "heatmap",
   "table",
   "matrix",
 ]);
@@ -261,7 +262,12 @@ function WidgetInspector({
                     ? fields.map((f) => f.name)
                     : widget.type === "matrix"
                       ? ["rows"]
-                      : Object.keys(widget.encoding ?? {}).filter((c) => widget.encoding?.[c])
+                      : Object.keys(widget.encoding ?? {}).filter(
+                          // A click picks a category: offering the measure would do nothing.
+                          (c) =>
+                            widget.encoding?.[c] &&
+                            def?.channels[c]?.accepts?.join() !== "quantitative",
+                        )
                 }
                 run={run}
               />

@@ -94,6 +94,7 @@ export {
   describeWidget,
   funnelChartWidget,
   gaugeWidget,
+  heatmapWidget,
   kpiWidget,
   lineChartWidget,
   matrixWidget,
