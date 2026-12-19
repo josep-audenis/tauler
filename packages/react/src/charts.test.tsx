@@ -431,6 +431,49 @@ describe("treemap", () => {
     for (const text of ["EU", "ES", "Cat", "FR", "Girona"]) expect(svg).toContain(`>${text}<`);
   });
 
+  it("paints groups too small to show what is in them in their category's colour", () => {
+    const entries = Array.from({ length: 96 }, (_, i) => ({
+      a: `a${i % 4}`,
+      b: `b${i % 16}`,
+      c: `c${i % 48}`,
+      d: `d${i}`,
+      n: 1 + (i % 7) ** 4,
+    }));
+    const deep = {
+      type: "treemap",
+      encoding: {
+        category: { field: "a" },
+        detail: { field: "b" },
+        detail2: { field: "c" },
+        detail3: { field: "d" },
+        value: { field: "n" },
+      },
+    };
+    const fills = (selection?: Parameters<typeof treemapOption>[3]) => {
+      const svg = draw(treemapOption(deep, fromRows(entries), light, selection));
+      return new Set([...svg.matchAll(/<path[^>]* fill="([^"]+)"/g)].map((m) => m[1]));
+    };
+    const allowed = [...light.palette.slice(0, 4), light.surface, "none"];
+    expect([...fills()].filter((f) => !allowed.includes(f ?? ""))).toEqual([]);
+    const faded = fills({ channel: "category", isSelected: () => false });
+    expect([...faded].filter((f) => light.palette.includes(f ?? ""))).toEqual([]);
+  });
+
+  it("adds empty details to a detail written like the empty label", () => {
+    const entries = [
+      { family: "x", product: "(None)", revenue: 1 },
+      { family: "x", product: null, revenue: 2 },
+    ];
+    const [x] = data(treemapOption(two, fromRows(entries), light));
+    expect(x?.children?.map((c) => [c.name, c.value])).toEqual([["x › (None)", 3]]);
+  });
+
+  it("ignores a selection on a level it does not have", () => {
+    const selection = { channel: "detail", isSelected: () => false };
+    const option = treemapOption(one, fromRows(rows), light, selection);
+    expect(data(option).map((d) => d.itemStyle.opacity)).toEqual([undefined, undefined]);
+  });
+
   it("keeps one- and two-level documents as they were", () => {
     // Written down from the version that had two levels only.
     const entries = [
@@ -452,7 +495,7 @@ describe("treemap", () => {
         d.channels,
         ...(d.children ?? [d]).map((c) => [c.name, c.value, c.channels, c.itemStyle.color]),
       ]);
-    const [, blue, green] = [0, light.palette[1], light.palette[2]];
+    const [, blue, green] = light.palette;
     expect(read(one)).toEqual([
       ["Office", { category: "Office" }, ["Office", 45, { category: "Office" }, blue]],
       ["Tech", { category: "Tech" }, ["Tech", 48, { category: "Tech" }, green]],
@@ -627,6 +670,78 @@ describe("sunburst", () => {
     expect(series(build(entries, { labels: { content: "all" } })).data[0]?.label.formatter()).toBe(
       "{b}\n1",
     );
+  });
+
+  it("leaves labels out of parts too thin for them, and fits them to the rings", () => {
+    const entries: Entry[] = [
+      ["Wide", "b", null, 1000],
+      ["Thin", "b", null, 5],
+    ];
+    const svg = draw(build(entries));
+    expect(svg).toContain(">Wide<");
+    expect(svg).not.toContain(">Thin<");
+    // Two levels have something to draw, and zooming in adds a ring for the centre.
+    expect(series(build(entries)).label.width).toBeCloseTo(146 / 3 - 4);
+    const click = { click: { variable: "v", channel: "detail" } };
+    const frame = fromRows(rowsOf(entries));
+    const clicked = sunburstOption({ ...sunburst, interactions: click }, frame, light);
+    expect(series(clicked).label.width).toBeCloseTo(146 / 2 - 4);
+  });
+
+  it("zooms in on a part, and shows the way back", () => {
+    const entries: Entry[] = [
+      ["x", "b", "c", 1],
+      ["y", "d", "e", 1],
+    ];
+    const drawn = createChart(null, undefined, {
+      renderer: "svg",
+      ssr: true,
+      width: 80,
+      height: 80,
+    });
+    drawn.setOption(build(entries));
+    expect(drawn.renderToSVGString()).not.toContain("←");
+    drawn.dispatchAction({ type: "sunburstRootToNode", seriesIndex: 0, targetNodeId: "x" });
+    const svg = drawn.renderToSVGString();
+    expect(svg).toContain(">←<");
+    expect(svg).toContain(`fill="${light.surface}"`);
+    expect(svg).not.toContain(light.palette[1]);
+    drawn.dispose();
+    // With one level there is nothing to zoom in on.
+    expect(series(build([["x", null, null, 1]])).nodeClick).toBe(false);
+  });
+
+  it("fades what is not selected, keeps see-through colours and ignores other channels", () => {
+    const entries: Entry[] = [
+      ["x", "b", null, 1],
+      ["y", "b", null, 1],
+    ];
+    const seriesColors = { x: "#00000080", y: "transparent" };
+    const colors = (channel: string) =>
+      arcs(
+        series(
+          sunburstOption(
+            { ...sunburst, options: { seriesColors } },
+            fromRows(rowsOf(entries)),
+            light,
+            {
+              channel,
+              isSelected: () => false,
+            },
+          ),
+        ).data,
+      ).map((arc) => arc.itemStyle.color);
+    expect(colors("category")).toEqual(["#b3b3b380", "#c2c2c280", "transparent", "transparent"]);
+    expect(colors("gone")).toEqual(["#00000080", "#33333380", "transparent", "transparent"]);
+  });
+
+  it("formats values and turns tooltips off", () => {
+    const options = { format: { suffix: " kg" }, tooltip: false };
+    const { tooltip } = build([["x", null, null, 5]], options) as unknown as {
+      tooltip: { show: boolean; valueFormatter: (v: unknown) => string };
+    };
+    expect(tooltip.show).toBe(false);
+    expect(tooltip.valueFormatter(5)).toBe("5 kg");
   });
 
   it("fits its rings to the room it has", async () => {

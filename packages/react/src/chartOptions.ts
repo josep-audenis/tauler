@@ -1154,9 +1154,11 @@ export function readParts(widget: Widget, frame: DataFrame, labels: ValueLabels)
   return { parts, levels, count, without, unnumbered };
 }
 
-/** `color` as far into the widget's background as `share` leaves, for parts of the same family. */
+/** `color` as far into the widget's background as `share` leaves, as see-through as it was. */
 const faded = (color: string, share: number, theme: ResolvedTheme) =>
-  scaleColor(share, { min: theme.surface, max: color }, { min: 0, max: 1 }) ?? color;
+  color === "transparent"
+    ? color
+    : `${scaleColor(share, { min: theme.surface, max: color }, { min: 0, max: 1 }) ?? color}${color.slice(7)}`;
 
 /** Whether a part is out of the selection: of another value on its level, or ending before it. */
 const isOff = (selection: ChartSelection, channels: Part["channels"]) =>
@@ -1199,20 +1201,37 @@ export function treemapOption(
       },
     };
   };
-  const draw = (part: Part, color: string, depth: number): object => {
+  const none = valueText(null, theme.labels);
+  const draw = (part: Part, color: string, depth: number): { off: boolean; item: object } => {
     const { text, own, channels } = part;
-    if (isLast(depth)) return leaf(text, own, channels, color);
-    const children = part.children.map((p) => draw(p, color, depth + 1));
-    if (own > 0) {
-      // What has no value in the next level is a rectangle of its own there.
-      const none = valueText(null, theme.labels);
-      children.push(leaf(none, own, { ...channels, [levels[depth + 1] ?? ""]: none }, color));
+    if (isLast(depth)) {
+      const item = leaf(text, own, channels, color);
+      return { off: item.itemStyle.opacity !== undefined, item };
     }
+    // What has no value in the next level is a rectangle there, named as an empty value.
+    const rest: Part = {
+      text: none,
+      value: own,
+      own,
+      channels: { ...channels, [levels[depth + 1] ?? ""]: none },
+      children: [],
+    };
+    const same = isLast(depth + 1) ? part.children.find((p) => p.text === none) : undefined;
+    const children = part.children.map((p) =>
+      draw(p === same ? { ...p, own: p.own + own } : p, color, depth + 1),
+    );
+    if (own > 0 && !same) children.push(draw(rest, color, levels.length - 1));
+    const off = children.every((c) => c.off);
     return {
-      name: Object.values(channels).join(" › "),
-      channels,
-      children,
-      ...(depth > 0 ? { upperLabel: { formatter: () => text } } : {}),
+      off,
+      item: {
+        name: Object.values(channels).join(" › "),
+        channels,
+        children: children.map((c) => c.item),
+        // Seen when the group is too small to show what is in it.
+        itemStyle: { color: off ? faded(color, DIMMED, theme) : color },
+        ...(depth > 0 ? { upperLabel: { formatter: () => text } } : {}),
+      },
     };
   };
   return {
@@ -1236,7 +1255,7 @@ export function treemapOption(
         nodeClick: false,
         breadcrumb: { show: false },
         data: parts.flatMap((part, index) =>
-          part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0)] : [],
+          part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0).item] : [],
         ),
         label: { show: options.labels?.show ?? true },
         upperLabel: { show: levels.length > 1, color: theme.text, height: 22 },
@@ -1265,7 +1284,13 @@ export function sunburstOption(
   const content = options.labels?.content ?? "category";
   const picked = levels.some((c) => c === selection?.channel) ? selection : undefined;
   const radius = Math.max(0, Math.min(size?.width || 300, size?.height || 300) / 2 - 4);
-  const ring = radius / levels.length;
+  const depthOf = (nodes: Part[]): number =>
+    nodes.reduce((most, p) => (p.value > 0 ? Math.max(most, 1 + depthOf(p.children)) : most), 0);
+  const rings = depthOf(parts);
+  // One click does one thing: where it sets a variable it does not zoom in too.
+  const zooms = !widget.interactions?.click && rings > 1;
+  // Labels fit the rings as they are after zooming in, when the centre takes the room of one.
+  const ring = radius / (rings + (zooms ? 1 : 0));
   const draw = (part: Part, color: string, depth: number): { off: boolean; item: object } => {
     const { text, value, channels } = part;
     const children = part.children.map((p) => draw(p, color, depth + 1));
@@ -1309,8 +1334,7 @@ export function sunburstOption(
         // Names the centre, whose total shows when hovering it.
         name: measure?.title ?? measure?.field,
         radius: [0, radius],
-        // One click does one thing: where it sets a variable it does not zoom in too.
-        nodeClick: widget.interactions?.click ? false : "rootToNode",
+        nodeClick: zooms ? "rootToNode" : false,
         data: parts.flatMap((part, index) =>
           part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0).item] : [],
         ),
@@ -1326,7 +1350,14 @@ export function sunburstOption(
         levels: [
           {
             itemStyle: { color: theme.surface },
-            label: { show: true, color: theme.text, fontSize: 18, rotate: 0, formatter: () => "←" },
+            label: {
+              show: true,
+              color: theme.text,
+              fontSize: 18,
+              overflow: "none",
+              rotate: 0,
+              formatter: () => "←",
+            },
           },
         ],
       },

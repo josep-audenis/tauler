@@ -33,10 +33,16 @@ describe("autoTitle", () => {
         encoding: enc({ category: "family", detail: "product", value: "revenue" }),
       }),
     ).toBe("Revenue by family and product");
-    const levels = { category: "family", detail: "product", detail2: "size", value: "revenue" };
+    const levels = {
+      category: "family",
+      detail: "product",
+      detail2: "size",
+      detail3: "colour",
+      value: "revenue",
+    };
     for (const type of ["treemap", "sunburst"])
       expect(autoTitle({ type, encoding: enc(levels) })).toBe(
-        "Revenue by family, product and size",
+        "Revenue by family, product, size and colour",
       );
     expect(
       autoTitle({

@@ -227,7 +227,7 @@ make it worth it:
 - **Labels** are cut to the width of their ring and left out of parts too thin for them, and of small widgets;
   the tooltip has the whole path and the value. Parts are in order of size, clockwise from the top.
 - **Clicks:** when the widget sets a variable on click, that is all a click does. Otherwise a click on a part zooms
-  in on it, and a click on the centre goes back. The zoom is not saved, and ends when the data changes.
+  in on it, and a click on the centre goes back. The zoom is not saved, and ends when the data or the size of the widget changes.
 
 A **sankey diagram** (`sankey`) shows how an amount flows between places, for example from a budget to
 departments and on to projects. Each row is a flow `from` one place `to` another, drawn as a band as wide as
