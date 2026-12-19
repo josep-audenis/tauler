@@ -18,6 +18,7 @@ import {
 } from "echarts/components";
 import { init, use } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
+import { safeText } from "./safeText.js";
 
 let registered = false;
 
@@ -47,5 +48,9 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
     ]);
     registered = true;
   }
-  return init(...args);
+  const chart = init(...args);
+  const setOption = chart.setOption as (...args: unknown[]) => void;
+  chart.setOption = (option: unknown, ...rest: unknown[]) =>
+    setOption.call(chart, safeText(option), ...rest);
+  return chart;
 }

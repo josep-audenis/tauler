@@ -70,7 +70,8 @@ function draw(option: Record<string, unknown>): string {
   drawn.setOption(option);
   const svg = drawn.renderToSVGString();
   drawn.dispose();
-  return svg;
+  // Without what safeText puts inside names like "constructor".
+  return svg.replaceAll("\u2060", "");
 }
 
 /** Render one widget over `rows` in the viewer, `empty` to filter every row out. */
