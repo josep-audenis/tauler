@@ -1,5 +1,6 @@
 export {
   type ChartSelection,
+  candlestickOption,
   cartesianOption,
   comboOption,
   DIMMED,
@@ -43,6 +44,7 @@ export {
   AreaChartRenderer,
   BarChartRenderer,
   builtinRenderers,
+  CandlestickChartRenderer,
   ComboChartRenderer,
   DATE_PRESETS,
   type DatePreset,

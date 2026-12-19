@@ -57,6 +57,8 @@ describe("autoTitle", () => {
       "Contract by status",
     );
     expect(autoTitle({ type: "timeline", encoding: enc(contract) })).toBe("Contract");
+    const prices = { date: "day", open: "open", high: "high", low: "low", close: "close" };
+    expect(autoTitle({ type: "candlestick-chart", encoding: enc(prices) })).toBe("Close by day");
     const measures = { value: "quality", value2: "price", value3: "delivery" };
     expect(autoTitle({ type: "radar-chart", encoding: enc(measures) })).toBe(
       "Quality, price and delivery",

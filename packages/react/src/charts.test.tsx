@@ -4,11 +4,13 @@ import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { candlesAreThin } from "./chartOptions.js";
 import type { ChartClick } from "./EChart.js";
 import { createChart } from "./echartsRuntime.js";
 import {
   builtinMaps,
   builtinRenderers,
+  candlestickOption,
   DashboardViewer,
   DIMMED,
   formatNumber,
@@ -923,6 +925,181 @@ describe("region map", () => {
   it("says so when there is no data", async () => {
     view(map, rows, true);
     expect(await screen.findByText("No data")).toBeTruthy();
+  });
+});
+
+describe("candlestick chart", () => {
+  const channels = ["open", "high", "low", "close"] as const;
+  const candles: Widget = {
+    type: "candlestick-chart",
+    encoding: {
+      date: { field: "day" },
+      ...Object.fromEntries(channels.map((c) => [c, { field: c }])),
+    },
+  };
+  const candle = (day: unknown, open: unknown, high: unknown, low: unknown, close: unknown) => ({
+    day,
+    open,
+    high,
+    low,
+    close,
+  });
+  const days = [
+    candle("2026-03-31", 10, 14, 9, 13),
+    candle("2026-03-30", 12, 13, 8, 10),
+    candle("2026-04-01", 13, 15, 12, 13),
+  ];
+  interface Candle {
+    value: number[];
+    itemStyle?: { opacity: number };
+  }
+  const read = (option: Record<string, unknown>) =>
+    option as unknown as {
+      xAxis: { data: string[] };
+      tooltip: { valueFormatter: (v: unknown) => string };
+      series: [{ data: Candle[]; dimensions: string[] }];
+    };
+  const build = (rows: Record<string, unknown>[], options: Widget["options"] = {}) =>
+    candlestickOption({ ...candles, options }, fromRows(rows), light);
+  const day = (y: number, m: number, d: number) =>
+    new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(y, m - 1, d));
+
+  it("validates its channels and options", () => {
+    const check = (w: Partial<Widget>) =>
+      validateWidgetConfig("w", { ...candles, dataset: "d", ...w }, builtinWidgets).map(
+        (i) => i.code,
+      );
+    const options = { candles: { riseColor: "#123456" }, legend: { show: false } };
+    expect(check({ options })).toEqual([]);
+    expect(check({ encoding: { date: { field: "day" } } })).toEqual(
+      Array(4).fill("MISSING_CHANNEL"),
+    );
+    expect(check({ options: { candles: { riseColor: "red" } } })).toEqual(["INVALID_OPTION"]);
+  });
+
+  it("draws one candle per row in the order of the dates", () => {
+    const option = read(build(days));
+    expect(option.xAxis.data).toEqual([day(2026, 3, 30), day(2026, 3, 31), day(2026, 4, 1)]);
+    // ECharts takes open, close, lowest, highest.
+    expect(option.series[0].data.map((c) => c.value)).toEqual([
+      [0, 12, 10, 8, 13],
+      [1, 10, 13, 9, 14],
+      [2, 13, 13, 12, 15],
+    ]);
+    expect(option.series[0].dimensions).toEqual(["date", "open", "close", "low", "high"]);
+    expect(option.tooltip.valueFormatter(12.5)).toBe(num(12.5));
+    expect(option.tooltip.valueFormatter([])).toBe("");
+  });
+
+  it("keeps titles that look like a label template as they are", () => {
+    const encoding = { ...candles.encoding, open: { field: "open", title: "{b}" } };
+    const option = read(candlestickOption({ ...candles, encoding }, fromRows(days), light));
+    expect(option.series[0].dimensions[1]).toBe("{b}");
+  });
+
+  it("tells rises from falls by fill, not only by colour", () => {
+    const svg = draw(build(days, { candles: { riseColor: "#0000aa", fallColor: "#0000bb" } }));
+    expect(svg).toContain(`fill="${light.surface}" stroke="#0000aa"`);
+    expect(svg).toContain('fill="#0000bb" stroke="#0000bb"');
+  });
+
+  /** Candles of consecutive days that rise and fall in turn. */
+  const manyDays = (length: number) =>
+    Array.from({ length }, (_, i) => {
+      const date = new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
+      return i % 2 ? candle(date, 2, 4, 1, 3) : candle(date, 3, 4, 1, 2);
+    });
+
+  it("draws hollow and filled bodies for as many candles as fit, and can be drawn twice", () => {
+    const count = 108;
+    expect([candlesAreThin(count, 600), candlesAreThin(count + 1, 600)]).toEqual([false, true]);
+    expect(candlesAreThin(5000, 0)).toBe(false);
+    const option = build(manyDays(count));
+    for (const svg of [draw(option), draw(option)]) {
+      const bodies = [...svg.matchAll(/<path d="M([\d.]+) [\d.]+L([\d.]+) [^"]*Z[^>]*>/g)];
+      const of = (color: string) => bodies.filter(([path]) => path.includes(`stroke="${color}"`));
+      expect([of("#2f9e77").length, of("#d14343").length]).toEqual([54, 54]);
+      expect(of("#2f9e77").every(([path]) => path.includes(`fill="${light.surface}"`))).toBe(true);
+      // Wide enough for the surface to show between borders of 1.5px.
+      for (const [, left, right] of bodies)
+        expect(Math.abs(Number(right) - Number(left))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("draws candles too thin for a body alike, and says so", async () => {
+    const svg = draw(candlestickOption(candles, fromRows(manyDays(1000)), light, undefined, true));
+    expect(svg.split(`stroke="${light.mutedText}"`).length).toBeGreaterThan(1000);
+    expect(svg).not.toMatch(/#2f9e77|#d14343/);
+
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
+    try {
+      view(candles, manyDays(252));
+      expect(await screen.findByText(/^Too many candles for this width/)).toBeTruthy();
+      expect(screen.queryByText("Rise")).toBeNull();
+      cleanup();
+      view(candles, days);
+      expect(await screen.findByText("Rise")).toBeTruthy();
+      expect(screen.queryByText(/^Too many candles/)).toBeNull();
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it.each(["Pacific/Kiritimati", "America/Los_Angeles"])("keeps dates in %s", (zone) => {
+    vi.stubEnv("TZ", zone);
+    try {
+      const times = ["2026-03-31T00:10", "2026-03-31T23:50"];
+      const option = read(build(["2026-03-31", ...times].map((d) => candle(d, 1, 2, 1, 2))));
+      const moment = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+      expect(option.xAxis.data).toEqual([
+        day(2026, 3, 31),
+        moment.format(new Date(2026, 2, 31, 0, 10)),
+        moment.format(new Date(2026, 2, 31, 23, 50)),
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("sets the raw date of a clicked candle and dims the rest", async () => {
+    const click = { click: { variable: "picked", channel: "date" } };
+    const picked = view({ ...candles, interactions: click }, days, false, "date");
+    await screen.findByText("chart");
+    const data = () => read(chart.option ?? {}).series[0].data;
+    act(() => chart.onClick?.({ name: day(2026, 3, 31), data: data()[1] }));
+    expect(picked.at(-1)).toBe("2026-03-31");
+    expect(data().map((c) => c.itemStyle?.opacity)).toEqual([DIMMED, undefined, DIMMED]);
+  });
+
+  it("explains its fills and counts rows that are no candle", async () => {
+    view(candles, [
+      ...days,
+      candle(null, 1, 2, 1, 2),
+      candle("constructor", 1, 2, 1, 2),
+      candle("2026-02-30", 1, 2, 1, 2),
+      candle("2026-05-01", null, 2, 1, 2),
+      candle("2026-05-02", 1, 2, 1.5, 2),
+      candle("2026-05-03", 3, 2, 1, 2),
+    ]);
+    await screen.findByText("chart");
+    expect(read(chart.option ?? {}).series[0].data).toHaveLength(3);
+    expect(screen.getByText("Rise")).toBeTruthy();
+    expect(screen.getByText("Fall")).toBeTruthy();
+    expect(screen.getByText("3 rows without a date that can be read")).toBeTruthy();
+    expect(screen.getByText("1 row without all four prices")).toBeTruthy();
+    expect(screen.getByText("2 rows with prices outside the lowest and highest")).toBeTruthy();
+  });
+
+  it("says so when there is no data or nothing to draw", async () => {
+    view(candles, days, true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+    cleanup();
+    view({ ...candles, options: { legend: { show: false } } }, [candle(null, 1, 2, 1, 2)]);
+    expect(await screen.findByText("No row has a date and four prices to show")).toBeTruthy();
+    expect(screen.queryByText("Rise")).toBeNull();
   });
 });
 

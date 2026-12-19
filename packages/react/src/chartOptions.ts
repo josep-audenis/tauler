@@ -9,6 +9,7 @@ import {
   type Widget,
 } from "@tauler/core";
 import { aggregateValues, type DataFrame, type LogicalType } from "@tauler/data";
+import { dateFormatter, readDate } from "./dates.js";
 import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
 import type { LoadedMap } from "./maps.js";
 
@@ -819,6 +820,120 @@ export function heatmapOption(
           formatter: (p: { value: unknown[] }) =>
             formatNumber(p.value[2], options.dataLabels?.format ?? options.format),
         },
+      },
+    ],
+  };
+}
+
+interface CandlestickOptions {
+  candles?: { riseColor?: string; fallColor?: string };
+  xAxis?: Axis;
+  yAxis?: Axis;
+  tooltip?: boolean;
+}
+
+export function candleColors(widget: Widget) {
+  const { candles } = (widget.options ?? {}) as CandlestickOptions;
+  return { rise: candles?.riseColor ?? "#2f9e77", fall: candles?.fallColor ?? "#d14343" };
+}
+
+/** Rows that make a candle, in the order of their dates, and why the others do not. */
+export function readCandles(widget: Widget, frame: DataFrame) {
+  const column = (channel: string) => frame.columns[widget.encoding?.[channel]?.field ?? ""] ?? [];
+  const [dates, opens, highs, lows, closes] = ["date", "open", "high", "low", "close"].map(column);
+  const candles: { date: unknown; time: number; prices: [number, number, number, number] }[] = [];
+  let undated = 0;
+  let incomplete = 0;
+  let inconsistent = 0;
+  for (let row = 0; row < frame.rowCount; row++) {
+    const date = dates?.[row];
+    const time = readDate(date)?.from;
+    const [open, high, low, close] = [opens, highs, lows, closes].map((prices) => {
+      const price = prices?.[row];
+      return typeof price === "number" && Number.isFinite(price) ? price : undefined;
+    });
+    if (time === undefined) undated++;
+    else if (open === undefined || high === undefined || low === undefined || close === undefined)
+      incomplete++;
+    else if (high < Math.max(open, close) || low > Math.min(open, close)) inconsistent++;
+    else candles.push({ date, time, prices: [open, close, low, high] });
+  }
+  candles.sort((a, b) => a.time - b.time);
+  return { candles, undated, incomplete, inconsistent };
+}
+
+/** Whether so many candles share this width (0 when unknown) that their bodies would not show. */
+export function candlesAreThin(count: number, width: number): boolean {
+  // Five pixels hold a body of four and a gap.
+  // shortcut: assumes 60px of price labels, so long ones in a very narrow widget let candles overlap;
+  // read the width of the plot from ECharts if that comes up.
+  return width > 0 && (width - 60) / count < 5;
+}
+
+/**
+ * One candle per row. Rises are hollow and falls filled, so that colour is not all there is.
+ * Thin candles have no room for that: they are all drawn alike, and the widget says so.
+ */
+export function candlestickOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+  thin = false,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as CandlestickOptions;
+  const { candles } = readCandles(widget, frame);
+  const { rise, fall } = candleColors(widget);
+  const dateText = dateFormatter();
+  const title = (channel: string) =>
+    widget.encoding?.[channel]?.title ?? widget.encoding?.[channel]?.field ?? channel;
+  return {
+    ...base(theme),
+    grid: gridOption(false, "top"),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "axis",
+      confine: true,
+      // ECharts also asks for the candle as a whole, as an empty list.
+      valueFormatter: (v: unknown) =>
+        Array.isArray(v) ? "" : formatNumber(v, options.yAxis?.format),
+    },
+    // Only periods with a candle: markets close on weekends.
+    xAxis: axisOption(
+      { type: "category", data: candles.map(({ date }) => dateText(date)) },
+      options.xAxis,
+      false,
+      theme,
+    ),
+    yAxis: axisOption({ type: "value", scale: true }, options.yAxis, true, theme),
+    series: [
+      {
+        type: "candlestick",
+        dimensions: ["date", title("open"), title("close"), title("low"), title("high")],
+        barMaxWidth: 24,
+        barMinWidth: thin ? 1 : 4,
+        // With the position in the data: without it ECharts would write it into this option.
+        encode: { x: 0, y: [1, 2, 3, 4], tooltip: [1, 4, 3, 2] },
+        // Large mode drops the bodies and what is dimmed.
+        large: false,
+        progressive: 0,
+        itemStyle: {
+          color: thin ? theme.mutedText : theme.surface,
+          borderColor: thin ? theme.mutedText : rise,
+          color0: thin ? theme.mutedText : fall,
+          borderColor0: thin ? theme.mutedText : fall,
+          borderColorDoji: theme.mutedText,
+          borderWidth: 1.5,
+        },
+        data: candles.map(({ date, prices }, index) => {
+          const text = valueText(date, theme.labels);
+          const opacity = dimmed(selection, "date", text);
+          return {
+            value: [index, ...prices],
+            channels: { date: text },
+            ...(opacity === undefined ? {} : { itemStyle: { opacity } }),
+          };
+        }),
       },
     ],
   };

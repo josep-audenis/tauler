@@ -737,3 +737,31 @@
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+
+/* Candlestick chart */
+.tauler-candles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+}
+
+.tauler-candles-chart {
+  flex: 1;
+  min-height: 0;
+}
+
+.tauler-candles .tauler-map-notes {
+  flex: none;
+  max-height: 40%;
+}
+
+.tauler-candles-key i {
+  display: inline-block;
+  width: 8px;
+  height: 10px;
+  margin-right: 3px;
+  border: 2px solid;
+  vertical-align: middle;
+  forced-color-adjust: none;
+}

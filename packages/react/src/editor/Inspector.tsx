@@ -39,6 +39,7 @@ const CLICKABLE = new Set([
   "region-map",
   "pin-map",
   "timeline",
+  "candlestick-chart",
   "table",
   "matrix",
 ]);

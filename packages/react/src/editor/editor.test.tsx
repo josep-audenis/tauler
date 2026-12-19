@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   barChartWidget,
+  candlestickChartWidget,
   createDashboard,
   funnelChartWidget,
   heatmapWidget,
@@ -116,6 +117,42 @@ describe("suggestEncoding", () => {
       start: { field: "start_date" },
       end: { field: "ends_on" },
     });
+  });
+
+  it("binds only fields named like prices for candlesticks", () => {
+    const row = {
+      volume: 9,
+      flow: 1,
+      day_low: 2,
+      adj_close: 4,
+      high: 5,
+      Open: 3,
+      day: "2026-01-01",
+    };
+    expect(suggestEncoding(candlestickChartWidget, fromRows([row]))).toEqual({
+      date: { field: "day" },
+      open: { field: "Open" },
+      high: { field: "high" },
+      low: { field: "day_low" },
+      close: { field: "adj_close" },
+    });
+    const capitals = {
+      DATE: "2026-01-01",
+      OPEN_INTEREST: 9,
+      FLOW: 8,
+      OPEN: 1,
+      HIGH: 2,
+      LOW: 3,
+      CLOSE: 4,
+    };
+    expect(suggestEncoding(candlestickChartWidget, fromRows([capitals]))).toEqual({
+      date: { field: "DATE" },
+      open: { field: "OPEN" },
+      high: { field: "HIGH" },
+      low: { field: "LOW" },
+      close: { field: "CLOSE" },
+    });
+    expect(suggestEncoding(candlestickChartWidget, frame)).toEqual({ date: { field: "month" } });
   });
 
   it("binds three different measures for radar charts", () => {
