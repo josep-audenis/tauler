@@ -137,7 +137,13 @@ function seriesColor(
   options: Pick<CartesianOptions, "seriesColors">,
   theme: ResolvedTheme,
 ): string {
-  return options.seriesColors?.[name] ?? theme.palette[index % theme.palette.length] ?? "#3b6fd8";
+  const own = options.seriesColors;
+  return (
+    // hasOwn: a category may be called "constructor".
+    (own && Object.hasOwn(own, name) ? own[name] : undefined) ??
+    theme.palette[index % theme.palette.length] ??
+    "#3b6fd8"
+  );
 }
 
 /** Group rows into series by the `series` channel (or one series named after y). */
@@ -464,7 +470,7 @@ export function pieOption(
     name,
     value,
     itemStyle: {
-      color: options.seriesColors?.[name] ?? theme.palette[index % theme.palette.length],
+      color: seriesColor(name, index, options, theme),
       ...(dimmed(selection, "category", name) ? { opacity: DIMMED } : {}),
     },
   }));
@@ -620,11 +626,14 @@ export function treemapOption(
           channels: details ? { category, detail: leaf } : { category },
           itemStyle: { color: fill, ...(off ? { opacity: off } : {}) },
           label: {
-            color: textOn(fill),
-            formatter: [
-              ...(content === "value" ? [] : [leaf]),
-              ...(content === "category" ? [] : [formatNumber(value, options.format)]),
-            ].join("\n"),
+            // Text on a see-through colour sits on the widget's background.
+            color: /^#(.{3}|.{6})$/.test(fill) ? textOn(fill) : theme.text,
+            // A function: ECharts would read "{c}" in a string as a template.
+            formatter: () =>
+              [
+                ...(content === "value" ? [] : [leaf]),
+                ...(content === "category" ? [] : [formatNumber(value, options.format)]),
+              ].join("\n"),
           },
         };
       });
@@ -652,8 +661,8 @@ export function treemapOption(
         label: { show: options.labels?.show ?? true },
         upperLabel: { show: details !== undefined, color: theme.text, height: 22 },
         itemStyle: { borderColor: theme.surface, gapWidth: 2 },
-        // The root would draw an empty header.
-        levels: [{ upperLabel: { show: false } }],
+        // The root has no name: no header, and no tooltip on the gaps that show it.
+        levels: [{ upperLabel: { show: false }, tooltip: { show: false } }],
       },
     ],
   };

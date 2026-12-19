@@ -226,7 +226,7 @@ describe("treemap", () => {
     value: number;
     channels: Record<string, string>;
     itemStyle: { color: string; opacity?: number };
-    label: { formatter: string };
+    label: { color: string; formatter: () => string };
   }
   const data = (option: Record<string, unknown>) =>
     (option.series as [{ data: (Leaf & { children?: Leaf[] })[] }])[0].data;
@@ -246,7 +246,7 @@ describe("treemap", () => {
 
   it("sums one level of categories", () => {
     const option = treemapOption(one, fromRows(rows), light);
-    expect(data(option).map((d) => [d.name, d.value, d.label.formatter, d.children])).toEqual([
+    expect(data(option).map((d) => [d.name, d.value, d.label.formatter?.(), d.children])).toEqual([
       ["Office", 45, `Office\n${num(45)}`, undefined],
       ["Tech", 50, `Tech\n${num(50)}`, undefined],
     ]);
@@ -287,7 +287,7 @@ describe("treemap", () => {
       ]),
       light,
     );
-    expect(data(option).map((d) => [d.name, d.children?.map((c) => c.label.formatter)])).toEqual([
+    expect(data(option).map((d) => [d.name, d.children?.map((c) => c.label.formatter())])).toEqual([
       ["(None)", [`Yes\n${num(5)}`]],
     ]);
     expect(draw(option)).toContain("(None)");
@@ -312,6 +312,32 @@ describe("treemap", () => {
       expect(draw(chart.option ?? {})).toContain(`fill="${faded}"`);
       cleanup();
     }
+  });
+
+  it("does nothing when the gap between rectangles is clicked", async () => {
+    const picked = view(
+      { ...two, interactions: { click: { variable: "picked", channel: "category" } } },
+      rows,
+    );
+    await screen.findByText("chart");
+    act(() => chart.onClick?.({ name: "", data: { children: data(chart.option ?? {}) } }));
+    expect(picked).toEqual([]);
+  });
+
+  it("draws any category text literally, with or without its own colour", () => {
+    const odd = fromRows([
+      { family: "{c}", revenue: 5 },
+      { family: "constructor", revenue: 4 },
+      { family: "<b>x</b>", revenue: 3 },
+    ]);
+    const options = { seriesColors: { "{c}": "transparent" }, labels: { content: "category" } };
+    const dark = resolveTheme({ mode: "dark" }, true);
+    const option = treemapOption({ ...one, options }, odd, dark);
+    const svg = draw(option);
+    for (const text of ["{c}", "constructor", "&lt;b&gt;x&lt;/b&gt;"])
+      expect(svg).toContain(`>${text}<`);
+    expect(data(option)[0]?.label.color).toBe(dark.text);
+    expect(data(option)[1]?.itemStyle.color).toBe(dark.palette[1]);
   });
 
   it("does nothing when a category header is clicked but the channel is detail", async () => {

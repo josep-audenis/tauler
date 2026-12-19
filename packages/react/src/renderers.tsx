@@ -82,7 +82,12 @@ function chartClick(
   const field = click ? widget.encoding?.[click.channel]?.field : undefined;
   if (!click || !field || !frame || !setVariable) return undefined;
   return (point) => {
-    const channels = (point.data as { channels?: Record<string, string> } | undefined)?.channels;
+    const data = point.data as
+      | { channels?: Record<string, string>; children?: unknown }
+      | undefined;
+    const channels = data?.channels;
+    // The gaps of a treemap belong to its unnamed root.
+    if (!channels && data?.children) return;
     const text = channels
       ? channels[click.channel]
       : click.channel === "series"
