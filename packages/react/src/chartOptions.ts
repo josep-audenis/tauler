@@ -797,7 +797,6 @@ export function heatmapOption(
     series: [
       {
         type: "heatmap",
-        // With the position in the data: without it ECharts would write it into this option.
         encode: { x: 0, y: 1, value: 2, tooltip: 2 },
         data: cells.map(({ row, column, x, y, value }) => {
           const off = dimmed(selection, "rows", row) ?? dimmed(selection, "columns", column);
@@ -863,12 +862,22 @@ export function readCandles(widget: Widget, frame: DataFrame) {
   return { candles, undated, incomplete, inconsistent };
 }
 
-/** One candle per row. Rises are hollow and falls filled, so that colour is not all there is. */
+/** Whether so many candles share this width (0 when unknown) that their bodies would not show. */
+export function candlesAreThin(count: number, width: number): boolean {
+  // Around 60px go to the labels of the prices. Five hold a body of four and a gap.
+  return width > 0 && (width - 60) / count < 5;
+}
+
+/**
+ * One candle per row. Rises are hollow and falls filled, so that colour is not all there is.
+ * Thin candles have no room for that: they are all drawn alike, and the widget says so.
+ */
 export function candlestickOption(
   widget: Widget,
   frame: DataFrame,
   theme: ResolvedTheme,
   selection?: ChartSelection,
+  thin = false,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as CandlestickOptions;
   const { candles } = readCandles(widget, frame);
@@ -900,15 +909,17 @@ export function candlestickOption(
         type: "candlestick",
         dimensions: ["date", title("open"), title("close"), title("low"), title("high")],
         barMaxWidth: 24,
+        barMinWidth: thin ? 1 : 4,
+        // With the position in the data: without it ECharts would write it into this option.
         encode: { x: 0, y: [1, 2, 3, 4], tooltip: [1, 4, 3, 2] },
-        // Large mode draws every candle as the same plain line.
+        // Large mode drops the bodies and what is dimmed.
         large: false,
         progressive: 0,
         itemStyle: {
-          color: theme.surface,
-          borderColor: rise,
-          color0: fall,
-          borderColor0: fall,
+          color: thin ? theme.mutedText : theme.surface,
+          borderColor: thin ? theme.mutedText : rise,
+          color0: thin ? theme.mutedText : fall,
+          borderColor0: thin ? theme.mutedText : fall,
           borderColorDoji: theme.mutedText,
           borderWidth: 1.5,
         },

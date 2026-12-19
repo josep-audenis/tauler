@@ -17,12 +17,15 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
   type ChartSelection,
   candleColors,
+  candlesAreThin,
   candlestickOption,
   cartesianOption,
   comboOption,
@@ -174,26 +177,42 @@ export const RadarChartRenderer = chartRenderer(radarOption);
 export const GaugeRenderer = chartRenderer(gaugeOption);
 
 const Candles = chartRenderer(candlestickOption);
+const ThinCandles = chartRenderer((w, f, t, s) => candlestickOption(w, f, t, s, true));
 
 /** Candles over a key and the number of rows that are none. */
 export const CandlestickChartRenderer: WidgetRenderer = (props) => {
   const { widget, frame } = props;
   const read = useMemo(() => frame && readCandles(widget, frame), [widget, frame]);
-  if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const element = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const empty = !frame || frame.rowCount === 0;
+  useLayoutEffect(() => {
+    const el = element.current;
+    if (empty || !el) return;
+    const update = () => setWidth(el.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [empty]);
+  if (empty || !read) return <p className="tauler-empty">No data</p>;
   const { legend } = (widget.options ?? {}) as { legend?: { show?: boolean } };
   const { rise, fall } = candleColors(widget);
+  const thin = candlesAreThin(read.candles.length, width);
+  const Chart = thin ? ThinCandles : Candles;
   const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
   return (
-    <div className="tauler-candles">
+    <div ref={element} className="tauler-candles">
       <div className="tauler-candles-chart">
         {read.candles.length > 0 ? (
-          <Candles {...props} />
+          <Chart {...props} />
         ) : (
           <p className="tauler-empty">No row has a date and four prices to show</p>
         )}
       </div>
       <div className="tauler-map-notes">
-        {legend?.show !== false && (
+        {thin && <span>Too many candles for this width to show which rise and which fall</span>}
+        {!thin && legend?.show !== false && (
           <>
             <span className="tauler-candles-key">
               <i style={{ borderColor: rise }} /> Rise

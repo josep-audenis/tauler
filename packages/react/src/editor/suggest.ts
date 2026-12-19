@@ -23,9 +23,9 @@ const FIELD_HINTS: Record<string, RegExp> = {
   longitude: /(^|_)(lon|lng|long)(_|$)|longitude/i,
   start: /start|begin|from/i,
   end: /end|expir|until|due/i,
-  open: /open/i,
+  open: /open(?!.*interest)/i,
   high: /high/i,
-  low: /(^|_)low|Low/,
+  low: /(^|[^A-Za-z])(low|LOW)|Low/,
   close: /close/i,
 };
 

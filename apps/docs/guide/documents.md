@@ -301,12 +301,16 @@ period, one candle per row:
 ```
 
 A candle is **hollow when the price rises and filled when it falls**, so colour is not needed to tell them
-apart; `candles.riseColor` and `candles.fallColor` change the colours. When the price ends where it
-opened, it is a flat line. Candles are put in order of date, and days without one, such as weekends, take
+apart; `candles.riseColor` and `candles.fallColor` change the colours. That takes about 5 pixels per
+candle: when there are more candles than fit, around 100 in a widget of half the page, all are drawn in one
+colour, as lines from the lowest to the highest price, and a note under the chart says so. Make the widget
+wider or filter to fewer days to see rises and falls; the tooltip always has the four prices. When the price
+ends where it opened, it is a flat line. Candles are put in order of date, and days without one, such as weekends, take
 no room. Rows are not combined: filter the dataset to one instrument. Rows without a date that can be read
 (as in a timeline), without all four prices, or whose lowest and highest prices do not enclose the
 others are counted under the chart. Dates follow the same rules as in a timeline, and a click sets the
-date. Like the pin map, it suits a few thousand rows.
+date. The labels of times have no seconds, so periods shorter than a minute share a label. Like the pin
+map, it suits a few thousand rows.
 
 **KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,
 quarter or year so far and the change from the same days of the previous one, e.g. "▲ 12.5% vs

@@ -136,6 +136,22 @@ describe("suggestEncoding", () => {
       low: { field: "day_low" },
       close: { field: "adj_close" },
     });
+    const capitals = {
+      DATE: "2026-01-01",
+      OPEN_INTEREST: 9,
+      FLOW: 8,
+      OPEN: 1,
+      HIGH: 2,
+      LOW: 3,
+      CLOSE: 4,
+    };
+    expect(suggestEncoding(candlestickChartWidget, fromRows([capitals]))).toEqual({
+      date: { field: "DATE" },
+      open: { field: "OPEN" },
+      high: { field: "HIGH" },
+      low: { field: "LOW" },
+      close: { field: "CLOSE" },
+    });
     expect(suggestEncoding(candlestickChartWidget, frame)).toEqual({ date: { field: "month" } });
   });
 

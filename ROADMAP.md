@@ -146,11 +146,12 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - It is an HTML table, not an ECharts series, so names and dates are text for screen readers and lists of
   thousands of rows render only what is in view. The list is one Tab stop with arrow keys inside.
 - **Candlestick chart** (`candlestick-chart`): opening, highest, lowest and closing price per period.
-  Rises are hollow and falls filled. Rows that make no candle are counted.
+  Rises are hollow and falls filled. With more candles than fit (about 100 in half a page) they are drawn
+  alike, in one colour, and a note says so. Rows that make no candle are counted.
 - A date without a time is the same calendar day in every time zone, and an end date includes its day.
 - Left out: several bars on one line, dependencies, milestones and progress inside a bar, editing dates by
   dragging, zooming the dates, sorting or highlighting what ends soon in the widget (sort the dataset),
-  hiding a group by clicking the timeline's legend, trading volume and moving averages, combining candles into
+  hiding a group by clicking the timeline's legend, zooming candles, trading volume and moving averages, combining candles into
   longer periods, and a text alternative for candlesticks.
 
 ### Phase 19: maps

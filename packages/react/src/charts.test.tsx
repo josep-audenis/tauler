@@ -4,6 +4,7 @@ import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { candlesAreThin } from "./chartOptions.js";
 import type { ChartClick } from "./EChart.js";
 import { createChart } from "./echartsRuntime.js";
 import {
@@ -990,26 +991,74 @@ describe("candlestick chart", () => {
     expect(option.tooltip.valueFormatter([])).toBe("");
   });
 
+  it("keeps titles that look like a label template as they are", () => {
+    const encoding = { ...candles.encoding, open: { field: "open", title: "{b}" } };
+    const option = read(candlestickOption({ ...candles, encoding }, fromRows(days), light));
+    expect(option.series[0].dimensions[1]).toBe("{b}");
+  });
+
   it("tells rises from falls by fill, not only by colour", () => {
     const svg = draw(build(days, { candles: { riseColor: "#0000aa", fallColor: "#0000bb" } }));
     expect(svg).toContain(`fill="${light.surface}" stroke="#0000aa"`);
     expect(svg).toContain('fill="#0000bb" stroke="#0000bb"');
   });
 
-  it("keeps the fill of many candles, and can be drawn twice", () => {
-    const many = Array.from({ length: 1000 }, (_, i) =>
-      candle(new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10), 2, 4, 1, 3),
-    );
-    const option = build(many);
-    expect(draw(option).split('stroke="#2f9e77"')).toHaveLength(1001);
-    expect(draw(option).split('stroke="#2f9e77"')).toHaveLength(1001);
+  /** Candles of consecutive days that rise and fall in turn. */
+  const manyDays = (length: number) =>
+    Array.from({ length }, (_, i) => {
+      const date = new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
+      return i % 2 ? candle(date, 2, 4, 1, 3) : candle(date, 3, 4, 1, 2);
+    });
+
+  it("draws hollow and filled bodies for as many candles as fit, and can be drawn twice", () => {
+    const count = 108;
+    expect([candlesAreThin(count, 600), candlesAreThin(count + 1, 600)]).toEqual([false, true]);
+    expect(candlesAreThin(5000, 0)).toBe(false);
+    const option = build(manyDays(count));
+    for (const svg of [draw(option), draw(option)]) {
+      const bodies = [...svg.matchAll(/<path d="M([\d.]+) [\d.]+L([\d.]+) [^"]*Z[^>]*>/g)];
+      const of = (color: string) => bodies.filter(([path]) => path.includes(`stroke="${color}"`));
+      expect([of("#2f9e77").length, of("#d14343").length]).toEqual([54, 54]);
+      expect(of("#2f9e77").every(([path]) => path.includes(`fill="${light.surface}"`))).toBe(true);
+      // Wide enough for the surface to show between borders of 1.5px.
+      for (const [, left, right] of bodies)
+        expect(Math.abs(Number(right) - Number(left))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("draws candles too thin for a body alike, and says so", async () => {
+    const svg = draw(candlestickOption(candles, fromRows(manyDays(1000)), light, undefined, true));
+    expect(svg.split(`stroke="${light.mutedText}"`).length).toBeGreaterThan(1000);
+    expect(svg).not.toMatch(/#2f9e77|#d14343/);
+
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
+    try {
+      view(candles, manyDays(252));
+      expect(await screen.findByText(/^Too many candles for this width/)).toBeTruthy();
+      expect(screen.queryByText("Rise")).toBeNull();
+      cleanup();
+      view(candles, days);
+      expect(await screen.findByText("Rise")).toBeTruthy();
+      expect(screen.queryByText(/^Too many candles/)).toBeNull();
+    } finally {
+      width.mockRestore();
+    }
   });
 
   it.each(["Pacific/Kiritimati", "America/Los_Angeles"])("keeps dates in %s", (zone) => {
     vi.stubEnv("TZ", zone);
     try {
-      const option = read(build([candle("2026-03-31", 1, 2, 1, 2)]));
-      expect(option.xAxis.data).toEqual([day(2026, 3, 31)]);
+      const times = ["2026-03-31T00:10", "2026-03-31T23:50"];
+      const option = read(build(["2026-03-31", ...times].map((d) => candle(d, 1, 2, 1, 2))));
+      const moment = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+      expect(option.xAxis.data).toEqual([
+        day(2026, 3, 31),
+        moment.format(new Date(2026, 2, 31, 0, 10)),
+        moment.format(new Date(2026, 2, 31, 23, 50)),
+      ]);
     } finally {
       vi.unstubAllEnvs();
     }
