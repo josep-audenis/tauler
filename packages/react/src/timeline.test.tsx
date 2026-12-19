@@ -401,6 +401,19 @@ describe("timeline", () => {
       expect(tabStops()).toHaveLength(1);
     });
 
+    it("moves on from the focused row when the data changed above it", () => {
+      const props = { id: "w", widget, theme };
+      const { rerender } = render(<TimelineRenderer {...props} frame={fromRows(many)} />);
+      act(() => (tabStops()[0] as HTMLElement).focus());
+      press("ArrowDown");
+      press("ArrowDown");
+      const undated = [row("Item 0", null, null), ...many.slice(1)];
+      rerender(<TimelineRenderer {...props} frame={fromRows(undated)} />);
+      expect(focused()).toBe("Item 2");
+      press("ArrowDown");
+      expect(focused()).toBe("Item 3");
+    });
+
     it("does not take the focus back after a move", async () => {
       await view(many);
       const other = document.body.appendChild(document.createElement("button"));

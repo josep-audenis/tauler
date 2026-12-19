@@ -62,8 +62,8 @@ export function TimelineView({
   const hideTip = () => setTip(null);
 
   // One row takes the Tab key and the arrow keys move it, so that a long list is one stop.
-  const [chosen, setActive] = useState(0);
-  const active = Math.min(chosen, items.length - 1);
+  const [chosen, setActive] = useState({ index: 0 });
+  const active = Math.min(chosen.index, items.length - 1);
   const moved = useRef(false);
   // The active row is rendered even out of view, so it can take the focus right away.
   useLayoutEffect(() => {
@@ -93,7 +93,8 @@ export function TimelineView({
       if (row === index) e.currentTarget.scrollIntoView?.({ block: "nearest" });
       else {
         moved.current = true;
-        setActive(row);
+        // A new object renders even when data that changed put the focus on another row.
+        setActive({ index: row });
       }
     } else if (onSelect && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
@@ -116,7 +117,7 @@ export function TimelineView({
         onMouseEnter={(e) => showTip(item, e.currentTarget)}
         onMouseLeave={hideTip}
         onFocus={(e) => {
-          setActive(index);
+          setActive((now) => (now.index === index ? now : { index }));
           showTip(item, e.currentTarget);
         }}
         onBlur={hideTip}
