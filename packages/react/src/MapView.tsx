@@ -119,11 +119,7 @@ export function MapView({
   return (
     <div className="tauler-map">
       {/* Mouse only: the buttons below do the same. */}
-      <div
-        className="tauler-map-drag"
-        onPointerDown={drag}
-        data-zoomed={view.zoom > 1 || undefined}
-      >
+      <div className="tauler-map-drag" onPointerDown={drag}>
         <EChart
           option={shown}
           dark={dark}
