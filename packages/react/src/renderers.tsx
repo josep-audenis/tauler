@@ -379,7 +379,7 @@ export const WaterfallChartRenderer: WidgetRenderer = (props) => {
   );
 };
 
-/** Parts of a total over what is left out of them. `fill` is for `readParts`. */
+/** Parts of a total over what is left out of them. Treemaps `fill` every level, and need no size. */
 const partsRenderer = (build: OptionBuilder, fill: boolean): WidgetRenderer => {
   const Chart = chartRenderer(build);
   // biome-ignore lint/correctness/noComponentHookFactories: called once per chart type at module load, never during render.
@@ -391,17 +391,18 @@ const partsRenderer = (build: OptionBuilder, fill: boolean): WidgetRenderer => {
     );
     const [chart, size] = useSize();
     if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+    const limit = tooMany("parts", read.count, "the largest", ", and the others together");
     return (
       <div className="tauler-noted">
         <div ref={chart} className="tauler-noted-chart">
           {read.count > 0 ? (
-            <Chart {...props} size={size} />
+            <Chart {...props} size={fill ? undefined : size} />
           ) : (
             <p className="tauler-empty">No part has a total above zero</p>
           )}
         </div>
         <div className="tauler-map-notes">
-          {read.drawn < read.count && <span>{tooMany("parts", read.count, "the largest")}</span>}
+          {limit && <span>{limit}</span>}
           {read.unnumbered > 0 && <span>{rowsText(read.unnumbered)} without a number</span>}
           {read.without > 0 && (
             <span>
@@ -587,12 +588,16 @@ const regionMap: MapBuilder = (widget, frame, theme, map, selection) => {
   };
 };
 
+const firstGroups = firstOf("series", "groups");
+
 const pinMap: MapBuilder = (widget, frame, theme, map, selection) => {
   const { invalid, outside } = locatePins(widget, frame, map);
+  const limit = firstGroups(widget, frame, theme.labels);
   return {
     option: pinMapOption(widget, frame, theme, map, selection),
     notes: (
       <>
+        {limit && <span>{limit}</span>}
         {invalid > 0 && <span>{rowsText(invalid)} without valid coordinates</span>}
         {outside > 0 && <span>{rowsText(outside)} outside the map</span>}
       </>

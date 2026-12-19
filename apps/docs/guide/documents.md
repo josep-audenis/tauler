@@ -484,9 +484,10 @@ they draw only some, and a note under the chart says how many there are:
 - **Box plot, funnel and radar:** the first 1000 in the order of the data.
 - **Waterfall:** the first 1000 steps, then the others as one step, so that the total is right.
 - **Pie:** the 1000 largest slices, then the others as one, so that the percentages are right.
-- **Treemap and sunburst:** the 1000 largest parts. What holds them keeps its whole total, and a sunburst leaves
-  a gap where parts are missing.
-- **Line, area, bar and scatter:** the first 1000 series. Their categories and points are all drawn.
+- **Treemap and sunburst:** the 1000 largest parts, then the others of each group as one, so that sizes are right.
+- **Line, area, bar and scatter:** the first 1000 series. Their categories and points are all drawn, and so is a
+  value for every category in every series: with the same ID as both, 2000 take seconds.
+- **Pin map:** the pins of the first 1000 groups.
 
 To choose what is shown, use a `top` step in the dataset, which keeps the largest and merges the rest into
 "Other", or filter or group the data.

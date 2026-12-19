@@ -589,7 +589,7 @@ function categorySums(widget: Widget, frame: DataFrame, labels: ValueLabels) {
     const key = valueText(category, labels);
     const sum = sums.get(key) ?? null;
     const v = values[i];
-    sums.set(key, typeof v === "number" ? (sum ?? 0) + v : sum);
+    sums.set(key, isNumber(v) ? (sum ?? 0) + v : sum);
   });
   return sums;
 }
@@ -1135,6 +1135,8 @@ export interface Part {
   /** Text of this level and the ones before it. */
   channels: Record<string, string>;
   children: Part[];
+  /** Stands for parts too small to draw: not a value of the data. */
+  merged?: boolean;
 }
 
 interface Group {
@@ -1150,7 +1152,7 @@ interface Group {
  * values before that are a part of their own. Totals of zero or less are left out and counted, and
  * so are rows without a number. First-level parts stay in the list, even with nothing to draw, so
  * that the colours of the others do not depend on it. With `fill`, rows that end one level before the
- * last go into the empty value of the last one. Of too many parts only the largest are `drawn`.
+ * last go into the empty value of the last one. Of too many parts the small ones are merged.
  */
 export function readParts(widget: Widget, frame: DataFrame, labels: ValueLabels, fill = false) {
   const enc = widget.encoding ?? {};
@@ -1198,27 +1200,36 @@ export function readParts(widget: Widget, frame: DataFrame, labels: ValueLabels,
       };
     });
   const parts = read(root, {}, 0);
-  const all = { parts, levels, count, drawn: count, partial: false, without, unnumbered };
-  if (count <= MAX_DRAWN) return all;
+  if (count <= MAX_DRAWN) return { parts, levels, count, without, unnumbered };
   const ends = (nodes: Part[]): Part[] =>
     nodes.flatMap((p) => [...(p.own > 0 ? [p] : []), ...ends(p.children)]);
   const largest = largestOf(ends(parts), (p) => p.own);
-  // What holds a part that is drawn keeps its value.
-  const trim = (part: Part): Part => {
-    const children = part.children.map(trim).filter((p) => p.value > 0);
-    const own = largest.has(part) ? part.own : 0;
-    return { ...part, own, children, value: own > 0 || children.length > 0 ? part.value : 0 };
+  /** The small parts next to each other as one, so that the sizes of the others stay right. */
+  const merge = (nodes: Part[], channels: Part["channels"], own = 0): Part[] => {
+    const trimmed = nodes.map(trim);
+    const small = nodes.filter((p, i) => p.value > 0 && trimmed[i]?.value === 0);
+    const value = small.reduce((sum, p) => sum + p.value, own);
+    if (value === 0) return trimmed;
+    const text = `${ends(small).length + (own > 0 ? 1 : 0)} more`;
+    return [...trimmed, { text, value, own: value, channels, children: [], merged: true }];
   };
-  const trimmed = parts.map(trim);
-  const partial = trimmed.some((p, i) => p.value !== parts[i]?.value);
-  return { ...all, parts: trimmed, drawn: largest.size, partial };
+  const trim = (part: Part): Part => {
+    if (!ends([part]).some((p) => largest.has(p)))
+      return { ...part, value: 0, own: 0, children: [] };
+    const own = largest.has(part) ? part.own : 0;
+    const children = merge(part.children, part.channels, part.own - own);
+    return { ...part, own, children: children.filter((p) => p.value > 0) };
+  };
+  return { parts: merge(parts, {}), levels, count, without, unnumbered };
 }
 
-/** Name of all parts together: their total leaves out the first-level ones that are not drawn. */
-const wholeName = (widget: Widget, read: ReturnType<typeof readParts>) => {
-  const { value } = widget.encoding ?? {};
-  return `${value?.title ?? value?.field}${read.partial ? " (parts drawn)" : ""}`;
-};
+/** Colour of a first-level part, for everything in it. */
+const partColor = (part: Part, index: number, options: TreemapOptions, theme: ResolvedTheme) =>
+  part.merged ? theme.mutedText : seriesColor(part.text, index, options, theme);
+
+/** Where a part is, for the tooltip. Merged ones have the channels of what holds them. */
+const pathOf = ({ channels, merged, text }: Part) =>
+  [...Object.values(channels), ...(merged ? [text] : [])].join(" › ");
 
 /** `color` as far into the widget's background as `share` leaves, as see-through as it was. */
 const faded = (color: string, share: number, theme: ResolvedTheme) =>
@@ -1242,17 +1253,18 @@ export function treemapOption(
   selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as TreemapOptions;
-  const read = readParts(widget, frame, theme.labels, true);
-  const { parts, levels } = read;
+  const { value: measure } = widget.encoding ?? {};
+  const { parts, levels } = readParts(widget, frame, theme.labels, true);
   const content = options.labels?.content ?? "all";
   const picked = levels.some((c) => c === selection?.channel) ? selection : undefined;
   const isLast = (depth: number) => depth === levels.length - 1;
-  const leaf = (text: string, value: number, channels: Part["channels"], color: string) => {
+  const leaf = (part: Part, color: string) => {
+    const { text, own: value, channels } = part;
     const off = picked !== undefined && isOff(picked, channels);
     // Treemaps apply opacity to labels only, so blend the rectangle into the background.
     const fill = off ? faded(color, DIMMED, theme) : color;
     return {
-      name: Object.values(channels).join(" › "),
+      name: pathOf(part),
       value,
       channels,
       itemStyle: { color: fill, ...(off ? { opacity: DIMMED } : {}) },
@@ -1269,9 +1281,9 @@ export function treemapOption(
   };
   const none = valueText(null, theme.labels);
   const draw = (part: Part, color: string, depth: number): { off: boolean; item: object } => {
-    const { text, value, own, channels } = part;
-    if (isLast(depth)) {
-      const item = leaf(text, own, channels, color);
+    const { text, own, channels } = part;
+    if (part.merged || isLast(depth)) {
+      const item = leaf(part, color);
       return { off: item.itemStyle.opacity !== undefined, item };
     }
     const children = part.children.map((p) => draw(p, color, depth + 1));
@@ -1289,7 +1301,6 @@ export function treemapOption(
       off,
       item: {
         name: Object.values(channels).join(" › "),
-        value,
         channels,
         children: children.map((c) => c.item),
         // Seen when the group is too small to show what is in it.
@@ -1310,7 +1321,7 @@ export function treemapOption(
       {
         type: "treemap",
         // Names the root, whose total shows when hovering the gaps between rectangles.
-        name: wholeName(widget, read),
+        name: measure?.title ?? measure?.field,
         left: 0,
         right: 0,
         top: 0,
@@ -1319,7 +1330,7 @@ export function treemapOption(
         nodeClick: false,
         breadcrumb: { show: false },
         data: parts.flatMap((part, index) =>
-          part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0).item] : [],
+          part.value > 0 ? [draw(part, partColor(part, index, options, theme), 0).item] : [],
         ),
         label: { show: options.labels?.show ?? true },
         upperLabel: { show: levels.length > 1, color: theme.text, height: 22 },
@@ -1343,8 +1354,8 @@ export function sunburstOption(
   size?: ChartSize,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as TreemapOptions;
-  const read = readParts(widget, frame, theme.labels);
-  const { parts, levels } = read;
+  const { value: measure } = widget.encoding ?? {};
+  const { parts, levels } = readParts(widget, frame, theme.labels);
   const content = options.labels?.content ?? "category";
   const picked = levels.some((c) => c === selection?.channel) ? selection : undefined;
   const radius = Math.max(0, Math.min(size?.width || 300, size?.height || 300) / 2 - 4);
@@ -1365,7 +1376,7 @@ export function sunburstOption(
     return {
       off,
       item: {
-        name: Object.values(channels).join(" › "),
+        name: pathOf(part),
         value,
         channels,
         children: children.map((c) => c.item),
@@ -1396,11 +1407,11 @@ export function sunburstOption(
       {
         type: "sunburst",
         // Names the centre, whose total shows when hovering it.
-        name: wholeName(widget, read),
+        name: measure?.title ?? measure?.field,
         radius: [0, radius],
         nodeClick: zooms ? "rootToNode" : false,
         data: parts.flatMap((part, index) =>
-          part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0).item] : [],
+          part.value > 0 ? [draw(part, partColor(part, index, options, theme), 0).item] : [],
         ),
         label: {
           // In a thinner ring nothing is left of a name but dots.
@@ -2076,7 +2087,7 @@ export function pinMapOption(
       silent: true,
       itemStyle: { areaColor: theme.gridline, borderColor: theme.surface, borderWidth: 0.5 },
     },
-    series: [...series].map(([name, data], index) => ({
+    series: [...series].slice(0, MAX_DRAWN).map(([name, data], index) => ({
       name,
       type: "scatter",
       coordinateSystem: "geo",

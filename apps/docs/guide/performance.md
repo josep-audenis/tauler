@@ -44,6 +44,8 @@ formatter for every value. They are now reused, which makes tables and labels fa
 
 Bar, combo and heatmap charts draw all their categories and scatter charts all their points, 0.3 to 0.5 s for
 20,000. Lines take 60 ms. A sankey already had a limit.
+One case is still slow: a bar chart with the same ID column as category and as series took 2.4 s for 2000 IDs and
+24 s for 20,000, because every series has a value for every category.
 
 ## Tables
 

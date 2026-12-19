@@ -469,9 +469,11 @@ describe("treemap", () => {
     // Summed before totals of zero or less are left out.
     const left = (revenues: number[]) => {
       const pair = entries.map((e, i) => ({ ...e, revenue: revenues[i] }));
-      return data(treemapOption(two, fromRows(pair), light)).map((d) => d.value);
+      return data(treemapOption(two, fromRows(pair), light)).map((d) =>
+        d.children?.map((c) => c.value),
+      );
     };
-    expect([left([-1, 1]), left([-4, 10]), left([10, -4])]).toEqual([[], [6], [6]]);
+    expect([left([-1, 1]), left([-4, 10]), left([10, -4])]).toEqual([[], [[6]], [[6]]]);
   });
 
   it("ignores a selection on a level it does not have", () => {
@@ -2394,8 +2396,8 @@ describe("charts with more to draw than can be told apart", () => {
     ["waterfall-chart", parts, "steps", "the first", ", and the others as one"],
     ["funnel-chart", parts, "stages", "the first", ""],
     ["pie-chart", parts, "slices", "the largest", ", and the others as one"],
-    ["treemap", parts, "parts", "the largest", ""],
-    ["sunburst", parts, "parts", "the largest", ""],
+    ["treemap", parts, "parts", "the largest", ", and the others together"],
+    ["sunburst", parts, "parts", "the largest", ", and the others together"],
     ["radar-chart", radar, "series", "the first", ""],
     ["bar-chart", xy, "series", "the first", ""],
     ["line-chart", xy, "series", "the first", ""],
@@ -2423,7 +2425,8 @@ describe("charts with more to draw than can be told apart", () => {
     expect(amounts.reduce((a, b) => a + b, 0)).toBe(whole);
     // The largest are drawn: 501 to 1500.
     expect(Math.min(...amounts)).toBe(501);
-    expect(pie?.data.at(-1)).toMatchObject({ name: "500 more", value: 125_250, channels: {} });
+    expect(pie?.data.at(-1)).toMatchObject({ name: "500 more", value: 125_250 });
+    expect(pie?.data.at(-1)?.channels).toEqual({});
 
     const picked = { channel: "category", isSelected: (text: string) => text === "ID-5" };
     const [dim] = seriesOf(pieOption({ type: "pie-chart", encoding: parts }, frame, light, picked));
@@ -2434,7 +2437,8 @@ describe("charts with more to draw than can be told apart", () => {
     const shown = rows.slice(0, DRAWN).reduce((sum, r) => sum + r.amount, 0);
     expect((option.xAxis as { data: string[] }).data.slice(-2)).toEqual(["500 more", "Total"]);
     expect(base.data.at(-2)).toEqual([DRAWN, shown, whole - shown, whole]);
-    expect(up.data.at(-2)).toMatchObject({ value: whole - shown, channels: {} });
+    expect(up.data.at(-2)).toMatchObject({ value: whole - shown });
+    expect(up.data.at(-2)?.channels).toEqual({});
     expect(up.data.at(-3)).toMatchObject({ channels: { category: `ID-${DRAWN - 1}` } });
   });
 
@@ -2448,25 +2452,103 @@ describe("charts with more to draw than can be told apart", () => {
     expect((option.series as Series)[1]?.data.at(-2)?.value).toBeNull();
   });
 
-  it("keeps the colours and the true totals of what holds the largest parts", () => {
-    const deep = [
-      { id: "small", product: "s", amount: 0.5 },
-      ...rows.map((r) => ({ id: "big", product: r.id, amount: r.amount })),
-    ];
+  interface Node {
+    name: string;
+    value?: number;
+    channels: Record<string, string>;
+    itemStyle: { color: string };
+    children?: Node[];
+  }
+  const builders = [
+    ["treemap", treemapOption],
+    ["sunburst", sunburstOption],
+  ] as const;
+  const build = (make: (typeof builders)[number][1], data: Record<string, unknown>[]) => {
     const encoding = { ...parts, detail: { field: "product" } };
-    for (const build of [treemapOption, sunburstOption]) {
-      const option = build({ type: "treemap", encoding }, fromRows(deep), light);
-      const [drawn] = option.series as [{ name: string; data: Record<string, unknown>[] }];
-      expect(drawn.data).toHaveLength(1);
-      expect(drawn.data[0]).toMatchObject({
-        name: "big",
-        value: whole,
-        itemStyle: { color: light.palette[1] },
-      });
-      expect(drawn.data[0]?.children).toHaveLength(DRAWN);
-      // Its total lacks what "small" adds.
-      expect(drawn.name).toBe("amount (parts drawn)");
-    }
+    const option = make({ type: "w", encoding }, fromRows(data), light);
+    return (option.series as [{ data: Node[] }])[0].data;
+  };
+  const total = (node: Node): number =>
+    node.children?.length
+      ? node.children.reduce((sum, child) => sum + total(child), 0)
+      : (node.value ?? 0);
+
+  it.each(builders)("%s: merges the small parts of each group", (_, make) => {
+    const of = (id: string, count: number, amount: number) =>
+      Array.from({ length: count }, (_, i) => ({ id, product: `${id}${i}`, amount }));
+    const drawn = build(make, [
+      ...of("small", 3, 1),
+      ...of("big", 1, 1001),
+      ...of("mixed", 1, 1000),
+      ...of("mixed", 1100, 10),
+      ...of("last", 2, 2),
+    ]);
+    // "mixed0" is there twice: 1010. Then 998 of its equal parts, in the order of the data.
+    expect(drawn.map((d) => [d.name, total(d)])).toEqual([
+      ["big", 1001],
+      ["mixed", 12_000],
+      ["5 more", 7],
+    ]);
+    const [big, mixed, others] = drawn;
+    expect(big?.itemStyle.color).toBe(light.palette[1]);
+    expect(others).toMatchObject({ itemStyle: { color: light.mutedText } });
+    expect(others?.channels).toEqual({});
+    expect(mixed?.children).toHaveLength(1000);
+    expect(mixed?.children?.at(-1)).toMatchObject({ name: "mixed › 101 more", value: 1010 });
+    // A click sets the group, if that is what it sets, and never the part.
+    expect(mixed?.children?.at(-1)?.channels).toEqual({ category: "mixed" });
+  });
+
+  it.each(builders)("%s: merges what ends in a group too small to draw", (_, make) => {
+    const drawn = build(make, [
+      { id: "g", product: "large", amount: 5000 },
+      { id: "g", product: null, amount: 0.5 },
+      ...rows.map((r) => ({ ...r, product: "p" })),
+    ]);
+    expect(drawn[0]?.children?.map((c) => [c.name, c.value])).toEqual([
+      ["g › large", 5000],
+      ["g › 1 more", 0.5],
+    ]);
+    expect(drawn.reduce((sum, d) => sum + total(d), 0)).toBe(whole + 5000.5);
+  });
+
+  it.each(builders)("%s: draws 1000 parts as they are, and merges from 1001", (_, make) => {
+    const names = (count: number) =>
+      build(
+        make,
+        rows.slice(0, count).map((r) => ({ ...r, product: "p" })),
+      ).map((d) => d.name);
+    expect(names(1000)).toEqual(rows.slice(0, 1000).map((r) => r.id));
+    expect(names(1001)).toHaveLength(1001);
+    expect(names(1001).at(-1)).toBe("1 more");
+  });
+
+  it("limits the groups of a pin map", async () => {
+    const pins = rows.map((r) => ({ ...r, lat: 40, lon: 3 }));
+    const encoding = {
+      latitude: { field: "lat" },
+      longitude: { field: "lon" },
+      series: { field: "id" },
+    };
+    view({ type: "pin-map", encoding }, pins);
+    const note = `Too many groups to draw: these are the first ${DRAWN} of ${COUNT}`;
+    expect(await screen.findByText(note)).toBeTruthy();
+    expect(seriesOf(chart.option ?? {})).toHaveLength(DRAWN);
+  });
+
+  it("counts labels and slices, not raw values or categories without a number", async () => {
+    const some = rows.slice(0, DRAWN);
+    view({ type: "pie-chart", encoding: parts }, [...some, { id: "none", amount: null }]);
+    await screen.findByText("chart");
+    cleanup();
+    // The number 7 and the text "7" are one category.
+    const pairs = some.flatMap((r, i) => [
+      { ...r, id: i },
+      { ...r, id: `${i}` },
+    ]);
+    view({ type: "funnel-chart", encoding: parts }, pairs);
+    await screen.findByText("chart");
+    expect(screen.queryByText(/Too many/)).toBeNull();
   });
 });
 

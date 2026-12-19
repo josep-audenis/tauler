@@ -139,12 +139,19 @@ describe("expressions", () => {
       { type: "source.add", payload: { id: "s", adapter: "memory" } },
       {
         type: "dataset.add",
-        payload: { id: "d", source: "s", transforms: [{ type: "bin", field: "age", measures }] },
+        payload: {
+          id: "d",
+          source: "s",
+          transforms: [
+            { type: "limit", count: 9 },
+            { type: "bin", field: "age", measures },
+          ],
+        },
       },
     ]);
     expect(!res.ok && res.errors.map((e) => [e.code, e.path])).toEqual([
-      ["MEASURE_NAME_TAKEN", "/datasets/d/transforms/0/measures/0/as"],
-      ["MEASURE_NAME_TAKEN", "/datasets/d/transforms/0/measures/2/as"],
+      ["MEASURE_NAME_TAKEN", "/datasets/d/transforms/1/measures/0/as"],
+      ["MEASURE_NAME_TAKEN", "/datasets/d/transforms/1/measures/2/as"],
     ]);
   });
 });
