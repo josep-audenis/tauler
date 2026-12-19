@@ -37,6 +37,12 @@ export interface ChartSelection {
   isSelected: (text: string) => boolean;
 }
 
+/** Width and height of the room for a chart, in pixels. */
+export interface ChartSize {
+  width: number;
+  height: number;
+}
+
 /** Opacity of unselected points while something is selected. */
 export const DIMMED = 0.3;
 
@@ -1162,7 +1168,7 @@ const MAX_PLACES = 100;
 const MAX_FLOWS = 500;
 
 /**
- * Flows from `from` to `to` with the amounts of equal pairs summed, in data order, and what is not
+ * Flows from `from` to `to` with the amounts of equal pairs summed, grouped by `from`, and what is not
  * drawn: rows without a number, rows that stay where they are and flows without a total above zero.
  * `loop` names the places of a circular flow, if there is one, starting and ending with the same.
  */
@@ -1225,7 +1231,7 @@ function findLoop(flows: Flow[]): string[] | undefined {
   return place === undefined ? undefined : [...path.slice(seen.get(place)), place].reverse();
 }
 
-/** The largest flows, as many as can be told apart, still in data order. */
+/** The largest flows, as many as can be told apart, in the order given. */
 export function drawnFlows(flows: Flow[]): Flow[] {
   const largest = [...flows].sort((a, b) => b.value - a.value).slice(0, MAX_FLOWS);
   const places = new Set<string>();
@@ -1234,12 +1240,13 @@ export function drawnFlows(flows: Flow[]): Flow[] {
   return flows.filter((f) => drawn.has(f));
 }
 
-/** Sankey: a bar per place and a band per flow. The flows must not go in a circle. */
+/** Sankey: a bar per place and a band per flow. The flows must not go in a circle. `size` is the room to draw in. */
 export function sankeyOption(
   widget: Widget,
   frame: DataFrame,
   theme: ResolvedTheme,
   selection?: ChartSelection,
+  size?: ChartSize,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as TreemapOptions;
   const flows = drawnFlows(readFlows(widget, frame, theme.labels).flows);
@@ -1257,6 +1264,9 @@ export function sankeyOption(
       place.off &&= isOff(flow);
     }
   const content = options.labels?.content ?? "category";
+  const show = options.labels?.show ?? true;
+  const height = size?.height || 300;
+  const edge = Math.min(8, height / 8);
   return {
     ...base(theme),
     tooltip: {
@@ -1270,11 +1280,11 @@ export function sankeyOption(
         type: "sankey",
         left: 4,
         right: 4,
-        top: 8,
-        bottom: 8,
+        top: edge,
+        bottom: edge,
         nodeWidth: 12,
-        // With a fixed gap, many places in a low widget would have no height left.
-        nodeGap: Math.min(10, 80 / places.size),
+        // Gaps as high as the chart would turn the drawing upside down: give them a third at most.
+        nodeGap: Math.min(10, (height - 2 * edge) / 3 / places.size),
         draggable: false,
         data: [...places].map(([name, place], index) => ({
           name,
@@ -1308,11 +1318,12 @@ export function sankeyOption(
           ...(isOff(flow) ? { lineStyle: { opacity: 0.08 } } : {}),
         })),
         label: {
-          show: options.labels?.show ?? true,
+          show,
           color: theme.text,
           textBorderColor: theme.surface,
           textBorderWidth: 2,
         },
+        emphasis: { label: { show } },
         labelLayout: { hideOverlap: true },
         lineStyle: { color: "source", opacity: 0.35 },
         itemStyle: { borderWidth: 0 },

@@ -488,6 +488,8 @@ describe("sankey diagram", () => {
     view(
       sankey,
       rowsOf([
+        // Only leads away from the loop, so no part of it.
+        ["End", "Further", 1],
         ["Start", "constructor", 1],
         ["constructor", "{b}", 1],
         ["{b}", "Back", 1],
@@ -557,6 +559,56 @@ describe("sankey diagram", () => {
     await screen.findByText("chart");
     act(() => chart.onClick?.({ name: "Yes", data: end }));
     expect(reached.at(-1)).toBe(true);
+    expect(read().links.map((l) => l.lineStyle?.opacity)).toEqual([0.08, 0.08, undefined]);
+    // Nothing flows into "1".
+    act(() => chart.onClick?.({ name: "1", data: read().data.find((p) => p.name === "1") }));
+    expect(reached.at(-1)).toBe(true);
+  });
+
+  it("keeps a height for every place, however low the chart", () => {
+    const entries = Array.from({ length: 40 }, (_, i): Entry => ["all", `p${i}`, 1 + i]);
+    for (const height of [12, 30, 75, 300]) {
+      const size = { width: 300, height };
+      const option = sankeyOption(sankey, fromRows(rowsOf(entries)), light, undefined, size);
+      const drawn = createChart(null, undefined, { renderer: "svg", ssr: true, ...size });
+      drawn.setOption(option);
+      const model = (
+        drawn as unknown as {
+          getModel: () => {
+            getSeriesByIndex: (i: number) => {
+              getGraph: () => { nodes: { getLayout: () => { y: number; dy: number } }[] };
+            };
+          };
+        }
+      ).getModel();
+      const bars = model.getSeriesByIndex(0).getGraph().nodes;
+      expect(bars).toHaveLength(41);
+      // The first place holds everything: more than half of the height.
+      expect(bars[0]?.getLayout().dy).toBeGreaterThan(height / 3);
+      for (const bar of bars) expect(bar.getLayout().dy).toBeGreaterThan(0);
+      drawn.dispose();
+    }
+  });
+
+  it("leaves out labels that would overlap, or all of them", () => {
+    const entries = Array.from({ length: 80 }, (_, i): Entry => ["all", `p${i}`, 1]);
+    const count = (options: Widget["options"]) =>
+      draw(build(entries, options) as unknown as Record<string, unknown>).split("<text").length - 1;
+    expect(count({})).toBeGreaterThan(5);
+    expect(count({})).toBeLessThan(45);
+    expect(count({ labels: { show: false } })).toBe(0);
+  });
+
+  it("formats amounts and turns tooltips off", () => {
+    const options = {
+      labels: { content: "value" },
+      format: { suffix: " kg" },
+      tooltip: false,
+    } as const;
+    const option = build([["a", "b", 5]], options);
+    expect(option.series[0].data[0]?.label.formatter()).toBe("5 kg");
+    expect(option.tooltip.valueFormatter(5)).toBe("5 kg");
+    expect(option.tooltip).toMatchObject({ show: false });
   });
 
   it("draws text that looks like a template as it is, and places by their own colour", () => {

@@ -299,6 +299,9 @@ describe("report features in the editor", () => {
     await waitFor(() =>
       expect(dash.document.widgets.total?.interactions?.click?.variable).toBe("region"),
     );
+    fireEvent.change(screen.getByLabelText("Visual type"), { target: { value: "sankey" } });
+    expect(dash.document.widgets.total?.type).toBe("sankey");
+    expect(screen.getByLabelText("Set variable")).toBeTruthy();
   });
 
   it("offers only categories, not measures, for a chart's click filter", async () => {
