@@ -22,6 +22,7 @@ import {
   resolveTheme,
   sankeyOption,
   scatterOption,
+  sunburstOption,
   treemapOption,
 } from "./index.js";
 import { originalText, safeText } from "./safeText.js";
@@ -121,6 +122,7 @@ describe("text that names a property of every object", () => {
     ["pie", pieOption, { category: a, value: n }],
     ["funnel", funnelOption, { category: a, value: n }],
     ["treemap", treemapOption, { category: a, detail: b, value: n }],
+    ["sunburst", sunburstOption, { category: a, value: n }],
     ["sankey", sankeyOption, { from: a, to: { field: "c" }, value: n }],
     ["heatmap", heatmapOption, { rows: a, columns: b, values: n }],
     ["radar", radarOption, { series: a, value: n, value2: n, value3: n }],

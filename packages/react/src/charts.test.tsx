@@ -28,6 +28,7 @@ import {
   regionMapOption,
   resolveTheme,
   sankeyOption,
+  sunburstOption,
   treemapOption,
   type WidgetRendererProps,
   waterfallOption,
@@ -387,6 +388,386 @@ describe("treemap", () => {
   it("says so when there is no data", async () => {
     view(one, rows, true);
     expect(await screen.findByText("No data")).toBeTruthy();
+  });
+
+  it("nests up to four levels under headers, without inventing depth", () => {
+    const deep = {
+      type: "treemap",
+      encoding: {
+        category: { field: "a" },
+        detail: { field: "b" },
+        detail2: { field: "c" },
+        detail3: { field: "d" },
+        value: { field: "n" },
+      },
+    };
+    expect(validateWidgetConfig("t", { ...deep, dataset: "d" }, builtinWidgets)).toEqual([]);
+    const option = treemapOption(
+      deep,
+      fromRows([
+        { a: "EU", b: "ES", c: "Cat", d: "Girona", n: 4 },
+        { a: "EU", b: "ES", c: "Cat", d: "Lleida", n: 2 },
+        { a: "EU", b: "ES", c: null, d: null, n: 3 },
+        { a: "EU", b: "FR", c: null, d: "Girona", n: 1 },
+      ]),
+      light,
+      { channel: "detail2", isSelected: (text) => text === "Cat" },
+    );
+    const leaves: [string, number, number | undefined][] = [];
+    const walk = (nodes: (Leaf & { children?: Leaf[] })[]) => {
+      for (const node of nodes)
+        if (node.children) walk(node.children);
+        else leaves.push([node.name, node.value, node.itemStyle.opacity]);
+    };
+    walk(data(option));
+    expect(leaves).toEqual([
+      ["EU › ES › Cat › Girona", 4, undefined],
+      ["EU › ES › Cat › Lleida", 2, undefined],
+      ["EU › ES › (None)", 3, DIMMED],
+      ["EU › FR › (None) › Girona", 1, DIMMED],
+    ]);
+    const svg = draw(option);
+    // Headers name their own level only.
+    for (const text of ["EU", "ES", "Cat", "FR", "Girona"]) expect(svg).toContain(`>${text}<`);
+  });
+
+  it("paints groups too small to show what is in them in their category's colour", () => {
+    const entries = Array.from({ length: 96 }, (_, i) => ({
+      a: `a${i % 4}`,
+      b: `b${i % 16}`,
+      c: `c${i % 48}`,
+      d: `d${i}`,
+      n: 1 + (i % 7) ** 4,
+    }));
+    const deep = {
+      type: "treemap",
+      encoding: {
+        category: { field: "a" },
+        detail: { field: "b" },
+        detail2: { field: "c" },
+        detail3: { field: "d" },
+        value: { field: "n" },
+      },
+    };
+    const fills = (selection?: Parameters<typeof treemapOption>[3]) => {
+      const svg = draw(treemapOption(deep, fromRows(entries), light, selection));
+      return new Set([...svg.matchAll(/<path[^>]* fill="([^"]+)"/g)].map((m) => m[1]));
+    };
+    const allowed = [...light.palette.slice(0, 4), light.surface, "none"];
+    expect([...fills()].filter((f) => !allowed.includes(f ?? ""))).toEqual([]);
+    const faded = fills({ channel: "category", isSelected: () => false });
+    expect([...faded].filter((f) => light.palette.includes(f ?? ""))).toEqual([]);
+  });
+
+  it("adds empty details to a detail written like the empty label", () => {
+    const entries = [
+      { family: "x", product: "(None)", revenue: 1 },
+      { family: "x", product: null, revenue: 2 },
+    ];
+    const [x] = data(treemapOption(two, fromRows(entries), light));
+    expect(x?.children?.map((c) => [c.name, c.value])).toEqual([["x › (None)", 3]]);
+  });
+
+  it("ignores a selection on a level it does not have", () => {
+    const selection = { channel: "detail", isSelected: () => false };
+    const option = treemapOption(one, fromRows(rows), light, selection);
+    expect(data(option).map((d) => d.itemStyle.opacity)).toEqual([undefined, undefined]);
+  });
+
+  it("keeps one- and two-level documents as they were", () => {
+    // Written down from the version that had two levels only.
+    const entries = [
+      ["Nothing", "x", null],
+      ["Office", "Basic", 30],
+      ["Tech", "Basic", 50],
+      ["Office", "Pro", 10],
+      ["Office", "Basic", 5],
+      ["Tech", null, 3],
+      ["Tech", "Refund", -5],
+      ["Office", "Zero", 0],
+    ];
+    const frame = fromRows(
+      entries.map(([family, product, revenue]) => ({ family, product, revenue })),
+    );
+    const read = (widget: Widget) =>
+      data(treemapOption(widget, frame, light)).map((d) => [
+        d.name,
+        d.channels,
+        ...(d.children ?? [d]).map((c) => [c.name, c.value, c.channels, c.itemStyle.color]),
+      ]);
+    const [, blue, green] = light.palette;
+    expect(read(one)).toEqual([
+      ["Office", { category: "Office" }, ["Office", 45, { category: "Office" }, blue]],
+      ["Tech", { category: "Tech" }, ["Tech", 48, { category: "Tech" }, green]],
+    ]);
+    const path = (category: string, detail: string) => ({ category, detail });
+    expect(read(two)).toEqual([
+      [
+        "Office",
+        { category: "Office" },
+        ["Office › Basic", 35, path("Office", "Basic"), blue],
+        ["Office › Pro", 10, path("Office", "Pro"), blue],
+      ],
+      [
+        "Tech",
+        { category: "Tech" },
+        ["Tech › Basic", 50, path("Tech", "Basic"), green],
+        ["Tech › (None)", 3, path("Tech", "(None)"), green],
+      ],
+    ]);
+  });
+});
+
+describe("sunburst", () => {
+  const sunburst: Widget = {
+    type: "sunburst",
+    encoding: {
+      category: { field: "a" },
+      detail: { field: "b" },
+      detail2: { field: "c" },
+      value: { field: "n" },
+    },
+  };
+  interface Arc {
+    name: string;
+    value: number;
+    channels: Record<string, string>;
+    itemStyle: { color: string };
+    label: { color: string; minAngle: number; formatter: () => string };
+    children: Arc[];
+  }
+  type Entry = [unknown, unknown, unknown, unknown];
+  const rowsOf = (entries: Entry[]) => entries.map(([a, b, c, n]) => ({ a, b, c, n }));
+  const series = (option: Record<string, unknown>) =>
+    (option.series as [{ data: Arc[]; nodeClick: unknown; label: { width: number } }])[0];
+  const build = (entries: Entry[], options: Widget["options"] = {}) =>
+    sunburstOption({ ...sunburst, options }, fromRows(rowsOf(entries)), light);
+  const arcs = (nodes: Arc[]): Arc[] => nodes.flatMap((n) => [n, ...arcs(n.children)]);
+  const read = (entries: Entry[]) =>
+    arcs(series(build(entries)).data).map((arc) => [arc.name, arc.value]);
+
+  it("validates its channels and options", () => {
+    const check = (w: Partial<Widget>) =>
+      validateWidgetConfig("w", { ...sunburst, dataset: "d", ...w }, builtinWidgets).map(
+        (i) => i.code,
+      );
+    expect(check({ options: { labels: { content: "all" } } })).toEqual([]);
+    expect(check({ encoding: { detail: { field: "b" } } })).toEqual([
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+    ]);
+  });
+
+  it("sums each level, keeping equal names under different parents apart", () => {
+    const entries: Entry[] = [
+      ["x", "Other", "p", 1],
+      ["y", "Other", "p", 2],
+      ["x", "Other", "q", 3],
+      ["x", "Other", "p", 4],
+    ];
+    expect(read(entries)).toEqual([
+      ["x", 8],
+      ["x › Other", 8],
+      ["x › Other › p", 5],
+      ["x › Other › q", 3],
+      ["y", 2],
+      ["y › Other", 2],
+      ["y › Other › p", 2],
+    ]);
+  });
+
+  it("ends a branch where its levels are empty, and names an empty level in between", () => {
+    const entries: Entry[] = [
+      ["x", "b", "c", 1],
+      ["x", "b", null, 2],
+      ["x", null, undefined, 4],
+      ["x", null, "c", 8],
+      [null, null, null, 16],
+    ];
+    // Each part has all that is in it, so what ends at it is a gap in the next ring.
+    expect(read(entries)).toEqual([
+      ["x", 15],
+      ["x › b", 3],
+      ["x › b › c", 1],
+      ["x › (None)", 8],
+      ["x › (None) › c", 8],
+      ["(None)", 16],
+    ]);
+  });
+
+  it("leaves out totals of zero or less, and counts them and rows without a number", async () => {
+    const entries: Entry[] = [
+      ["x", "b", "c", 5],
+      ["x", "b", "d", -3],
+      ["x", "e", "f", 0],
+      ["x", "g", null, 0.1],
+      ["x", "g", null, 0.2],
+      ["x", "g", null, -0.3],
+      ["empty", "b", "c", null],
+      ["y", "b", "c", "7"],
+      ["z", null, null, 2],
+    ];
+    expect(read(entries)).toEqual([
+      ["x", 5],
+      ["x › b", 5],
+      ["x › b › c", 5],
+      ["z", 2],
+    ]);
+    // Colours do not depend on which parts have something to draw.
+    expect(series(build(entries)).data[1]?.itemStyle.color).toBe(light.palette[3]);
+    view(sunburst, rowsOf(entries));
+    await screen.findByText("chart");
+    expect(screen.getByText("2 rows without a number")).toBeTruthy();
+    expect(screen.getByText("3 parts with a total of zero or less")).toBeTruthy();
+  });
+
+  it("sets the raw value of any level, without zooming in too", async () => {
+    const entries: Entry[] = [
+      ["x", 1, "p", 1],
+      ["x", 2, null, 2],
+      ["y", 1, "q", 3],
+    ];
+    const click = { click: { variable: "picked", channel: "detail" } };
+    const picked = view({ ...sunburst, interactions: click }, rowsOf(entries), false, "number");
+    await screen.findByText("chart");
+    const now = () => series(chart.option ?? {});
+    expect(now().nodeClick).toBe(false);
+    const arc = (name: string) => arcs(now().data).find((a) => a.name === name);
+    act(() => chart.onClick?.({ name: "x", data: arc("x") }));
+    expect(picked.at(-1) ?? null).toBeNull();
+    const before = arc("x › 1")?.itemStyle.color;
+    act(() => chart.onClick?.({ name: "p", data: arc("x › 1 › p") }));
+    expect(picked.at(-1)).toBe(1);
+    // What holds a selected part stays as it was; the rest fades.
+    expect(arc("x › 1")?.itemStyle.color).toBe(before);
+    expect(arc("y")?.itemStyle.color).toBe(light.palette[1]);
+    expect(arc("x › 2")?.itemStyle.color).not.toBe(before);
+    cleanup();
+    view(sunburst, rowsOf(entries));
+    await screen.findByText("chart");
+    expect(now().nodeClick).toBe("rootToNode");
+  });
+
+  it("paints each ring paler than the one inside it, with labels that can be read", () => {
+    const [x] = series(build([["x", "b", "c", 1]], { seriesColors: { x: "#000" } })).data;
+    const ring = arcs(x ? [x] : []);
+    expect(ring.map((a) => a.itemStyle.color)).toEqual(["#000", "#333333", "#5c5c5c"]);
+    expect(ring.map((a) => a.label.color)).toEqual(["#ffffff", "#ffffff", "#ffffff"]);
+  });
+
+  it("cuts labels to the width of a ring and draws any text literally", () => {
+    const entries: Entry[] = [
+      ["{b}", "constructor", "A name that is much longer than its ring", 1],
+      ["<i>", "__proto__", "<i>", 1],
+    ];
+    expect(draw(build(entries))).toMatch(/>A [^<]*\.\.\.</);
+    expect(draw(build(entries))).not.toContain("longer than its ring");
+    const size = { width: 1600, height: 1600 };
+    const svg = draw(sunburstOption(sunburst, fromRows(rowsOf(entries)), light, undefined, size));
+    for (const text of ["{b}", "constructor", "__proto__", "&lt;i&gt;"])
+      expect(svg).toContain(`>${text}<`);
+    expect(draw(build(entries, { labels: { show: false } }))).not.toContain("<text");
+    expect(series(build(entries, { labels: { content: "all" } })).data[0]?.label.formatter()).toBe(
+      "{b}\n1",
+    );
+  });
+
+  it("leaves labels out of parts too thin for them, and fits them to the rings", () => {
+    const entries: Entry[] = [
+      ["Wide", "b", null, 1000],
+      ["Thin", "b", null, 5],
+    ];
+    const svg = draw(build(entries));
+    expect(svg).toContain(">Wide<");
+    expect(svg).not.toContain(">Thin<");
+    // Two levels have something to draw, and zooming in adds a ring for the centre.
+    expect(series(build(entries)).label.width).toBeCloseTo(146 / 3 - 4);
+    const click = { click: { variable: "v", channel: "detail" } };
+    const frame = fromRows(rowsOf(entries));
+    const clicked = sunburstOption({ ...sunburst, interactions: click }, frame, light);
+    expect(series(clicked).label.width).toBeCloseTo(146 / 2 - 4);
+  });
+
+  it("zooms in on a part, and shows the way back", () => {
+    const entries: Entry[] = [
+      ["x", "b", "c", 1],
+      ["y", "d", "e", 1],
+    ];
+    const drawn = createChart(null, undefined, {
+      renderer: "svg",
+      ssr: true,
+      width: 80,
+      height: 80,
+    });
+    drawn.setOption(build(entries));
+    expect(drawn.renderToSVGString()).not.toContain("←");
+    drawn.dispatchAction({ type: "sunburstRootToNode", seriesIndex: 0, targetNodeId: "x" });
+    const svg = drawn.renderToSVGString();
+    expect(svg).toContain(">←<");
+    expect(svg).toContain(`fill="${light.surface}"`);
+    expect(svg).not.toContain(light.palette[1]);
+    drawn.dispose();
+    // With one level there is nothing to zoom in on.
+    expect(series(build([["x", null, null, 1]])).nodeClick).toBe(false);
+  });
+
+  it("fades what is not selected, keeps see-through colours and ignores other channels", () => {
+    const entries: Entry[] = [
+      ["x", "b", null, 1],
+      ["y", "b", null, 1],
+    ];
+    const seriesColors = { x: "#00000080", y: "transparent" };
+    const colors = (channel: string) =>
+      arcs(
+        series(
+          sunburstOption(
+            { ...sunburst, options: { seriesColors } },
+            fromRows(rowsOf(entries)),
+            light,
+            {
+              channel,
+              isSelected: () => false,
+            },
+          ),
+        ).data,
+      ).map((arc) => arc.itemStyle.color);
+    expect(colors("category")).toEqual(["#b3b3b380", "#c2c2c280", "transparent", "transparent"]);
+    expect(colors("gone")).toEqual(["#00000080", "#33333380", "transparent", "transparent"]);
+  });
+
+  it("formats values and turns tooltips off", () => {
+    const options = { format: { suffix: " kg" }, tooltip: false };
+    const { tooltip } = build([["x", null, null, 5]], options) as unknown as {
+      tooltip: { show: boolean; valueFormatter: (v: unknown) => string };
+    };
+    expect(tooltip.show).toBe(false);
+    expect(tooltip.valueFormatter(5)).toBe("5 kg");
+  });
+
+  it("fits its rings to the room it has", async () => {
+    const entries: Entry[] = [["x", "b", "c", 1]];
+    const sizes = ["clientWidth", "clientHeight"] as const;
+    const spies = sizes.map((side, i) =>
+      vi.spyOn(HTMLElement.prototype, side, "get").mockReturnValue([500, 68][i] ?? 0),
+    );
+    view(sunburst, rowsOf(entries));
+    await screen.findByText("chart");
+    expect(series(chart.option ?? {})).toMatchObject({ radius: [0, 30], label: { show: false } });
+    cleanup();
+    const flow = { from: { field: "a" }, to: { field: "b" }, value: { field: "n" } };
+    view({ type: "sankey", encoding: flow }, rowsOf(entries));
+    await screen.findByText("chart");
+    expect(chart.option?.series).toMatchObject([{ top: 8, nodeGap: 52 / 3 / 2 }]);
+    for (const spy of spies) spy.mockRestore();
+  });
+
+  it("says so when there is no data or no part to draw", async () => {
+    view(sunburst, rowsOf([["x", null, null, 5]]), true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+    cleanup();
+    view(sunburst, rowsOf([["x", null, null, -5]]));
+    expect(await screen.findByText("No part has a total above zero")).toBeTruthy();
+    expect(screen.getByText("1 part with a total of zero or less")).toBeTruthy();
   });
 });
 
@@ -1942,6 +2323,7 @@ describe("charts that need every row", () => {
     { type: "histogram", encoding: { value: { field: "age" } } },
     { type: "waterfall-chart", encoding: { category: { field: "team" }, value: { field: "age" } } },
     { type: "box-plot", encoding: { category: { field: "team" }, value: { field: "age" } } },
+    { type: "sunburst", encoding: { category: { field: "team" }, value: { field: "age" } } },
     {
       type: "sankey",
       encoding: { from: { field: "team" }, to: { field: "site" }, value: { field: "age" } },

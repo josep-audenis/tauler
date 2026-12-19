@@ -36,6 +36,7 @@ const CLICKABLE = new Set([
   "funnel-chart",
   "waterfall-chart",
   "treemap",
+  "sunburst",
   "sankey",
   "heatmap",
   "radar-chart",

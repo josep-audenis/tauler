@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, histogram, box plot, line-and-column (combo), scatter, pie/doughnut, funnel, waterfall, treemap, sankey, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
+Widget types: line, area, bar, histogram, box plot, line-and-column (combo), scatter, pie/doughnut, funnel, waterfall, treemap, sunburst, sankey, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -182,10 +182,10 @@ ended, in the order of the data, and a last bar shows the total.
 
 A click sets the step; clicking the total does nothing.
 
-A **treemap** (`treemap`) shows parts of a total as rectangles. `category` splits the value once; an
-optional `detail` splits each category again, under a header with its name and in its colour. Rows
-are summed, and totals of zero or less are left out because they have no area. A click can set a
-variable from either channel:
+A **treemap** (`treemap`) shows parts of a total as rectangles. `category` splits the value once; up to three
+more levels, `detail`, `detail2` and `detail3`, split each part again, under a header with its name and in the
+colour of its category. Rows are summed, and totals of zero or less are left out because they have no
+area. A click can set a variable from any level:
 
 ```json
 {
@@ -198,6 +198,36 @@ variable from either channel:
   "interactions": { "click": { "variable": "product", "channel": "detail" } }
 }
 ```
+
+A **sunburst** (`sunburst`) shows the same levels as rings, from the centre out: the ring around a part splits
+it. It takes the same channels as a treemap, so a widget can change from one to the other. Two or more levels
+make it worth it:
+
+```json
+{
+  "type": "sunburst",
+  "encoding": {
+    "category": { "field": "continent" },
+    "detail": { "field": "country" },
+    "detail2": { "field": "city" },
+    "value": { "field": "revenue" }
+  },
+  "options": { "seriesColors": { "Europe": "#3b6fd8" } }
+}
+```
+
+- **Uneven depth:** a row whose last levels are empty belongs to the part where it ends. In a sunburst the rings
+  around that part stay empty; a treemap shows it as a rectangle named as an empty value, next to the other
+  details. An empty level between two that have a value is a part of its own, named as an empty value.
+- **Equal names:** the same name under two parents makes two parts. Both are selected together when a click
+  sets that level, because the variable holds only the name.
+- **Zero, negative and missing amounts:** rows are summed first, negative amounts included. A total of zero or
+  less is left out, and the level above adds up what is drawn. Under a sunburst, a note counts those parts and the
+  rows without a number, and says when the dataset was cut at the engine's row limit.
+- **Labels** are cut to the width of their ring and left out of parts too thin for them, and of small widgets;
+  the tooltip has the whole path and the value. Parts are in order of size, clockwise from the top.
+- **Clicks:** when the widget sets a variable on click, that is all a click does. Otherwise a click on a part zooms
+  in on it, and a click on the centre goes back. The zoom is not saved, and ends when the data or the size of the widget changes.
 
 A **sankey diagram** (`sankey`) shows how an amount flows between places, for example from a budget to
 departments and on to projects. Each row is a flow `from` one place `to` another, drawn as a band as wide as
