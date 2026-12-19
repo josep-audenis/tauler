@@ -13,6 +13,7 @@ import {
   pinMapWidget,
   radarChartWidget,
   regionMapWidget,
+  sankeyWidget,
   timelineWidget,
   treemapWidget,
   waterfallChartWidget,
@@ -86,6 +87,14 @@ describe("suggestEncoding", () => {
         category: { field: "region" },
         value: { field: "revenue" },
       });
+  });
+  it("binds the ends of a flow by field name", () => {
+    const row = { total: 1, stopover: "x", destination: "y", factor: "z", source: "w" };
+    expect(suggestEncoding(sankeyWidget, fromRows([row]))).toEqual({
+      from: { field: "source" },
+      to: { field: "destination" },
+      value: { field: "total" },
+    });
   });
   it("binds only a number for histograms", () => {
     expect(suggestEncoding(histogramWidget, frame)).toEqual({ value: { field: "revenue" } });
@@ -290,6 +299,9 @@ describe("report features in the editor", () => {
     await waitFor(() =>
       expect(dash.document.widgets.total?.interactions?.click?.variable).toBe("region"),
     );
+    fireEvent.change(screen.getByLabelText("Visual type"), { target: { value: "sankey" } });
+    expect(dash.document.widgets.total?.type).toBe("sankey");
+    expect(screen.getByLabelText("Set variable")).toBeTruthy();
   });
 
   it("offers only categories, not measures, for a chart's click filter", async () => {

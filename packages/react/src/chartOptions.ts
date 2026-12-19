@@ -37,6 +37,12 @@ export interface ChartSelection {
   isSelected: (text: string) => boolean;
 }
 
+/** Width and height of the room for a chart, in pixels. */
+export interface ChartSize {
+  width: number;
+  height: number;
+}
+
 /** Opacity of unselected points while something is selected. */
 export const DIMMED = 0.3;
 
@@ -607,7 +613,7 @@ export function pieOption(
     series: [
       {
         type: "pie",
-        // Hiding works only once a map has loaded it: never let that change a pie.
+        // ECharts would hide the labels of small slices that get in each other's way.
         labelLayout: { hideOverlap: false },
         radius: donut ? [`${options.slices?.innerRadius ?? 50}%`, "72%"] : [0, "72%"],
         center: ["50%", "52%"],
@@ -1146,6 +1152,181 @@ export function treemapOption(
         itemStyle: { borderColor: theme.surface, gapWidth: 2 },
         // The root gets no header.
         levels: [{ upperLabel: { show: false } }],
+      },
+    ],
+  };
+}
+
+interface Flow {
+  from: string;
+  to: string;
+  value: number;
+}
+
+/** Above this the drawing is unreadable, and slow to lay out. */
+const MAX_PLACES = 100;
+const MAX_FLOWS = 500;
+
+/**
+ * Flows from `from` to `to` with the amounts of equal pairs summed, grouped by `from`, and what is not
+ * drawn: rows without a number, rows that stay where they are and flows without a total above zero.
+ * `loop` names the places of a circular flow, if there is one, starting and ending with the same.
+ */
+export function readFlows(widget: Widget, frame: DataFrame, labels: ValueLabels) {
+  const { from, to, value } = widget.encoding ?? {};
+  const targets = frame.columns[to?.field ?? ""] ?? [];
+  const values = frame.columns[value?.field ?? ""] ?? [];
+  const sums = new Map<string, Map<string, { sum: number; largest: number }>>();
+  let unnumbered = 0;
+  let still = 0;
+  (frame.columns[from?.field ?? ""] ?? []).forEach((source, i) => {
+    const v = values[i];
+    const [a, b] = [valueText(source, labels), valueText(targets[i], labels)];
+    if (!isNumber(v)) unnumbered++;
+    else if (a === b) still++;
+    else {
+      const ends = sums.get(a) ?? new Map<string, { sum: number; largest: number }>();
+      sums.set(a, ends);
+      const { sum, largest } = ends.get(b) ?? { sum: 0, largest: 0 };
+      ends.set(b, { sum: sum + v, largest: Math.max(largest, Math.abs(v), Math.abs(sum + v)) });
+    }
+  });
+  const all = [...sums].flatMap(([a, ends]) =>
+    [...ends].map(
+      ([b, { sum, largest }]): Flow => ({ from: a, to: b, value: settle(sum, largest) }),
+    ),
+  );
+  const flows = all.filter((f) => f.value > 0);
+  return { flows, unnumbered, still, without: all.length - flows.length, loop: findLoop(flows) };
+}
+
+/** Takes away places that nothing flows into, one after another: what remains has a loop. */
+function findLoop(flows: Flow[]): string[] | undefined {
+  const sources = new Map<string, Set<string>>();
+  const targets = new Map<string, string[]>();
+  for (const { from, to } of flows) {
+    sources.set(from, sources.get(from) ?? new Set());
+    sources.set(to, (sources.get(to) ?? new Set()).add(from));
+    const ends = targets.get(from);
+    if (ends) ends.push(to);
+    else targets.set(from, [to]);
+  }
+  const free = [...sources].flatMap(([place, into]) => (into.size === 0 ? [place] : []));
+  for (let place = free.pop(); place !== undefined; place = free.pop()) {
+    sources.delete(place);
+    for (const to of targets.get(place) ?? []) {
+      const into = sources.get(to);
+      into?.delete(place);
+      if (into?.size === 0) free.push(to);
+    }
+  }
+  // Every place left has another one before it: going back comes round to one already seen.
+  const path: string[] = [];
+  const seen = new Map<string, number>();
+  let [place] = sources.keys();
+  while (place !== undefined && !seen.has(place)) {
+    seen.set(place, path.push(place) - 1);
+    [place] = sources.get(place) ?? [];
+  }
+  return place === undefined ? undefined : [...path.slice(seen.get(place)), place].reverse();
+}
+
+/** The largest flows, as many as can be told apart, in the order given. */
+export function drawnFlows(flows: Flow[]): Flow[] {
+  const largest = [...flows].sort((a, b) => b.value - a.value).slice(0, MAX_FLOWS);
+  const places = new Set<string>();
+  const end = largest.findIndex(({ from, to }) => places.add(from).add(to).size > MAX_PLACES);
+  const drawn = new Set(end === -1 ? largest : largest.slice(0, end));
+  return flows.filter((f) => drawn.has(f));
+}
+
+/** Sankey: a bar per place and a band per flow. The flows must not go in a circle. `size` is the room to draw in. */
+export function sankeyOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+  size?: ChartSize,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as TreemapOptions;
+  const flows = drawnFlows(readFlows(widget, frame, theme.labels).flows);
+  const isOff = ({ from, to }: Flow) =>
+    (dimmed(selection, "from", from) ?? dimmed(selection, "to", to)) !== undefined;
+  const places = new Map<string, { in: number; out: number; off: boolean }>();
+  for (const flow of flows)
+    for (const [name, side] of [
+      [flow.from, "out"],
+      [flow.to, "in"],
+    ] as const) {
+      const place = places.get(name) ?? { in: 0, out: 0, off: true };
+      places.set(name, place);
+      place[side] += flow.value;
+      place.off &&= isOff(flow);
+    }
+  const content = options.labels?.content ?? "category";
+  const show = options.labels?.show ?? true;
+  const height = size?.height || 300;
+  const edge = Math.min(8, height / 8);
+  return {
+    ...base(theme),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "item",
+      confine: true,
+      valueFormatter: (value: unknown) => formatNumber(value, options.format),
+    },
+    series: [
+      {
+        type: "sankey",
+        left: 4,
+        right: 4,
+        top: edge,
+        bottom: edge,
+        nodeWidth: 12,
+        // Gaps as high as the chart would turn the drawing upside down: give them a third at most.
+        nodeGap: Math.min(10, (height - 2 * edge) / 3 / places.size),
+        draggable: false,
+        data: [...places].map(([name, place], index) => ({
+          name,
+          // A click sets the side it is asked for, if flows leave or reach the place.
+          channels: {
+            ...(place.out > 0 ? { from: name } : {}),
+            ...(place.in > 0 ? { to: name } : {}),
+          },
+          itemStyle: {
+            color: seriesColor(name, index, options, theme),
+            ...(place.off ? { opacity: DIMMED } : {}),
+          },
+          label: {
+            // Places in the last column would write beyond the edge.
+            position: place.out > 0 ? "right" : "left",
+            // A function: ECharts would read "{c}" in a string as a template.
+            formatter: () =>
+              [
+                ...(content === "value" ? [] : [name]),
+                ...(content === "category"
+                  ? []
+                  : [formatNumber(Math.max(place.in, place.out), options.format)]),
+              ].join(": "),
+          },
+        })),
+        links: flows.map((flow) => ({
+          source: flow.from,
+          target: flow.to,
+          value: flow.value,
+          channels: { from: flow.from, to: flow.to },
+          ...(isOff(flow) ? { lineStyle: { opacity: 0.08 } } : {}),
+        })),
+        label: {
+          show,
+          color: theme.text,
+          textBorderColor: theme.surface,
+          textBorderWidth: 2,
+        },
+        emphasis: { label: { show } },
+        labelLayout: { hideOverlap: true },
+        lineStyle: { color: "source", opacity: 0.35 },
+        itemStyle: { borderWidth: 0 },
       },
     ],
   };

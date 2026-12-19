@@ -476,6 +476,50 @@ export const treemapWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+export const sankeyWidget: WidgetDefinition = {
+  type: "sankey",
+  displayName: "Sankey diagram",
+  description:
+    "How an amount flows from one place to another, as bands as wide as the amount. A name in both fields is one place, so flows can go through several steps, but not in a circle.",
+  requiresDataset: true,
+  channels: {
+    from: {
+      label: "From",
+      required: true,
+      description: "Where each flow starts.",
+      accepts: ["nominal", "ordinal"],
+    },
+    to: {
+      label: "To",
+      required: true,
+      description: "Where each flow ends.",
+      accepts: ["nominal", "ordinal"],
+    },
+    value: {
+      label: "Amount",
+      required: true,
+      description: "Measure summed per flow. Only totals above zero have a width.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    labels: z
+      .strictObject({
+        show: z.boolean().optional().meta({ title: "Show labels" }),
+        content: z
+          .enum(["category", "value", "all"])
+          .optional()
+          .meta({ title: "Content", description: "Default: category." }),
+      })
+      .optional()
+      .meta({ title: "Detail labels" }),
+    format: numberFormat,
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
 /** Formatting shared by the visuals that colour a measure. */
 const colorScaleFormat = {
   colorScale: ColorScaleSchema.optional().meta({
@@ -1071,6 +1115,9 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "treemap":
       title = by(name("value"), name("category"), name("detail"));
       break;
+    case "sankey":
+      title = by(name("value"), name("from"), name("to"));
+      break;
     case "region-map":
       title = by(name("value"), name("location"));
       break;
@@ -1120,6 +1167,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   funnelChartWidget,
   waterfallChartWidget,
   treemapWidget,
+  sankeyWidget,
   heatmapWidget,
   radarChartWidget,
   regionMapWidget,

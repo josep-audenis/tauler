@@ -20,17 +20,18 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import {
   boxPlotOption,
   type ChartSelection,
+  type ChartSize,
   candleColors,
   candlesAreThin,
   candlestickOption,
   cartesianOption,
   comboOption,
+  drawnFlows,
   funnelOption,
   gaugeOption,
   heatmapOption,
@@ -42,8 +43,10 @@ import {
   pinMapOption,
   radarOption,
   readCandles,
+  readFlows,
   regionMapOption,
   rowsWithoutNumber,
+  sankeyOption,
   scatterOption,
   treemapOption,
   waterfallColors,
@@ -137,6 +140,7 @@ type OptionBuilder = (
   frame: DataFrame,
   theme: ResolvedTheme,
   selection?: ChartSelection,
+  size?: ChartSize,
 ) => Record<string, unknown>;
 
 /** What the chart's click interaction currently selects, for dimming the rest. */
@@ -154,16 +158,35 @@ function chartSelection(
   return { channel: click.channel, isSelected: (text) => texts.has(text) };
 }
 
-function chartRenderer(build: OptionBuilder): WidgetRenderer {
+/** The size of the element that gets the returned ref, once it is on the page. */
+function useSize() {
+  const [element, ref] = useState<HTMLElement | null>(null);
+  const [size, setSize] = useState<ChartSize>();
+  useLayoutEffect(() => {
+    if (!element) return;
+    const update = () => setSize({ width: element.clientWidth, height: element.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [ref, size] as const;
+}
+
+function chartRenderer(
+  build: OptionBuilder,
+): ComponentType<WidgetRendererProps & { size?: ChartSize | undefined }> {
   // biome-ignore lint/correctness/noComponentHookFactories: called once per chart type at module load, never during render.
   return function ChartRenderer(props) {
-    const { widget, frame, theme, variables } = props;
+    const { widget, frame, theme, variables, size } = props;
     const target = widget.interactions?.click?.variable;
     const current = target === undefined ? undefined : variables?.[target];
     const option = useMemo(
       () =>
-        frame ? build(widget, frame, theme, chartSelection(widget, current, theme.labels)) : {},
-      [widget, frame, theme, current],
+        frame
+          ? build(widget, frame, theme, chartSelection(widget, current, theme.labels), size)
+          : {},
+      [widget, frame, theme, current, size],
     );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
     const multiple = Array.isArray(current);
@@ -305,29 +328,79 @@ export const WaterfallChartRenderer: WidgetRenderer = (props) => {
   );
 };
 
-const Candles = chartRenderer(candlestickOption);
+const Sankey = chartRenderer(sankeyOption);
+
+/** Places of a loop named before "…". */
+const LOOP_SHOWN = 6;
+
+/** Flows over what they leave out, or the loop that cannot be drawn. */
+export const SankeyRenderer: WidgetRenderer = (props) => {
+  const { id, widget, frame, theme } = props;
+  const read = useMemo(
+    () => frame && readFlows(widget, frame, theme.labels),
+    [widget, frame, theme.labels],
+  );
+  const [chart, size] = useSize();
+  if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const { flows, loop } = read;
+  if (loop) {
+    const named =
+      loop.length > LOOP_SHOWN ? [...loop.slice(0, LOOP_SHOWN - 1), "…", loop.at(-1)] : loop;
+    return (
+      <Problem
+        title="Flows go in a circle"
+        issues={[
+          {
+            code: "CIRCULAR_FLOW",
+            message: `A sankey diagram cannot draw flows that come back to where they started: ${named.join(" → ")}. Filter one of them out, or give the place a different name in each step.`,
+            path: `/widgets/${id}/encoding`,
+            severity: "error",
+          },
+        ]}
+      />
+    );
+  }
+  const drawn = drawnFlows(flows).length;
+  return (
+    <div className="tauler-noted">
+      <div ref={chart} className="tauler-noted-chart">
+        {drawn > 0 ? (
+          <Sankey {...props} size={size} />
+        ) : (
+          <p className="tauler-empty">No flow has a total above zero</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {drawn < flows.length && (
+          <span>
+            Too many flows to draw: these are the {drawn} largest of {flows.length}
+          </span>
+        )}
+        {read.unnumbered > 0 && <span>{rowsText(read.unnumbered)} without a number</span>}
+        {read.still > 0 && <span>{rowsText(read.still)} from a place to itself</span>}
+        {read.without > 0 && (
+          <span>
+            {read.without} {read.without === 1 ? "flow" : "flows"} with a total of zero or less
+          </span>
+        )}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+const Candles = chartRenderer((w, f, t, s) => candlestickOption(w, f, t, s));
 const ThinCandles = chartRenderer((w, f, t, s) => candlestickOption(w, f, t, s, true));
 
 /** Candles over a key and the number of rows that are none. */
 export const CandlestickChartRenderer: WidgetRenderer = (props) => {
   const { widget, frame } = props;
   const read = useMemo(() => frame && readCandles(widget, frame), [widget, frame]);
-  const element = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  const empty = !frame || frame.rowCount === 0;
-  useLayoutEffect(() => {
-    const el = element.current;
-    if (empty || !el) return;
-    const update = () => setWidth(el.clientWidth);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [empty]);
-  if (empty || !read) return <p className="tauler-empty">No data</p>;
+  const [element, size] = useSize();
+  if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
   const { legend } = (widget.options ?? {}) as { legend?: { show?: boolean } };
   const { rise, fall } = candleColors(widget);
-  const thin = candlesAreThin(read.candles.length, width);
+  const thin = candlesAreThin(read.candles.length, size?.width ?? 0);
   const Chart = thin ? ThinCandles : Candles;
   return (
     <div ref={element} className="tauler-noted">
@@ -1314,6 +1387,7 @@ export const builtinRenderers: WidgetRenderers = {
   "funnel-chart": FunnelChartRenderer,
   "waterfall-chart": WaterfallChartRenderer,
   treemap: TreemapRenderer,
+  sankey: SankeyRenderer,
   heatmap: HeatmapRenderer,
   "radar-chart": RadarChartRenderer,
   ...mapRenderers(),

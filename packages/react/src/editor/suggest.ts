@@ -21,6 +21,8 @@ const FIELD_HINTS: Record<string, RegExp> = {
   location: /country/i,
   latitude: /(^|_)lat(_|$)|latitude/i,
   longitude: /(^|_)(lon|lng|long)(_|$)|longitude/i,
+  from: /(^|_)from(_|$)|source|origin/i,
+  to: /(^|_)to(_|$)|target|dest/i,
   start: /start|begin|from/i,
   end: /end|expir|until|due/i,
   open: /open(?!.*interest)/i,

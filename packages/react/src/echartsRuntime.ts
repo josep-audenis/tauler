@@ -8,6 +8,7 @@ import {
   LineChart,
   PieChart,
   RadarChart,
+  SankeyChart,
   ScatterChart,
   TreemapChart,
 } from "echarts/charts";
@@ -18,6 +19,7 @@ import {
   VisualMapContinuousComponent,
 } from "echarts/components";
 import { init, use } from "echarts/core";
+import { LabelLayout } from "echarts/features";
 import { SVGRenderer } from "echarts/renderers";
 import { safeText } from "./safeText.js";
 
@@ -39,6 +41,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       GaugeChart,
       FunnelChart,
       TreemapChart,
+      SankeyChart,
       HeatmapChart,
       RadarChart,
       CandlestickChart,
@@ -46,6 +49,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       TooltipComponent,
       LegendComponent,
       VisualMapContinuousComponent,
+      LabelLayout,
       SVGRenderer,
     ]);
     registered = true;

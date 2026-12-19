@@ -54,6 +54,10 @@ describe("autoTitle", () => {
     expect(autoTitle({ type: "pin-map", encoding: enc(place) })).toBeUndefined();
     const steps = { category: "step", value: "cash" };
     expect(autoTitle({ type: "waterfall-chart", encoding: enc(steps) })).toBe("Cash by step");
+    const flows = { from: "department", to: "project", value: "budget" };
+    expect(autoTitle({ type: "sankey", encoding: enc(flows) })).toBe(
+      "Budget by department and project",
+    );
     const spread = { category: "team", value: "days_open" };
     expect(autoTitle({ type: "box-plot", encoding: enc(spread) })).toBe("Days open by team");
     const ages = { value: "customer_age" };
