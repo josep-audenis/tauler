@@ -42,11 +42,11 @@ import {
   radarOption,
   readCandles,
   regionMapOption,
+  rowsWithoutNumber,
   scatterOption,
   treemapOption,
   waterfallColors,
   waterfallOption,
-  waterfallSteps,
 } from "./chartOptions.js";
 import { type ChartClick, EChart } from "./EChart.js";
 import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
@@ -240,11 +240,8 @@ const Waterfall = chartRenderer(waterfallOption);
 /** Bars over a key and the number of rows that change nothing because they have no number. */
 export const WaterfallChartRenderer: WidgetRenderer = (props) => {
   const { widget, frame, theme } = props;
-  const empty = useMemo(
-    () => (frame ? waterfallSteps(widget, frame, theme.labels).empty : 0),
-    [widget, frame, theme],
-  );
   if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const empty = rowsWithoutNumber(widget, frame);
   const { legend, total } = (widget.options ?? {}) as {
     legend?: { show?: boolean };
     total?: { show?: boolean };

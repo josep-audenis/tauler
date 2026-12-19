@@ -705,6 +705,14 @@ export function funnelOption(
   };
 }
 
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** How many rows have no finite number in the `value` channel. */
+export function rowsWithoutNumber(widget: Widget, frame: DataFrame): number {
+  const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
+  return values.reduce<number>((n, v) => n + (isNumber(v) ? 0 : 1), 0);
+}
+
 interface WaterfallOptions {
   total?: { show?: boolean; label?: string };
   bars?: { riseColor?: string; fallColor?: string; totalColor?: string };
@@ -731,17 +739,15 @@ interface WaterfallStep {
   to: number;
 }
 
-/** Steps in data order, each from where the last one ended, and the rows without a number. */
-export function waterfallSteps(widget: Widget, frame: DataFrame, labels: ValueLabels) {
+/** Steps in data order, each from where the last one ended. */
+function waterfallSteps(widget: Widget, frame: DataFrame, labels: ValueLabels) {
   const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
   const changes = new Map<string, number | undefined>();
-  let empty = 0;
   (frame.columns[widget.encoding?.category?.field ?? ""] ?? []).forEach((category, i) => {
     const name = valueText(category, labels);
     const v = values[i];
-    const usable = typeof v === "number" && Number.isFinite(v);
-    if (!usable) empty++;
-    changes.set(name, usable ? (changes.get(name) ?? 0) + v : changes.get(name));
+    const sum = changes.get(name);
+    changes.set(name, isNumber(v) ? (sum ?? 0) + v : sum);
   });
   let total = 0;
   let largest = 0;
@@ -753,7 +759,7 @@ export function waterfallSteps(widget: Widget, frame: DataFrame, labels: ValueLa
     if (Math.abs(total) < largest * 1e-12) total = 0;
     return { name, change, from, to: total };
   });
-  return { steps, total, empty };
+  return { steps, total };
 }
 
 /**
