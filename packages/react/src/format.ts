@@ -10,6 +10,19 @@ export function valueText(value: unknown, labels: ValueLabels = {}, empty = "(Bl
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+/** Making a formatter takes far longer than using it, and a chart formats every value. */
+const formatters = new Map<string, Intl.NumberFormat>();
+
+function numberFormatter(options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = JSON.stringify(options);
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(undefined, options);
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /** Format a number per a document NumberFormat. Non-numbers fall back to cell text ("—" if empty). */
 export function formatNumber(
   value: unknown,
@@ -36,7 +49,7 @@ export function formatNumber(
           ? { notation: "compact", ...digits }
           : digits;
   if (format.compact) options.notation = "compact";
-  return `${format.prefix ?? ""}${new Intl.NumberFormat(undefined, options).format(value)}${format.suffix ?? ""}`;
+  return `${format.prefix ?? ""}${numberFormatter(options).format(value)}${format.suffix ?? ""}`;
 }
 
 /** Text colour readable on a #rgb or #rrggbb background: whichever of white or dark text has more WCAG contrast (crossover near luminance 0.2). */

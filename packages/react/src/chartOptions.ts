@@ -43,6 +43,12 @@ export interface ChartSize {
   height: number;
 }
 
+/**
+ * Most categories, series or parts a chart draws, and the widget says when there are more. Each is
+ * an element of its own or several: tens of thousands take seconds to draw and cannot be told apart.
+ */
+export const MAX_DRAWN = 1000;
+
 /** Opacity of unselected points while something is selected. */
 export const DIMMED = 0.3;
 
@@ -178,7 +184,7 @@ function splitSeries(
     }
     list.push(rowValue(i));
   }
-  return order.map((name) => ({ name, points: points.get(name) ?? [] }));
+  return order.slice(0, MAX_DRAWN).map((name) => ({ name, points: points.get(name) ?? [] }));
 }
 
 function base(theme: ResolvedTheme) {
@@ -568,6 +574,12 @@ const PIE_LABELS = {
   "category-percent": "{b}: {d}%",
 };
 
+/** The items with the largest values, as many as a chart draws. */
+function largestOf<T>(items: T[], value: (item: T) => number): Set<T> {
+  if (items.length <= MAX_DRAWN) return new Set(items);
+  return new Set([...items].sort((a, b) => value(b) - value(a)).slice(0, MAX_DRAWN));
+}
+
 /** Sum of `value` per `category` label, in order of appearance; null when none of its values is a number. */
 function categorySums(widget: Widget, frame: DataFrame, labels: ValueLabels) {
   const categories = frame.columns[widget.encoding?.category?.field ?? ""] ?? [];
@@ -577,9 +589,16 @@ function categorySums(widget: Widget, frame: DataFrame, labels: ValueLabels) {
     const key = valueText(category, labels);
     const sum = sums.get(key) ?? null;
     const v = values[i];
-    sums.set(key, typeof v === "number" ? (sum ?? 0) + v : sum);
+    sums.set(key, isNumber(v) ? (sum ?? 0) + v : sum);
   });
   return sums;
+}
+
+/** Sums of the categories that have one: the slices of a pie. */
+export function slices(widget: Widget, frame: DataFrame, labels: ValueLabels) {
+  return [...categorySums(widget, frame, labels)].filter(
+    (entry): entry is [string, number] => entry[1] !== null,
+  );
 }
 
 export function pieOption(
@@ -589,17 +608,32 @@ export function pieOption(
   selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as PieOptions;
-  const sums = [...categorySums(widget, frame, theme.labels)].filter(
-    (entry): entry is [string, number] => entry[1] !== null,
-  );
-  const data = sums.map(([name, value], index) => ({
-    name,
-    value,
-    itemStyle: {
-      color: seriesColor(name, index, options, theme),
-      ...(dimmed(selection, "category", name) ? { opacity: DIMMED } : {}),
-    },
-  }));
+  const all = slices(widget, frame, theme.labels);
+  const largest = largestOf(all, ([, value]) => value);
+  const data = all.flatMap((slice, index) => {
+    const [name, value] = slice;
+    if (!largest.has(slice)) return [];
+    return {
+      name,
+      value,
+      itemStyle: {
+        color: seriesColor(name, index, options, theme),
+        ...(dimmed(selection, "category", name) ? { opacity: DIMMED } : {}),
+      },
+    } as { name: string; value: number; itemStyle: object; channels?: object };
+  });
+  // The small slices as one, so that the shares of the others are still of the total.
+  if (largest.size < all.length)
+    data.push({
+      name: `${all.length - largest.size} more`,
+      value: all.reduce((sum, slice) => sum + (largest.has(slice) ? 0 : slice[1]), 0),
+      // Not a value of the data: a click on it sets nothing.
+      channels: {},
+      itemStyle: {
+        color: theme.mutedText,
+        ...(selection?.channel === "category" ? { opacity: DIMMED } : {}),
+      },
+    });
   if (options.slices?.sort === "asc") data.sort((a, b) => a.value - b.value);
   if (options.slices?.sort === "desc") data.sort((a, b) => b.value - a.value);
   const donut = options.slices?.donut ?? false;
@@ -645,7 +679,7 @@ export function funnelOption(
   selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as FunnelOptions;
-  const stages = [...categorySums(widget, frame, theme.labels)];
+  const stages = [...categorySums(widget, frame, theme.labels)].slice(0, MAX_DRAWN);
   const content = options.labels?.content ?? "all";
   /** "60.0%" of the stage at `base`, or undefined when there is nothing to compare with. */
   const share = (index: number, base: number) => {
@@ -748,7 +782,7 @@ interface WaterfallStep {
 /** 0.1 + 0.2 - 0.3 is not quite zero: without this it is drawn as a change and reads "-0". */
 const settle = (sum: number, largest: number) => (Math.abs(sum) < largest * 1e-12 ? 0 : sum);
 
-/** Steps in data order, each from where the last one ended. */
+/** Steps in data order, each from where the last one ended. Those beyond the limit become one. */
 function waterfallSteps(widget: Widget, frame: DataFrame, labels: ValueLabels) {
   const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
   // The sum of each step, undefined without a number, and the largest size it went through.
@@ -772,6 +806,14 @@ function waterfallSteps(widget: Widget, frame: DataFrame, labels: ValueLabels) {
     total = settle(total + (change ?? 0), largest);
     return { name, change, from, to: total };
   });
+  const rest = steps.splice(MAX_DRAWN);
+  if (rest.length > 0) {
+    const from = steps.at(-1)?.to ?? 0;
+    const change = rest.some((s) => s.change !== undefined)
+      ? settle(total - from, largest)
+      : undefined;
+    steps.push({ name: `${rest.length} more`, change, from, to: total });
+  }
   return { steps, total };
 }
 
@@ -791,7 +833,7 @@ export function waterfallOption(
   const { steps, total } = waterfallSteps(widget, frame, theme.labels);
   const labels = options.dataLabels;
   const labelText = (v: number) => formatNumber(v, labels?.format ?? { style: "compact" });
-  const bars = steps.map(({ name, change, from, to }) => {
+  const bars = steps.map(({ name, change, from, to }, index) => {
     const falls = (change ?? 0) < 0;
     const outline = falls ? colors.fall : change ? colors.rise : theme.mutedText;
     return {
@@ -801,7 +843,8 @@ export function waterfallOption(
       to,
       empty: change === undefined,
       text: change === undefined ? "" : `${change > 0 ? "+" : ""}${labelText(change)}`,
-      channels: { category: name } as Record<string, string>,
+      // The steps drawn as one are not a value of the data: a click on them sets nothing.
+      channels: (index < MAX_DRAWN ? { category: name } : {}) as Record<string, string>,
       itemStyle: {
         color: falls ? colors.fall : theme.surface,
         borderColor: outline,
@@ -926,7 +969,7 @@ function boxes(widget: Widget, frame: DataFrame, labels: ValueLabels): Box[] {
     const v = values[i];
     if (isNumber(v)) group.push(v);
   });
-  return [...groups].map(([name, group]) => {
+  return [...groups].slice(0, MAX_DRAWN).map(([name, group]) => {
     if (group.length === 0) return { name };
     const sorted = group.sort((a, b) => a - b);
     const at = (i: number) => sorted[i] as number;
@@ -987,8 +1030,10 @@ export function boxPlotOption(
         max = Math.max(max, v);
       }
   // Dots are told apart by their height on the axis, which the document can make shorter than the data.
-  const bottom = options.yAxis?.min ?? min;
-  const top = options.yAxis?.max ?? max;
+  // Limits the wrong way round turn the axis of every chart upside down.
+  const [bottom = min, top = max] = [options.yAxis?.min ?? min, options.yAxis?.max ?? max].sort(
+    (a, b) => a - b,
+  );
   const items = all.map(({ name, spread }) => ({
     name,
     spread,
@@ -1090,6 +1135,8 @@ export interface Part {
   /** Text of this level and the ones before it. */
   channels: Record<string, string>;
   children: Part[];
+  /** Stands for parts too small to draw: not a value of the data. */
+  merged?: boolean;
 }
 
 interface Group {
@@ -1104,9 +1151,10 @@ interface Group {
  * Sums `value` per path through the levels. A path ends at its last level that is not empty; empty
  * values before that are a part of their own. Totals of zero or less are left out and counted, and
  * so are rows without a number. First-level parts stay in the list, even with nothing to draw, so
- * that the colours of the others do not depend on it.
+ * that the colours of the others do not depend on it. With `fill`, rows that end one level before the
+ * last go into the empty value of the last one. Of too many parts the small ones are merged.
  */
-export function readParts(widget: Widget, frame: DataFrame, labels: ValueLabels) {
+export function readParts(widget: Widget, frame: DataFrame, labels: ValueLabels, fill = false) {
   const enc = widget.encoding ?? {};
   const levels = LEVELS.filter((c) => enc[c]);
   const columns = levels.map((c) => frame.columns[enc[c]?.field ?? ""] ?? []);
@@ -1122,6 +1170,7 @@ export function readParts(widget: Widget, frame: DataFrame, labels: ValueLabels)
   for (let i = 0; i < frame.rowCount; i++) {
     const path = columns.map((column) => column[i] ?? null);
     while (path.length > 1 && path.at(-1) === null) path.pop();
+    if (fill && path.length === levels.length - 1) path.push(null);
     const v = values[i];
     let end = group(root, path[0]);
     if (!isNumber(v)) {
@@ -1151,8 +1200,36 @@ export function readParts(widget: Widget, frame: DataFrame, labels: ValueLabels)
       };
     });
   const parts = read(root, {}, 0);
-  return { parts, levels, count, without, unnumbered };
+  if (count <= MAX_DRAWN) return { parts, levels, count, without, unnumbered };
+  const ends = (nodes: Part[]): Part[] =>
+    nodes.flatMap((p) => [...(p.own > 0 ? [p] : []), ...ends(p.children)]);
+  const largest = largestOf(ends(parts), (p) => p.own);
+  /** The small parts next to each other as one, so that the sizes of the others stay right. */
+  const merge = (nodes: Part[], channels: Part["channels"], own = 0): Part[] => {
+    const trimmed = nodes.map(trim);
+    const small = nodes.filter((p, i) => p.value > 0 && trimmed[i]?.value === 0);
+    const value = small.reduce((sum, p) => sum + p.value, own);
+    if (value === 0) return trimmed;
+    const text = `${ends(small).length + (own > 0 ? 1 : 0)} more`;
+    return [...trimmed, { text, value, own: value, channels, children: [], merged: true }];
+  };
+  const trim = (part: Part): Part => {
+    if (!ends([part]).some((p) => largest.has(p)))
+      return { ...part, value: 0, own: 0, children: [] };
+    const own = largest.has(part) ? part.own : 0;
+    const children = merge(part.children, part.channels, part.own - own);
+    return { ...part, own, children: children.filter((p) => p.value > 0) };
+  };
+  return { parts: merge(parts, {}), levels, count, without, unnumbered };
 }
+
+/** Colour of a first-level part, for everything in it. */
+const partColor = (part: Part, index: number, options: TreemapOptions, theme: ResolvedTheme) =>
+  part.merged ? theme.mutedText : seriesColor(part.text, index, options, theme);
+
+/** Where a part is, for the tooltip. Merged ones have the channels of what holds them. */
+const pathOf = ({ channels, merged, text }: Part) =>
+  [...Object.values(channels), ...(merged ? [text] : [])].join(" › ");
 
 /** `color` as far into the widget's background as `share` leaves, as see-through as it was. */
 const faded = (color: string, share: number, theme: ResolvedTheme) =>
@@ -1177,16 +1254,17 @@ export function treemapOption(
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as TreemapOptions;
   const { value: measure } = widget.encoding ?? {};
-  const { parts, levels } = readParts(widget, frame, theme.labels);
+  const { parts, levels } = readParts(widget, frame, theme.labels, true);
   const content = options.labels?.content ?? "all";
   const picked = levels.some((c) => c === selection?.channel) ? selection : undefined;
   const isLast = (depth: number) => depth === levels.length - 1;
-  const leaf = (text: string, value: number, channels: Part["channels"], color: string) => {
+  const leaf = (part: Part, color: string) => {
+    const { text, own: value, channels } = part;
     const off = picked !== undefined && isOff(picked, channels);
     // Treemaps apply opacity to labels only, so blend the rectangle into the background.
     const fill = off ? faded(color, DIMMED, theme) : color;
     return {
-      name: Object.values(channels).join(" › "),
+      name: pathOf(part),
       value,
       channels,
       itemStyle: { color: fill, ...(off ? { opacity: DIMMED } : {}) },
@@ -1204,10 +1282,11 @@ export function treemapOption(
   const none = valueText(null, theme.labels);
   const draw = (part: Part, color: string, depth: number): { off: boolean; item: object } => {
     const { text, own, channels } = part;
-    if (isLast(depth)) {
-      const item = leaf(text, own, channels, color);
+    if (part.merged || isLast(depth)) {
+      const item = leaf(part, color);
       return { off: item.itemStyle.opacity !== undefined, item };
     }
+    const children = part.children.map((p) => draw(p, color, depth + 1));
     // What has no value in the next level is a rectangle there, named as an empty value.
     const rest: Part = {
       text: none,
@@ -1216,11 +1295,7 @@ export function treemapOption(
       channels: { ...channels, [levels[depth + 1] ?? ""]: none },
       children: [],
     };
-    const same = isLast(depth + 1) ? part.children.find((p) => p.text === none) : undefined;
-    const children = part.children.map((p) =>
-      draw(p === same ? { ...p, own: p.own + own } : p, color, depth + 1),
-    );
-    if (own > 0 && !same) children.push(draw(rest, color, levels.length - 1));
+    if (own > 0) children.push(draw(rest, color, levels.length - 1));
     const off = children.every((c) => c.off);
     return {
       off,
@@ -1255,7 +1330,7 @@ export function treemapOption(
         nodeClick: false,
         breadcrumb: { show: false },
         data: parts.flatMap((part, index) =>
-          part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0).item] : [],
+          part.value > 0 ? [draw(part, partColor(part, index, options, theme), 0).item] : [],
         ),
         label: { show: options.labels?.show ?? true },
         upperLabel: { show: levels.length > 1, color: theme.text, height: 22 },
@@ -1301,7 +1376,7 @@ export function sunburstOption(
     return {
       off,
       item: {
-        name: Object.values(channels).join(" › "),
+        name: pathOf(part),
         value,
         channels,
         children: children.map((c) => c.item),
@@ -1336,7 +1411,7 @@ export function sunburstOption(
         radius: [0, radius],
         nodeClick: zooms ? "rootToNode" : false,
         data: parts.flatMap((part, index) =>
-          part.value > 0 ? [draw(part, seriesColor(part.text, index, options, theme), 0).item] : [],
+          part.value > 0 ? [draw(part, partColor(part, index, options, theme), 0).item] : [],
         ),
         label: {
           // In a thinner ring nothing is left of a name but dots.
@@ -2012,7 +2087,7 @@ export function pinMapOption(
       silent: true,
       itemStyle: { areaColor: theme.gridline, borderColor: theme.surface, borderWidth: 0.5 },
     },
-    series: [...series].map(([name, data], index) => ({
+    series: [...series].slice(0, MAX_DRAWN).map(([name, data], index) => ({
       name,
       type: "scatter",
       coordinateSystem: "geo",
@@ -2087,7 +2162,7 @@ export function radarOption(
     if (rows) rows.push(i);
     else rowsOf.set(name, [i]);
   }
-  const shapes = [...rowsOf].map(([name, rows]) => ({
+  const shapes = [...rowsOf].slice(0, MAX_DRAWN).map(([name, rows]) => ({
     name,
     values: measures.map(({ column }) => {
       const value = aggregateValues(

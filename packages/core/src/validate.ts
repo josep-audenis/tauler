@@ -90,6 +90,17 @@ export function validateReferences(
             }),
           );
         }
+      } else if (t.type === "bin") {
+        t.measures?.forEach(({ as }, i) => {
+          if (as === `${t.field}_from` || as === `${t.field}_to`)
+            issues.push(
+              issue(
+                "MEASURE_NAME_TAKEN",
+                `Dataset "${id}": a measure cannot be called "${as}", the name of a limit of the ranges. Give it another name.`,
+                `${path}/measures/${i}/as`,
+              ),
+            );
+        });
       } else if (t.type === "join" && !(t.dataset in doc.datasets)) {
         issues.push(
           issue(
