@@ -25,7 +25,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 18    | Everyday charts: funnel, treemap, heatmap, radar                               | **Done**             |
 | 19    | Maps: region map, pin map, zoom and pan                                        | **Done**             |
 | 20    | Histogram, waterfall and box plot                                              | **Done**             |
-| 21    | Sankey and sunburst                                                            | In progress          |
+| 21    | Sankey, sunburst and deeper treemaps                                           | **Done**             |
 | 22    | Timeline (Gantt) and candlestick                                               | **Done**             |
 
 ## Done
@@ -153,6 +153,25 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - Left out: filtering by clicking a histogram's bar (a click sets one variable, a range needs two), working out
   ranges or quartiles in the database, a density curve or several series in a histogram, subtotals inside a
   waterfall, other whisker rules, horizontal versions, and text alternatives for screen readers.
+
+### Phase 21: flows and hierarchies
+
+- **Sankey diagram** (`sankey`): bands as wide as the amount that flows from one place to another. Flows that
+  go in a circle cannot be drawn: the widget names the places instead. At most 500 flows between 100 places
+  are drawn, the largest, and a note says so.
+- **Sunburst** (`sunburst`): one to four levels of categories as rings. Without a variable to set, a click zooms
+  in on a part and the centre goes back. **Treemaps** take the same four levels.
+- Rows whose last levels are empty end where they are: empty rings in a sunburst, a rectangle of their own in
+  a treemap. Totals of zero or less and rows without a number are counted under the charts.
+- **Many categories:** pie, funnel, waterfall, box plot, treemap, sunburst and radar charts draw at most 1000
+  parts, and line, area, bar and scatter charts at most 1000 series. A note says so. With 20,000 IDs as
+  categories they took 1 to 7 seconds, and now take at most 0.2.
+- A measure of a `bin` transform with the name of one of its limits is an error (`MEASURE_NAME_TAKEN`), and a
+  box plot with its axis limits the wrong way round keeps its outliers.
+- Left out: flows that go back in a sankey, vertical sankeys, moving bars or choosing their order and column, colour by
+  a measure, saving the zoom of a sunburst, zooming a treemap, clicking or zooming from the keyboard, text
+  alternatives for screen readers, a limit for the groups of a pin map, and for the categories of bar, combo and heatmap
+  charts.
 
 ### Phase 22: time
 

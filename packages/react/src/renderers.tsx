@@ -38,6 +38,7 @@ import {
   histogramOption,
   histogramRanges,
   locatePins,
+  MAX_DRAWN,
   matchRegions,
   pieOption,
   pinMapOption,
@@ -49,6 +50,7 @@ import {
   rowsWithoutNumber,
   sankeyOption,
   scatterOption,
+  slices,
   sunburstOption,
   treemapOption,
   waterfallColors,
@@ -179,8 +181,26 @@ function useSize() {
   return [ref, size] as const;
 }
 
+/** Says what a chart leaves out because there is too much to draw, if anything. */
+type LimitNote = (widget: Widget, frame: DataFrame, labels: ValueLabels) => string | undefined;
+
+const tooMany = (what: string, count: number, drawn = "the first", rest = "") =>
+  count > MAX_DRAWN
+    ? `Too many ${what} to draw: these are ${drawn} ${MAX_DRAWN} of ${count}${rest}`
+    : undefined;
+
+/** For charts that draw the first values of a channel, as their labels. */
+const firstOf =
+  (channel: string, what: string): LimitNote =>
+  (widget, frame, labels) => {
+    const field = widget.encoding?.[channel]?.field;
+    const values = field === undefined ? [] : (frame.columns[field] ?? []);
+    return tooMany(what, new Set(values.map((v) => valueText(v, labels))).size);
+  };
+
 function chartRenderer(
   build: OptionBuilder,
+  limit?: LimitNote,
 ): ComponentType<WidgetRendererProps & { size?: ChartSize | undefined }> {
   // biome-ignore lint/correctness/noComponentHookFactories: called once per chart type at module load, never during render.
   return function ChartRenderer(props) {
@@ -194,22 +214,41 @@ function chartRenderer(
           : {},
       [widget, frame, theme, current, size],
     );
+    const note = useMemo(
+      () => frame && limit?.(widget, frame, theme.labels),
+      [widget, frame, theme.labels],
+    );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
     const multiple = Array.isArray(current);
-    return <EChart option={option} dark={theme.dark} onClick={chartClick(props, multiple)} />;
+    const chart = (
+      <EChart option={option} dark={theme.dark} onClick={chartClick(props, multiple)} />
+    );
+    if (!note) return chart;
+    return (
+      <div className="tauler-noted">
+        <div className="tauler-noted-chart">{chart}</div>
+        <div className="tauler-map-notes">
+          <span>{note}</span>
+        </div>
+      </div>
+    );
   };
 }
 
-export const LineChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("line", w, f, t, s));
-export const AreaChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("area", w, f, t, s));
-export const BarChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("bar", w, f, t, s));
+const firstSeries = firstOf("series", "series");
+const cartesianRenderer = (kind: "line" | "area" | "bar") =>
+  chartRenderer((w, f, t, s) => cartesianOption(kind, w, f, t, s), firstSeries);
+export const LineChartRenderer = cartesianRenderer("line");
+export const AreaChartRenderer = cartesianRenderer("area");
+export const BarChartRenderer = cartesianRenderer("bar");
 export const ComboChartRenderer = chartRenderer(comboOption);
-export const ScatterChartRenderer = chartRenderer(scatterOption);
-export const PieChartRenderer = chartRenderer(pieOption);
-export const FunnelChartRenderer = chartRenderer(funnelOption);
-export const TreemapRenderer = chartRenderer(treemapOption);
+export const ScatterChartRenderer = chartRenderer(scatterOption, firstSeries);
+export const PieChartRenderer = chartRenderer(pieOption, (widget, frame, labels) =>
+  tooMany("slices", slices(widget, frame, labels).length, "the largest", ", and the others as one"),
+);
+export const FunnelChartRenderer = chartRenderer(funnelOption, firstOf("category", "stages"));
 export const HeatmapRenderer = chartRenderer(heatmapOption);
-export const RadarChartRenderer = chartRenderer(radarOption);
+export const RadarChartRenderer = chartRenderer(radarOption, firstSeries);
 export const GaugeRenderer = chartRenderer(gaugeOption);
 
 const rowsText = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
@@ -266,12 +305,14 @@ export const HistogramRenderer: WidgetRenderer = ({ id, widget, frame, theme }) 
 };
 
 const BoxPlot = chartRenderer(boxPlotOption);
+const firstBoxes = firstOf("category", "categories");
 
 /** Boxes over what they leave out. */
 export const BoxPlotRenderer: WidgetRenderer = (props) => {
-  const { widget, frame } = props;
+  const { widget, frame, theme } = props;
   if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
   const empty = rowsWithoutNumber(widget, frame);
+  const limit = firstBoxes(widget, frame, theme.labels);
   return (
     <div className="tauler-noted">
       <div className="tauler-noted-chart">
@@ -282,6 +323,7 @@ export const BoxPlotRenderer: WidgetRenderer = (props) => {
         )}
       </div>
       <div className="tauler-map-notes">
+        {limit && <span>{limit}</span>}
         {empty > 0 && <span>{rowsText(empty)} without a number</span>}
         <TruncatedNote frame={frame} />
       </div>
@@ -290,6 +332,7 @@ export const BoxPlotRenderer: WidgetRenderer = (props) => {
 };
 
 const Waterfall = chartRenderer(waterfallOption);
+const firstSteps = firstOf("category", "steps");
 
 /** Bars over a key and the number of rows that change nothing because they have no number. */
 export const WaterfallChartRenderer: WidgetRenderer = (props) => {
@@ -300,6 +343,7 @@ export const WaterfallChartRenderer: WidgetRenderer = (props) => {
     legend?: { show?: boolean };
     total?: { show?: boolean };
   };
+  const limit = firstSteps(widget, frame, theme.labels);
   const colors = waterfallColors(widget, theme);
   const stripes = `repeating-linear-gradient(45deg, ${theme.surface} 0 1px, ${colors.total} 1px 4px)`;
   return (
@@ -327,6 +371,7 @@ export const WaterfallChartRenderer: WidgetRenderer = (props) => {
             )}
           </>
         )}
+        {limit && <span>{limit}, and the others as one</span>}
         {empty > 0 && <span>{rowsText(empty)} without a number</span>}
         <TruncatedNote frame={frame} />
       </div>
@@ -334,38 +379,44 @@ export const WaterfallChartRenderer: WidgetRenderer = (props) => {
   );
 };
 
-const Sunburst = chartRenderer(sunburstOption);
-
-/** Rings over what they leave out. */
-export const SunburstRenderer: WidgetRenderer = (props) => {
-  const { widget, frame, theme } = props;
-  const read = useMemo(
-    () => frame && readParts(widget, frame, theme.labels),
-    [widget, frame, theme.labels],
-  );
-  const [chart, size] = useSize();
-  if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
-  return (
-    <div className="tauler-noted">
-      <div ref={chart} className="tauler-noted-chart">
-        {read.count > 0 ? (
-          <Sunburst {...props} size={size} />
-        ) : (
-          <p className="tauler-empty">No part has a total above zero</p>
-        )}
+/** Parts of a total over what is left out of them. `fill` is for `readParts`. */
+const partsRenderer = (build: OptionBuilder, fill: boolean): WidgetRenderer => {
+  const Chart = chartRenderer(build);
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per chart type at module load, never during render.
+  return function PartsRenderer(props) {
+    const { widget, frame, theme } = props;
+    const read = useMemo(
+      () => frame && readParts(widget, frame, theme.labels, fill),
+      [widget, frame, theme.labels],
+    );
+    const [chart, size] = useSize();
+    if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+    return (
+      <div className="tauler-noted">
+        <div ref={chart} className="tauler-noted-chart">
+          {read.count > 0 ? (
+            <Chart {...props} size={size} />
+          ) : (
+            <p className="tauler-empty">No part has a total above zero</p>
+          )}
+        </div>
+        <div className="tauler-map-notes">
+          {read.drawn < read.count && <span>{tooMany("parts", read.count, "the largest")}</span>}
+          {read.unnumbered > 0 && <span>{rowsText(read.unnumbered)} without a number</span>}
+          {read.without > 0 && (
+            <span>
+              {read.without} {read.without === 1 ? "part" : "parts"} with a total of zero or less
+            </span>
+          )}
+          <TruncatedNote frame={frame} />
+        </div>
       </div>
-      <div className="tauler-map-notes">
-        {read.unnumbered > 0 && <span>{rowsText(read.unnumbered)} without a number</span>}
-        {read.without > 0 && (
-          <span>
-            {read.without} {read.without === 1 ? "part" : "parts"} with a total of zero or less
-          </span>
-        )}
-        <TruncatedNote frame={frame} />
-      </div>
-    </div>
-  );
+    );
+  };
 };
+
+export const TreemapRenderer = partsRenderer(treemapOption, true);
+export const SunburstRenderer = partsRenderer(sunburstOption, false);
 
 const Sankey = chartRenderer(sankeyOption);
 

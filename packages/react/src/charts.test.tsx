@@ -466,6 +466,12 @@ describe("treemap", () => {
     ];
     const [x] = data(treemapOption(two, fromRows(entries), light));
     expect(x?.children?.map((c) => [c.name, c.value])).toEqual([["x › (None)", 3]]);
+    // Summed before totals of zero or less are left out.
+    const left = (revenues: number[]) => {
+      const pair = entries.map((e, i) => ({ ...e, revenue: revenues[i] }));
+      return data(treemapOption(two, fromRows(pair), light)).map((d) => d.value);
+    };
+    expect([left([-1, 1]), left([-4, 10]), left([10, -4])]).toEqual([[], [6], [6]]);
   });
 
   it("ignores a selection on a level it does not have", () => {
@@ -699,7 +705,8 @@ describe("sunburst", () => {
       width: 80,
       height: 80,
     });
-    drawn.setOption(build(entries));
+    const size = { width: 80, height: 80 };
+    drawn.setOption(sunburstOption(sunburst, fromRows(rowsOf(entries)), light, undefined, size));
     expect(drawn.renderToSVGString()).not.toContain("←");
     drawn.dispatchAction({ type: "sunburstRootToNode", seriesIndex: 0, targetNodeId: "x" });
     const svg = drawn.renderToSVGString();
@@ -2257,6 +2264,14 @@ describe("box plot", () => {
     expect([Math.min(...drawn), Math.max(...drawn)]).toEqual([-79, 129]);
   });
 
+  it("draws the same outliers with the limits the wrong way round, which only turns the axis", () => {
+    const rows = rowsOf({ a: [1, 2, 3, 4, 5, 6, 7, 8, 50, 90, 300] });
+    const drawn = (yAxis: { min: number; max: number }) =>
+      build(rows, { yAxis }).series[1].data.map((d) => d.value[1]);
+    expect(drawn({ min: 0, max: 100 })).toEqual([90]);
+    expect(drawn({ min: 100, max: 0 })).toEqual(drawn({ min: 0, max: 100 }));
+  });
+
   it("names each number of the tooltip and fills the box so that its median shows", () => {
     const [box, outliers] = build(rowsOf({ a: [1, 2, 3, 4, 100] }), { color: "#0000aa" }).series;
     const { dimensions, encode, itemStyle } = box as unknown as {
@@ -2324,6 +2339,7 @@ describe("charts that need every row", () => {
     { type: "waterfall-chart", encoding: { category: { field: "team" }, value: { field: "age" } } },
     { type: "box-plot", encoding: { category: { field: "team" }, value: { field: "age" } } },
     { type: "sunburst", encoding: { category: { field: "team" }, value: { field: "age" } } },
+    { type: "treemap", encoding: { category: { field: "team" }, value: { field: "age" } } },
     {
       type: "sankey",
       encoding: { from: { field: "team" }, to: { field: "site" }, value: { field: "age" } },
@@ -2349,6 +2365,109 @@ describe("charts that need every row", () => {
       expect(await screen.findByText(/^The row limit was reached/)).toBeTruthy();
     },
   );
+});
+
+describe("charts with more to draw than can be told apart", () => {
+  const COUNT = 1500;
+  const DRAWN = 1000;
+  /** Amounts from 1 to COUNT, not in order. */
+  const rows = Array.from({ length: COUNT }, (_, i) => ({
+    id: `ID-${i}`,
+    group: "g",
+    amount: ((i * 7) % COUNT) + 1,
+  }));
+  const whole = (COUNT * (COUNT + 1)) / 2;
+  const frame = fromRows(rows);
+  const parts = { category: { field: "id" }, value: { field: "amount" } };
+  const xy = { x: { field: "group" }, y: { field: "amount" }, series: { field: "id" } };
+  const radar = {
+    series: { field: "id" },
+    value: { field: "amount" },
+    value2: { field: "amount" },
+    value3: { field: "amount" },
+  };
+  type Series = { data: Record<string, unknown>[] }[];
+  const seriesOf = (option: Record<string, unknown>) => option.series as Series;
+
+  it.each([
+    ["box-plot", parts, "categories", "the first", ""],
+    ["waterfall-chart", parts, "steps", "the first", ", and the others as one"],
+    ["funnel-chart", parts, "stages", "the first", ""],
+    ["pie-chart", parts, "slices", "the largest", ", and the others as one"],
+    ["treemap", parts, "parts", "the largest", ""],
+    ["sunburst", parts, "parts", "the largest", ""],
+    ["radar-chart", radar, "series", "the first", ""],
+    ["bar-chart", xy, "series", "the first", ""],
+    ["line-chart", xy, "series", "the first", ""],
+    ["area-chart", xy, "series", "the first", ""],
+    ["scatter-chart", { ...xy, x: { field: "amount" } }, "series", "the first", ""],
+  ])("%s: draws some and says so", async (type, encoding, what, which, rest) => {
+    view({ type, encoding }, rows);
+    const note = `Too many ${what} to draw: these are ${which} ${DRAWN} of ${COUNT}${rest}`;
+    expect(await screen.findByText(note)).toBeTruthy();
+    const series = seriesOf(chart.option ?? {});
+    // A waterfall has its total too.
+    const more = type === "waterfall-chart" ? 2 : rest ? 1 : 0;
+    expect("x" in encoding ? series : series[0]?.data).toHaveLength(DRAWN + more);
+  });
+
+  it("says nothing when everything is drawn", async () => {
+    view({ type: "box-plot", encoding: parts }, rows.slice(0, DRAWN));
+    await screen.findByText("chart");
+    expect(screen.queryByText(/Too many/)).toBeNull();
+  });
+
+  it("keeps the total of a pie and of a waterfall", () => {
+    const [pie] = seriesOf(pieOption({ type: "pie-chart", encoding: parts }, frame, light));
+    const amounts = pie?.data.map((d) => d.value as number) ?? [];
+    expect(amounts.reduce((a, b) => a + b, 0)).toBe(whole);
+    // The largest are drawn: 501 to 1500.
+    expect(Math.min(...amounts)).toBe(501);
+    expect(pie?.data.at(-1)).toMatchObject({ name: "500 more", value: 125_250, channels: {} });
+
+    const picked = { channel: "category", isSelected: (text: string) => text === "ID-5" };
+    const [dim] = seriesOf(pieOption({ type: "pie-chart", encoding: parts }, frame, light, picked));
+    expect(dim?.data.at(-1)).toMatchObject({ itemStyle: { opacity: DIMMED } });
+
+    const option = waterfallOption({ type: "waterfall-chart", encoding: parts }, frame, light);
+    const [base, up] = option.series as [{ data: number[][] }, Series[number]];
+    const shown = rows.slice(0, DRAWN).reduce((sum, r) => sum + r.amount, 0);
+    expect((option.xAxis as { data: string[] }).data.slice(-2)).toEqual(["500 more", "Total"]);
+    expect(base.data.at(-2)).toEqual([DRAWN, shown, whole - shown, whole]);
+    expect(up.data.at(-2)).toMatchObject({ value: whole - shown, channels: {} });
+    expect(up.data.at(-3)).toMatchObject({ channels: { category: `ID-${DRAWN - 1}` } });
+  });
+
+  it("leaves the step of the others empty when none of them has a number", () => {
+    const few = rows.map((r, i) => ({ ...r, amount: i < DRAWN ? 1 : null }));
+    const option = waterfallOption(
+      { type: "waterfall-chart", encoding: parts },
+      fromRows(few),
+      light,
+    );
+    expect((option.series as Series)[1]?.data.at(-2)?.value).toBeNull();
+  });
+
+  it("keeps the colours and the true totals of what holds the largest parts", () => {
+    const deep = [
+      { id: "small", product: "s", amount: 0.5 },
+      ...rows.map((r) => ({ id: "big", product: r.id, amount: r.amount })),
+    ];
+    const encoding = { ...parts, detail: { field: "product" } };
+    for (const build of [treemapOption, sunburstOption]) {
+      const option = build({ type: "treemap", encoding }, fromRows(deep), light);
+      const [drawn] = option.series as [{ name: string; data: Record<string, unknown>[] }];
+      expect(drawn.data).toHaveLength(1);
+      expect(drawn.data[0]).toMatchObject({
+        name: "big",
+        value: whole,
+        itemStyle: { color: light.palette[1] },
+      });
+      expect(drawn.data[0]?.children).toHaveLength(DRAWN);
+      // Its total lacks what "small" adds.
+      expect(drawn.name).toBe("amount (parts drawn)");
+    }
+  });
 });
 
 describe("pie chart", () => {

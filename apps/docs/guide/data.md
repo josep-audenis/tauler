@@ -109,6 +109,8 @@ limits in `<field>_from` and `<field>_to`. Choose one of:
 - A `width` that would make more than 1000 ranges, or ranges too narrow for the precision of the numbers, fails
   with `BIN_WIDTH_TOO_SMALL`.
 
+- A measure cannot be called `<field>_from` or `<field>_to`: that fails with `MEASURE_NAME_TAKEN`.
+
 To draw a distribution, the [histogram](./documents) does this by itself from the rows.
 
 **Periods.** `date_trunc('quarter', signed)` turns a date into the first day of its year, quarter

@@ -222,12 +222,12 @@ make it worth it:
 - **Equal names:** the same name under two parents makes two parts. Both are selected together when a click
   sets that level, because the variable holds only the name.
 - **Zero, negative and missing amounts:** rows are summed first, negative amounts included. A total of zero or
-  less is left out, and the level above adds up what is drawn. Under a sunburst, a note counts those parts and the
+  less is left out, and the level above adds up the others. A note under both charts counts those parts and the
   rows without a number, and says when the dataset was cut at the engine's row limit.
 - **Labels** are cut to the width of their ring and left out of parts too thin for them, and of small widgets;
   the tooltip has the whole path and the value. Parts are in order of size, clockwise from the top.
-- **Clicks:** when the widget sets a variable on click, that is all a click does. Otherwise a click on a part zooms
-  in on it, and a click on the centre goes back. The zoom is not saved, and ends when the data or the size of the widget changes.
+- **Clicks:** when the widget sets a variable on click, that is all a click does. Otherwise, in a sunburst with
+  two or more levels, a click on a part zooms in on it and a click on the centre goes back. The zoom is not saved, and ends when the data or the size of the widget changes.
 
 A **sankey diagram** (`sankey`) shows how an amount flows between places, for example from a budget to
 departments and on to projects. Each row is a flow `from` one place `to` another, drawn as a band as wide as
@@ -475,6 +475,21 @@ Any widget can have a `description`, shown under its title.
 
 Charts with a click interaction dim what is not selected; matrix row headers set the variable
 when the click channel is `rows`.
+
+## Many categories
+
+Charts are for a few categories that can be told apart. With thousands, for example an ID column as the category,
+they draw only some, and a note under the chart says how many there are:
+
+- **Box plot, funnel and radar:** the first 1000 in the order of the data.
+- **Waterfall:** the first 1000 steps, then the others as one step, so that the total is right.
+- **Pie:** the 1000 largest slices, then the others as one, so that the percentages are right.
+- **Treemap and sunburst:** the 1000 largest parts. What holds them keeps its whole total, and a sunburst leaves
+  a gap where parts are missing.
+- **Line, area, bar and scatter:** the first 1000 series. Their categories and points are all drawn.
+
+To choose what is shown, use a `top` step in the dataset, which keeps the largest and merges the rest into
+"Other", or filter or group the data.
 
 ## Commands
 

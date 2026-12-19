@@ -16,6 +16,7 @@ test("region map: loads its borders from this site, zooms by keyboard, lets the 
     mimeType: "text/csv",
     buffer: Buffer.from("country,sales\nES,10\nFrance,30\nAtlantis,5"),
   });
+  await expect(page.getByText(/Imported shops.csv/)).toBeVisible();
   await page.getByRole("button", { name: "Region map", exact: true }).click();
 
   const widget = page.locator('[data-widget-id="region-map-1"]');
@@ -64,6 +65,7 @@ test("pin map: zooming keeps a legend group hidden", async ({ page }) => {
     mimeType: "text/csv",
     buffer: Buffer.from("lat,lon,kind\n40.4,-3.7,Shop\n48.9,2.3,Depot"),
   });
+  await expect(page.getByText(/Imported shops.csv/)).toBeVisible();
   await page.getByRole("button", { name: "Pin map", exact: true }).click();
   await page.getByLabel("Legend (optional)").selectOption("kind");
   const widget = page.locator('[data-widget-id="pin-map-1"]');

@@ -129,4 +129,22 @@ describe("expressions", () => {
       ["UNKNOWN_DATASET", "/datasets/d/transforms/0/dataset"],
     ]);
   });
+
+  it("reports a measure of a bin with the name of a limit, which it would replace", () => {
+    const measures = ["age_from", "from", "age_to", "other_to"].map((as) => ({
+      operation: "count",
+      as,
+    }));
+    const res = createDashboard().transaction([
+      { type: "source.add", payload: { id: "s", adapter: "memory" } },
+      {
+        type: "dataset.add",
+        payload: { id: "d", source: "s", transforms: [{ type: "bin", field: "age", measures }] },
+      },
+    ]);
+    expect(!res.ok && res.errors.map((e) => [e.code, e.path])).toEqual([
+      ["MEASURE_NAME_TAKEN", "/datasets/d/transforms/0/measures/0/as"],
+      ["MEASURE_NAME_TAKEN", "/datasets/d/transforms/0/measures/2/as"],
+    ]);
+  });
 });
