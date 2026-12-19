@@ -490,6 +490,8 @@ export function pieOption(
     series: [
       {
         type: "pie",
+        // Hiding works only once a map has loaded it: never let that change a pie.
+        labelLayout: { hideOverlap: false },
         radius: donut ? [`${options.slices?.innerRadius ?? 50}%`, "72%"] : [0, "72%"],
         center: ["50%", "52%"],
         data,
@@ -925,10 +927,15 @@ interface PinMapOptions extends Pick<CartesianOptions, "points" | "legend" | "se
   tooltip?: boolean;
 }
 
-/** Degrees as a number; numeric text counts, since one bad cell makes a CSV column text. */
-function degrees(value: unknown, limit: number): number | undefined {
+/** A finite number; numeric text counts, since one bad cell makes a CSV column text. */
+function numeric(value: unknown): number | undefined {
   const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
-  return typeof n === "number" && Math.abs(n) <= limit ? n : undefined;
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+}
+
+function degrees(value: unknown, limit: number): number | undefined {
+  const n = numeric(value);
+  return n !== undefined && Math.abs(n) <= limit ? n : undefined;
 }
 
 /** Rows of a pin map that can be drawn, and how many cannot: bad coordinates, or off the map. */
@@ -966,11 +973,10 @@ export function pinMapOption(
   const groups = column("series");
   const sizes = column("size");
   const baseSize = options.points?.size ?? 10;
-  const sizeOf = (row: number) => {
-    const size = sizes?.[row];
-    return typeof size === "number" && Number.isFinite(size) ? size : null;
-  };
+  const sizeOf = (row: number) => numeric(sizes?.[row]) ?? null;
   const { pins } = locatePins(widget, frame, map);
+  const [west, , east] = map.bounds;
+  const eastEnd = east - (east - west) / 10;
   const largest = pins.reduce((max, { row }) => Math.max(max, sizeOf(row) ?? 0), 0);
   const series = new Map<string, Record<string, unknown>[]>();
   // Larger pins first, so that they do not cover smaller ones.
@@ -986,16 +992,27 @@ export function pinMapOption(
       name: label ?? `${lat}, ${lon}`,
       value: sizes ? [lon, lat, size] : [lon, lat],
       channels: { ...(groups ? { series: group } : {}), ...(labels ? { label } : {}) },
-      ...(sizes && largest > 0
-        ? { symbolSize: Math.max(4, Math.sqrt(Math.max(0, size ?? 0) / largest) * baseSize * 3) }
+      ...(sizes
+        ? {
+            symbolSize: Math.max(
+              4,
+              Math.sqrt(Math.max(0, size ?? 0) / (largest || 1)) * baseSize * 3,
+            ),
+          }
         : {}),
+      // At the east end of the map there is no room on the right.
+      ...(lon > eastEnd ? { label: { position: "left" } } : {}),
       itemStyle: { opacity: (options.points?.opacity ?? 0.8) * off },
     };
     const points = series.get(group);
     if (points) points.push(point);
     else series.set(group, [point]);
   }
-  const legend = legendOption(options.legend, groups ? series.size : 1, theme);
+  const legend = legendOption(
+    groups ? options.legend : { show: false },
+    groups ? series.size : 1,
+    theme,
+  );
   const position = options.legend?.position ?? "top";
   return {
     ...base(theme),

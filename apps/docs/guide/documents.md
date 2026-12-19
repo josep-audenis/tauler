@@ -210,7 +210,7 @@ const renderers = {
 <DashboardViewer document={document} provider={provider} renderers={renderers} />;
 ```
 
-A map is a GeoJSON `FeatureCollection` of polygons in longitude and latitude. The `name` property of
+A map is a GeoJSON `FeatureCollection` of polygons in longitude (-180 to 180) and latitude. The `name` property of
 each feature is its label and what the data must match; an optional `aliases` list adds codes or other
 spellings. Loading is up to your code, so treat the file as trusted code of your app.
 

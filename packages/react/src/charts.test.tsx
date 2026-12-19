@@ -17,6 +17,7 @@ import {
   locatePins,
   type MapData,
   mapRenderers,
+  pieOption,
   pinMapOption,
   radarOption,
   regionMapOption,
@@ -918,6 +919,17 @@ describe("region map", () => {
   });
 });
 
+describe("pie chart", () => {
+  it("keeps its labels when a map has loaded the layout that hides them", () => {
+    const pie = {
+      type: "pie-chart",
+      encoding: { category: { field: "c" }, value: { field: "v" } },
+    };
+    const option = pieOption(pie, fromRows([{ c: "a", v: 1 }]), light);
+    expect(option.series).toMatchObject([{ labelLayout: { hideOverlap: false } }]);
+  });
+});
+
 describe("pin map", () => {
   const pin = {
     type: "pin-map",
@@ -994,8 +1006,29 @@ describe("pin map", () => {
     expect(pins(option).map((p) => p.value[2])).toEqual([9, 4, 1]);
   });
 
+  it("reads sizes written as text, and draws pins small when no size is positive", async () => {
+    const size = (sales: unknown[]) =>
+      build(sales.map((s, i) => ({ lat: i, lon: i, sales: s }))).then((o) =>
+        pins(o).map((p) => p.symbolSize),
+      );
+    expect(await size(["100", "n/a", "25"])).toEqual([30, 15, 4]);
+    expect(await size([0, 0])).toEqual([4, 4]);
+  });
+
+  it("writes labels at the east end of the map on the left", async () => {
+    const option = await build([
+      { shop: "Auckland", lat: -36.8, lon: 174.8 },
+      { shop: "Madrid", lat: 40.4, lon: -3.7 },
+    ]);
+    expect(find(option, "Auckland")).toMatchObject({ label: { position: "left" } });
+    expect(find(option, "Madrid")).not.toHaveProperty("label");
+  });
+
   it("needs only coordinates, which then name the pins", async () => {
-    const option = await build(rows, { encoding: bare, options: { points: { size: 6 } } });
+    const option = await build(rows, {
+      encoding: bare,
+      options: { points: { size: 6 }, legend: { show: true } },
+    });
     expect(option.legend.show).toBe(false);
     expect(option.geo.top).toBe(0);
     expect(pins(option).map((p) => p.name)).toContain("40.4, -3.7");
@@ -1052,6 +1085,8 @@ describe("pin map", () => {
 
   it("places thousands of pins", async () => {
     const many = Array.from({ length: 5000 }, (_, i) => ({ lat: i % 60, lon: i % 170, sales: i }));
-    expect(pins(await build(many))).toHaveLength(5000);
+    const option = await build(many);
+    expect(pins(option)).toHaveLength(5000);
+    expect(draw(option).match(/<path/g)?.length).toBeGreaterThan(5000);
   });
 });
