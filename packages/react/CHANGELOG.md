@@ -1,5 +1,19 @@
 # @tauler/react
 
+## 0.10.0
+
+### Minor Changes
+
+- c707168: Date-range slicer presets now include last month, last quarter, last year, this quarter, and the
+  next 30 and 90 days. The preset that was labelled "This month" is now "Month to date", which is
+  what it selects.
+
+### Patch Changes
+
+- Updated dependencies [c707168]
+  - @tauler/core@0.10.0
+  - @tauler/data@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes
