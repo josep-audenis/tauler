@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, histogram, line-and-column (combo), scatter, pie/doughnut, funnel, waterfall, treemap, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
+Widget types: line, area, bar, histogram, box plot, line-and-column (combo), scatter, pie/doughnut, funnel, waterfall, treemap, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -122,6 +122,30 @@ its range. A `bar-chart` can also show the output of a `bin` transform.
 
 Clicking a bar does nothing: a click sets one variable and a range needs two. To filter by a range, use a
 `number-range` slicer.
+
+A **box plot** (`box-plot`) compares how a number spreads in each category. It works everything out from the
+rows, so give it the rows themselves, not totals or averages:
+
+```json
+{
+  "type": "box-plot",
+  "encoding": { "category": { "field": "team" }, "value": { "field": "days_open" } }
+}
+```
+
+- **Box:** from the lower to the upper quartile, with a line at the median. Quartiles interpolate between the two
+  nearest values, like `percentile_cont` in PostgreSQL and `QUARTILE.INC` in spreadsheets; other tools may
+  use another rule and differ slightly with few rows.
+- **Whiskers:** to the lowest and highest values within 1.5 times the height of the box from its ends. A value
+  exactly at that distance is inside.
+- **Outliers:** values beyond the whiskers, one dot each. Dots too close to tell apart, under 1/200 of the
+  height, are drawn once, so many outliers stay fast; the tooltip has their number and range.
+
+The tooltip also has the number of rows, because a box of three rows looks like one of three thousand. A
+category without numbers keeps its place, without a box, and rows without a number are counted under the chart.
+When the dataset was cut at the engine's row limit a note says that only part of the data is shown: filter it,
+or work out the quartiles in SQL and show them in a table. A `limit` step of the dataset gives no note. The axis
+does not have to start at zero; set `yAxis.min` for that. A click sets the category.
 
 A **funnel** (`funnel-chart`) shows the stages of a process in the order the data lists them; sort
 the dataset to change it. Rows of one stage are summed. Labels show each stage's value and the
