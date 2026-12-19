@@ -33,15 +33,18 @@ export function suggestEncoding(
     const candidates = frame.fields.filter(
       (f) => !used.has(f.name) && accepts.includes(encodingTypeOf(f.type)),
     );
-    // Lines and scatters read time on x; bars and pies compare categories.
-    const preferred =
+    // Lines and scatters read time on x; bars, pies and heatmaps compare categories.
+    const preferred: EncodingType[] =
       channel === "x" && (def.type === "line-chart" || def.type === "scatter-chart")
-        ? "temporal"
+        ? ["temporal"]
         : channel === "x" || channel === "category"
-          ? "nominal"
-          : undefined;
+          ? ["nominal"]
+          : def.type === "heatmap" && channel !== "values"
+            ? ["nominal", "temporal"]
+            : [];
     const pick =
-      (preferred && candidates.find((f) => encodingTypeOf(f.type) === preferred)) || candidates[0];
+      preferred.flatMap((t) => candidates.filter((f) => encodingTypeOf(f.type) === t))[0] ??
+      candidates[0];
     if (pick) {
       used.add(pick.name);
       encoding[channel] = { field: pick.name };

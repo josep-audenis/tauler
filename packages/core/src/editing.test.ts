@@ -35,6 +35,12 @@ describe("autoTitle", () => {
     ).toBe("Revenue by family and product");
     expect(
       autoTitle({
+        type: "heatmap",
+        encoding: enc({ rows: "weekday", columns: "hour", values: "visits" }),
+      }),
+    ).toBe("Visits by weekday and hour");
+    expect(
+      autoTitle({
         type: "kpi",
         encoding: enc({ value: "contracts" }),
         options: { aggregate: "countDistinct" },

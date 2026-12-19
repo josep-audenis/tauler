@@ -1,5 +1,6 @@
 import {
   type ColorRule,
+  type ColorScale,
   type EncodingType,
   matchColorRule,
   type NumberFormat,
@@ -665,6 +666,123 @@ export function treemapOption(
         itemStyle: { borderColor: theme.surface, gapWidth: 2 },
         // The root gets no header.
         levels: [{ upperLabel: { show: false } }],
+      },
+    ],
+  };
+}
+
+interface HeatmapOptions {
+  aggregate?: Parameters<typeof aggregateValues>[1];
+  colorScale?: ColorScale;
+  format?: NumberFormat;
+  legend?: CartesianOptions["legend"];
+  xAxis?: Axis;
+  yAxis?: Axis;
+  dataLabels?: CartesianOptions["dataLabels"];
+  tooltip?: boolean;
+}
+
+/** Heatmap: `values` aggregated per `rows` and `columns` value, as colours between two ends. */
+export function heatmapOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as HeatmapOptions;
+  const enc = widget.encoding ?? {};
+  const texts = (channel: string) =>
+    (frame.columns[enc[channel]?.field ?? ""] ?? []).map((v) => valueText(v, theme.labels));
+  const rowOf = texts("rows");
+  const columnOf = texts("columns");
+  const rows = [...new Set(rowOf)];
+  const columns = [...new Set(columnOf)];
+  const values = frame.columns[enc.values?.field ?? ""] ?? [];
+  const groups = new Map<string, Map<string, unknown[]>>();
+  rowOf.forEach((row, i) => {
+    const column = columnOf[i] ?? "";
+    const cells = groups.get(row) ?? new Map<string, unknown[]>();
+    groups.set(row, cells);
+    const cell = cells.get(column);
+    if (cell) cell.push(values[i]);
+    else cells.set(column, [values[i]]);
+  });
+  const cells = rows.flatMap((row, y) =>
+    columns.flatMap((column, x) => {
+      const cell = groups.get(row)?.get(column);
+      const value = cell && aggregateValues(cell, options.aggregate ?? "sum");
+      return typeof value === "number" ? [{ row, column, x, y, value }] : [];
+    }),
+  );
+
+  const main = theme.palette[0] ?? "#3b6fd8";
+  const scale = options.colorScale ?? {
+    min: scaleColor(0.1, { min: theme.surface, max: main }, { min: 0, max: 1 }) ?? main,
+    max: main,
+  };
+  let low =
+    scale.minValue ?? cells.reduce((m, c) => Math.min(m, c.value), Number.POSITIVE_INFINITY);
+  let high =
+    scale.maxValue ?? cells.reduce((m, c) => Math.max(m, c.value), Number.NEGATIVE_INFINITY);
+  const ends = cells.length ? [high, low].map((v) => formatNumber(v, options.format)) : [];
+  // One value has no range: widen it so every cell gets the middle colour.
+  if (!(low < high)) [low, high] = cells.length ? [low - 1, low + 1] : [0, 1];
+
+  const show = options.legend?.show ?? true;
+  const position = options.legend?.position ?? "top";
+  const vertical = position === "left" || position === "right";
+  const axis = { type: "category", splitArea: { show: false } };
+  return {
+    ...base(theme),
+    grid: gridOption(show, position),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "item",
+      confine: true,
+      valueFormatter: (value: unknown) => formatNumber(value, options.format),
+    },
+    visualMap: {
+      type: "continuous",
+      show,
+      dimension: 2,
+      min: low,
+      max: high,
+      text: ends,
+      formatter: (value: unknown) => formatNumber(value, options.format),
+      inRange: { color: [scale.min, ...(scale.mid ? [scale.mid] : []), scale.max] },
+      orient: vertical ? "vertical" : "horizontal",
+      left: vertical ? undefined : "center",
+      ...(vertical ? { top: "middle" } : {}),
+      [position]: 0,
+      itemWidth: 12,
+      itemHeight: 60,
+      padding: 0,
+      textStyle: { color: theme.mutedText },
+    },
+    xAxis: axisOption({ ...axis, data: columns }, options.xAxis, false, theme),
+    yAxis: axisOption({ ...axis, data: rows, inverse: true }, options.yAxis, false, theme),
+    series: [
+      {
+        type: "heatmap",
+        encode: { x: 0, y: 1, value: 2, tooltip: 2 },
+        data: cells.map(({ row, column, x, y, value }) => {
+          const off = dimmed(selection, "rows", row) ?? dimmed(selection, "columns", column);
+          return {
+            name: `${row} › ${column}`,
+            value: [x, y, value],
+            channels: { rows: row, columns: column },
+            ...(off ? { itemStyle: { opacity: off } } : {}),
+            label: {
+              color: textOn(scaleColor(value, scale, { min: low, max: high }) ?? theme.surface),
+            },
+          };
+        }),
+        itemStyle: { borderColor: theme.surface, borderWidth: 1 },
+        label: {
+          show: options.dataLabels?.show ?? false,
+          formatter: (p: { value: unknown[] }) =>
+            formatNumber(p.value[2], options.dataLabels?.format ?? options.format),
+        },
       },
     ],
   };

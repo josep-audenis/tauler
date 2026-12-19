@@ -10,6 +10,7 @@ import {
   DIMMED,
   formatNumber,
   funnelOption,
+  heatmapOption,
   resolveTheme,
   treemapOption,
 } from "./index.js";
@@ -354,6 +355,122 @@ describe("treemap", () => {
 
   it("says so when there is no data", async () => {
     view(one, rows, true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+  });
+});
+
+describe("heatmap", () => {
+  const heatmap = {
+    type: "heatmap",
+    encoding: {
+      rows: { field: "day" },
+      columns: { field: "hour" },
+      values: { field: "visits" },
+    },
+  };
+  const rows = [
+    { day: "Mon", hour: 9, visits: 10 },
+    { day: "Mon", hour: 12, visits: 40 },
+    { day: "Fri", hour: 9, visits: 20 },
+    { day: "Mon", hour: 9, visits: 20 },
+  ];
+  interface Built extends Record<string, unknown> {
+    xAxis: { data: string[] };
+    yAxis: { data: string[] };
+    visualMap: { show: boolean; min: number; max: number; inRange: { color: string[] } };
+    series: [
+      {
+        data: {
+          value: number[];
+          channels: Record<string, string>;
+          itemStyle?: { opacity: number };
+          label: { color: string };
+        }[];
+      },
+    ];
+  }
+  const build = (data: Record<string, unknown>[], options = {}) =>
+    heatmapOption({ ...heatmap, options }, fromRows(data), light) as Built;
+
+  it("validates its channels and options", () => {
+    const bad = validateWidgetConfig(
+      "h",
+      { type: "heatmap", dataset: "d", options: { colorScale: { min: "red", max: "#000000" } } },
+      builtinWidgets,
+    );
+    expect(bad.map((i) => i.code)).toEqual([
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+      "INVALID_OPTION",
+    ]);
+  });
+
+  it("aggregates each cell, keeps the data's order and leaves missing cells empty", () => {
+    const option = build(rows, { dataLabels: { show: true } });
+    expect(option.xAxis.data).toEqual(["9", "12"]);
+    expect(option.yAxis.data).toEqual(["Mon", "Fri"]);
+    expect(option.series[0].data.map((d) => d.value)).toEqual([
+      [0, 0, 30],
+      [1, 0, 40],
+      [0, 1, 20],
+    ]);
+    expect(option.visualMap).toMatchObject({ show: true, min: 20, max: 40 });
+    const svg = draw(option);
+    for (const text of ["Mon", "Fri", num(30), num(40)]) expect(svg).toContain(`>${text}<`);
+    expect(build(rows, { aggregate: "avg" }).series[0].data[0]?.value).toEqual([0, 0, 15]);
+  });
+
+  it("colours cells between the ends of the scale, with readable labels", () => {
+    const option = build(rows, {
+      colorScale: { min: "#ffffff", max: "#000000", minValue: 0, maxValue: 40 },
+      legend: { show: false },
+    });
+    expect(option.visualMap).toMatchObject({ show: false, min: 0, max: 40 });
+    expect(option.series[0].data.map((d) => d.label.color)).toEqual([
+      "#ffffff",
+      "#ffffff",
+      "#1d2026",
+    ]);
+    expect(draw(option)).toMatch(/fill="(#000000|#000|rgb\(0,0,0\))"/);
+  });
+
+  it("draws equal values, empty categories and no values at all", () => {
+    const equal = build([
+      { day: null, hour: true, visits: 5 },
+      { day: "Mon", hour: true, visits: 5 },
+    ]);
+    expect(equal.yAxis.data).toEqual(["(None)", "Mon"]);
+    expect(equal.xAxis.data).toEqual(["Yes"]);
+    expect(draw(equal)).not.toContain("NaN");
+    const none = build([{ day: "Mon", hour: 9, visits: null }], { aggregate: "avg" });
+    expect(none.series[0].data).toEqual([]);
+    expect(draw(none)).not.toMatch(/NaN|Infinity/);
+  });
+
+  it("sets the raw row or column of a clicked cell and dims the rest", async () => {
+    for (const [channel, type, value, opacities] of [
+      ["rows", "string", "Mon", [undefined, undefined, DIMMED]],
+      ["columns", "number", 9, [undefined, DIMMED, undefined]],
+    ] as const) {
+      const picked = view(
+        { ...heatmap, interactions: { click: { variable: "picked", channel } } },
+        rows,
+        false,
+        type,
+      );
+      await screen.findByText("chart");
+      const cells = () => (chart.option as Built).series[0].data;
+      act(() => chart.onClick?.({ data: cells()[0] }));
+      expect(picked.at(-1)).toBe(value);
+      expect(cells().map((d) => d.itemStyle?.opacity)).toEqual(opacities);
+      expect(draw(chart.option ?? {})).toContain(`opacity="${DIMMED}"`);
+      cleanup();
+    }
+  });
+
+  it("says so when there is no data", async () => {
+    view(heatmap, rows, true);
     expect(await screen.findByText("No data")).toBeTruthy();
   });
 });

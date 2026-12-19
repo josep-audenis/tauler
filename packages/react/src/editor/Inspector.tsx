@@ -34,6 +34,7 @@ const CLICKABLE = new Set([
   "pie-chart",
   "funnel-chart",
   "treemap",
+  "heatmap",
   "table",
   "matrix",
 ]);

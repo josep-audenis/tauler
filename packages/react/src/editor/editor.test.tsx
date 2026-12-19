@@ -3,6 +3,7 @@ import {
   barChartWidget,
   createDashboard,
   funnelChartWidget,
+  heatmapWidget,
   kpiWidget,
   lineChartWidget,
   optionsJsonSchema,
@@ -77,6 +78,14 @@ describe("suggestEncoding", () => {
         category: { field: "region" },
         value: { field: "revenue" },
       });
+  });
+  it("binds text and dates before numbers for heatmaps", () => {
+    const days = fromRows([{ visits: 3, hour: 9, day: "2026-01-01", region: "north" }]);
+    expect(suggestEncoding(heatmapWidget, days)).toEqual({
+      rows: { field: "region" },
+      columns: { field: "day" },
+      values: { field: "visits" },
+    });
   });
   it("puts time on x for lines and a category on x for bars", () => {
     expect(suggestEncoding(lineChartWidget, frame)).toEqual({

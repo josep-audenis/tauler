@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, KPI, gauge,
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -122,6 +122,24 @@ variable from either channel:
     "value": { "field": "revenue" }
   },
   "interactions": { "click": { "variable": "product", "channel": "detail" } }
+}
+```
+
+A **heatmap** (`heatmap`) colours a grid of two categories by a measure. It takes the same channels
+as a matrix, but both `rows` and `columns` are required, and they keep the order of the data. Rows
+of one cell are summed, or combined with `aggregate`; cells without data stay empty. `colorScale`
+sets the colours and, optionally, fixed ends; `dataLabels` writes the value in each cell. A click
+can set a variable from the row or the column:
+
+```json
+{
+  "type": "heatmap",
+  "encoding": {
+    "rows": { "field": "weekday" },
+    "columns": { "field": "hour" },
+    "values": { "field": "visits" }
+  },
+  "options": { "aggregate": "avg", "colorScale": { "min": "#eef3fc", "max": "#3b6fd8" } }
 }
 ```
 
