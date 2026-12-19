@@ -728,6 +728,11 @@ export function heatmapOption(
   // One value has no range: widen it so every cell gets the middle colour.
   if (!(low < high)) [low, high] = cells.length ? [low - 1, low + 1] : [0, 1];
 
+  // Through scaleColor, so cells match their label contrast and a matrix with the same scale.
+  const stops = (scale.mid ? [0, 0.5, 1] : [0, 1]).map((t) =>
+    scaleColor(t, { ...scale, minValue: 0, maxValue: 1 }, { min: 0, max: 1 }),
+  );
+
   const show = options.legend?.show ?? true;
   const position = options.legend?.position ?? "top";
   const vertical = position === "left" || position === "right";
@@ -749,7 +754,7 @@ export function heatmapOption(
       max: high,
       text: ends,
       formatter: (value: unknown) => formatNumber(value, options.format),
-      inRange: { color: [scale.min, ...(scale.mid ? [scale.mid] : []), scale.max] },
+      inRange: { color: stops },
       orient: vertical ? "vertical" : "horizontal",
       left: vertical ? undefined : "center",
       ...(vertical ? { top: "middle" } : {}),
@@ -773,7 +778,13 @@ export function heatmapOption(
             channels: { rows: row, columns: column },
             ...(off ? { itemStyle: { opacity: off } } : {}),
             label: {
-              color: textOn(scaleColor(value, scale, { min: low, max: high }) ?? theme.surface),
+              color: textOn(
+                scaleColor(
+                  value,
+                  { ...scale, minValue: low, maxValue: high },
+                  { min: low, max: high },
+                ) ?? main,
+              ),
             },
           };
         }),

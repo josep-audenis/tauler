@@ -433,6 +433,8 @@ describe("heatmap", () => {
       "#1d2026",
     ]);
     expect(draw(option)).toMatch(/fill="(#000000|#000|rgb\(0,0,0\))"/);
+    const clear = build(rows, { colorScale: { min: "transparent", mid: "#888888", max: "#000" } });
+    expect(clear.visualMap.inRange.color).toEqual(["#ffffff", "#888888", "#000000"]);
   });
 
   it("draws equal values, empty categories and no values at all", () => {
