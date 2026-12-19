@@ -24,6 +24,7 @@ import {
   useState,
 } from "react";
 import {
+  boxPlotOption,
   type ChartSelection,
   candleColors,
   candlesAreThin,
@@ -184,7 +185,7 @@ export const GaugeRenderer = chartRenderer(gaugeOption);
 
 const rowsText = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
 
-/** Under charts of a distribution, which a row limit would change without a trace. */
+/** Under charts that need every row, which a row limit would change without a trace. */
 function TruncatedNote({ frame }: { frame: DataFrame }) {
   return frame.metadata?.truncated ? (
     <span>The row limit was reached: this shows only part of the data</span>
@@ -229,6 +230,30 @@ export const HistogramRenderer: WidgetRenderer = ({ id, widget, frame, theme }) 
       </div>
       <div className="tauler-map-notes">
         {built.outside > 0 && <span>{rowsText(built.outside)} without a number</span>}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+const BoxPlot = chartRenderer(boxPlotOption);
+
+/** Boxes over what they leave out. */
+export const BoxPlotRenderer: WidgetRenderer = (props) => {
+  const { widget, frame } = props;
+  if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const empty = rowsWithoutNumber(widget, frame);
+  return (
+    <div className="tauler-noted">
+      <div className="tauler-noted-chart">
+        {empty < frame.rowCount ? (
+          <BoxPlot {...props} />
+        ) : (
+          <p className="tauler-empty">No row has a number to show</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {empty > 0 && <span>{rowsText(empty)} without a number</span>}
         <TruncatedNote frame={frame} />
       </div>
     </div>
@@ -1282,6 +1307,7 @@ export const builtinRenderers: WidgetRenderers = {
   "area-chart": AreaChartRenderer,
   "bar-chart": BarChartRenderer,
   histogram: HistogramRenderer,
+  "box-plot": BoxPlotRenderer,
   "combo-chart": ComboChartRenderer,
   "scatter-chart": ScatterChartRenderer,
   "pie-chart": PieChartRenderer,

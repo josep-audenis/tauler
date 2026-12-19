@@ -8,6 +8,7 @@ import { candlesAreThin } from "./chartOptions.js";
 import type { ChartClick } from "./EChart.js";
 import { createChart } from "./echartsRuntime.js";
 import {
+  boxPlotOption,
   builtinMaps,
   builtinRenderers,
   candlestickOption,
@@ -1513,10 +1514,194 @@ describe("waterfall chart", () => {
   });
 });
 
+describe("box plot", () => {
+  const plot: Widget = {
+    type: "box-plot",
+    encoding: { category: { field: "team" }, value: { field: "days" } },
+  };
+  interface Item {
+    value: unknown[];
+    channels: Record<string, string>;
+    itemStyle: { opacity: number };
+  }
+  const read = (option: Record<string, unknown>) =>
+    option as unknown as {
+      xAxis: { data: string[] };
+      yAxis: { scale: boolean };
+      tooltip: { valueFormatter: (v: unknown) => string };
+      series: [{ name: string; data: Item[] }, { data: Item[] }];
+    };
+  const rowsOf = (teams: Record<string, unknown[]>) =>
+    Object.entries(teams).flatMap(([team, all]) => all.map((days) => ({ team, days })));
+  const build = (rows: Record<string, unknown>[], options: Widget["options"] = {}) =>
+    read(boxPlotOption({ ...plot, options }, fromRows(rows), light));
+  const ends = (all: unknown[]) =>
+    build(rowsOf({ a: all })).series[0].data[0]?.value.slice(1, 6) as number[];
+  const dots = (all: unknown[]) => build(rowsOf({ a: all })).series[1].data.map((d) => d.value[1]);
+
+  it("validates its channels and options", () => {
+    const check = (w: Partial<Widget>) =>
+      validateWidgetConfig("w", { ...plot, dataset: "d", ...w }, builtinWidgets).map((i) => i.code);
+    expect(check({ options: { color: "#123456", yAxis: { min: 0 } } })).toEqual([]);
+    expect(check({ encoding: { value: { field: "days" } } })).toEqual(["MISSING_CHANNEL"]);
+    expect(check({ options: { color: "red" } })).toEqual(["INVALID_OPTION"]);
+  });
+
+  it("interpolates quartiles and stops whiskers at 1.5 times the height of the box", () => {
+    // Checked against percentile_cont in PostgreSQL.
+    expect(ends([10, 2, 3, 1, 5, 4, 7, 6, 9, 8])).toEqual([1, 3.25, 5.5, 7.75, 10]);
+    expect(ends([1, 2, 3, 4, 100])).toEqual([1, 2, 3, 4, 4]);
+    expect(dots([1, 2, 3, 4, 100])).toEqual([100]);
+    // 7 is exactly at the limit of 4 + 1.5 × 2, so it is no outlier.
+    expect(ends([1, 2, 3, 4, 7])).toEqual([1, 2, 3, 4, 7]);
+    expect(dots([1, 2, 3, 4, 7])).toEqual([]);
+    expect(ends([-9, -5, -5, -50])).toEqual([-19.25, -19.25, -7, -5, -5]);
+    expect(dots([-9, -5, -5, -50])).toEqual([-50]);
+    // Below the box the same: -1 is at the limit of 2 - 1.5 × 2. Just beyond it is an outlier.
+    expect(ends([-1, 2, 3, 4, 5])).toEqual([-1, 2, 3, 4, 5]);
+    expect(dots([-1, 2, 3, 4, 5])).toEqual([]);
+    expect([dots([-1.01, 2, 3, 4, 5]), dots([1, 2, 3, 4, 7.01])]).toEqual([[-1.01], [7.01]]);
+    // The upper whisker does not end inside the box either.
+    expect(ends([9, 5, 5, 50])).toEqual([5, 5, 7, 19.25, 19.25]);
+  });
+
+  it("keeps a decimal value exactly at the limit inside", () => {
+    for (const all of [
+      [0, 1.3, 2.6, 3.9, 7.8],
+      [0.1, 0.3, 0.5, 0.7, 1.3],
+      [-7.8, -3.9, -2.6, -1.3, 0],
+    ]) {
+      expect(dots(all)).toEqual([]);
+      expect(ends(all)).toEqual(all);
+    }
+  });
+
+  it("draws a flat box for one value or equal ones", () => {
+    expect(ends([7])).toEqual([7, 7, 7, 7, 7]);
+    expect(ends([3, 3, 3])).toEqual([3, 3, 3, 3, 3]);
+    expect([dots([7]), dots([3, 3, 3])]).toEqual([[], []]);
+  });
+
+  it("keeps categories in data order, and the place of one without numbers", () => {
+    const option = build(
+      rowsOf({ "{c}": [1, 2], constructor: [null, "3", Number.POSITIVE_INFINITY], z: [5] }),
+    );
+    expect(option.xAxis.data).toEqual(["{c}", "constructor", "z"]);
+    expect(option.series[0].data.map((d) => d.value[0])).toEqual([0, 2]);
+    const svg = draw(option as unknown as Record<string, unknown>);
+    for (const name of ["{c}", "constructor", "z"]) expect(svg).toContain(`>${name}<`);
+  });
+
+  it("counts rows and outliers in the tooltip, in the reader's number format", () => {
+    const option = build(rowsOf({ a: [1, 2, 3, 4, 100, 110], b: [1, 2, 3, 4, -90] }), {
+      yAxis: { format: { style: "currency", currency: "EUR" } },
+    });
+    const euros = (v: number) => formatNumber(v, { style: "currency", currency: "EUR" });
+    const last = option.series[0].data.map((d) => d.value.slice(6));
+    expect(last).toEqual([
+      [num(0), num(6)],
+      [`${num(1)} (${euros(-90)})`, num(5)],
+    ]);
+    const { valueFormatter } = option.tooltip;
+    expect([valueFormatter(2.5), valueFormatter("6"), valueFormatter([])]).toEqual([
+      euros(2.5),
+      "6",
+      "",
+    ]);
+  });
+
+  it("draws many outliers as few dots, with the furthest ones exact", () => {
+    const middle = Array.from({ length: 60_000 }, (_, i) => 50 + (i % 10));
+    const high = Array.from({ length: 10_000 }, (_, i) => 100 + i / 100);
+    const low = Array.from({ length: 5000 }, (_, i) => -i / 100);
+    const option = build(rowsOf({ a: [...middle, ...high, ...low] }));
+    const drawn = option.series[1].data.map((d) => d.value[1] as number);
+    expect(drawn.length).toBeLessThanOrEqual(201);
+    expect([Math.min(...drawn), Math.max(...drawn)]).toEqual([-49.99, 199.99]);
+    expect(option.series[0].data[0]?.value[6]).toContain(num(15_000));
+    // No gap between dots that the data does not have.
+    const heights = drawn.filter((v) => v >= 100).sort((a, b) => a - b);
+    for (const [i, v] of heights.slice(1).entries()) expect(v - (heights[i] ?? 0)).toBeLessThan(3);
+  });
+
+  it("tells dots apart on the axis chosen, not over a far value beyond it", () => {
+    const high = Array.from({ length: 100 }, (_, i) => 30 + i);
+    const low = Array.from({ length: 50 }, (_, i) => -30 - i);
+    const middle = Array.from({ length: 1000 }, (_, i) => i % 10);
+    const rows = rowsOf({ a: [...middle, ...high, ...low, 100_000] });
+    const yAxis = { min: -100, max: 150 };
+    const drawn = build(rows, { yAxis }).series[1].data.map((d) => d.value[1] as number);
+    expect(drawn.length).toBeGreaterThan(100);
+    expect(drawn.length).toBeLessThanOrEqual(201);
+    expect([Math.min(...drawn), Math.max(...drawn)]).toEqual([-79, 129]);
+  });
+
+  it("names each number of the tooltip and fills the box so that its median shows", () => {
+    const [box, outliers] = build(rowsOf({ a: [1, 2, 3, 4, 100] }), { color: "#0000aa" }).series;
+    const { dimensions, encode, itemStyle } = box as unknown as {
+      dimensions: (string | { name: string })[];
+      encode: { tooltip: number[] };
+      itemStyle: { color: string; borderColor: string };
+    };
+    const names = dimensions.map((d) => (typeof d === "string" ? d : d.name));
+    expect(encode.tooltip.map((i) => [names[i], box.data[0]?.value[i]])).toEqual([
+      ["Upper whisker", 4],
+      ["Upper quartile", 4],
+      ["Median", 3],
+      ["Lower quartile", 2],
+      ["Lower whisker", 1],
+      ["Outliers", `${num(1)} (${num(100)})`],
+      ["Rows", num(5)],
+    ]);
+    expect(itemStyle.borderColor).toBe("#0000aa");
+    expect(itemStyle.color).not.toBe("#0000aa");
+    expect(outliers).toMatchObject({ tooltip: { show: false } });
+  });
+
+  it("draws boxes and dots", () => {
+    const option = boxPlotOption(
+      { ...plot, options: { color: "#0000aa" } },
+      fromRows(rowsOf({ a: [1, 2, 3, 4, 100] })),
+      light,
+    );
+    expect(draw(option).split('stroke="#0000aa"')).toHaveLength(3);
+  });
+
+  it("sets the clicked category from a box or a dot, and dims the rest", async () => {
+    const click = { click: { variable: "picked", channel: "category" } };
+    const picked = view(
+      { ...plot, interactions: click },
+      rowsOf({ a: [1, 2, 3, 4, 100], b: [1, 2] }),
+    );
+    await screen.findByText("chart");
+    const option = () => read(chart.option ?? {});
+    act(() => chart.onClick?.({ data: option().series[1].data[0] }));
+    expect(picked.at(-1)).toBe("a");
+    expect(option().series[0].data.map((d) => d.itemStyle.opacity)).toEqual([1, DIMMED]);
+    expect(option().series[1].data.map((d) => d.itemStyle.opacity)).toEqual([1]);
+    act(() => chart.onClick?.({ data: option().series[0].data[1] }));
+    expect(picked.at(-1)).toBe("b");
+    expect(option().series[1].data.map((d) => d.itemStyle.opacity)).toEqual([DIMMED]);
+  });
+
+  it("counts rows without a number, and says so when there is nothing to draw", async () => {
+    view(plot, rowsOf({ a: [1, null], b: ["x"] }));
+    await screen.findByText("chart");
+    expect(screen.getByText("2 rows without a number")).toBeTruthy();
+    cleanup();
+    view(plot, rowsOf({ a: [1] }), true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+    cleanup();
+    view(plot, rowsOf({ a: [null] }));
+    expect(await screen.findByText("No row has a number to show")).toBeTruthy();
+  });
+});
+
 describe("charts that need every row", () => {
   const widgets: Widget[] = [
     { type: "histogram", encoding: { value: { field: "age" } } },
     { type: "waterfall-chart", encoding: { category: { field: "team" }, value: { field: "age" } } },
+    { type: "box-plot", encoding: { category: { field: "team" }, value: { field: "age" } } },
   ];
   it.each(widgets)(
     "$type: says so when the row limit cut the data, even if the provider only reports it",

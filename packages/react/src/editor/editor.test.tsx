@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   barChartWidget,
+  boxPlotWidget,
   candlestickChartWidget,
   createDashboard,
   funnelChartWidget,
@@ -79,8 +80,8 @@ describe("SchemaForm", () => {
 
 describe("suggestEncoding", () => {
   const frame = fromRows(rows);
-  it("binds a category and a measure for funnels, treemaps and waterfalls", () => {
-    for (const def of [funnelChartWidget, treemapWidget, waterfallChartWidget])
+  it("binds a category and a measure for charts of one number per category", () => {
+    for (const def of [funnelChartWidget, treemapWidget, waterfallChartWidget, boxPlotWidget])
       expect(suggestEncoding(def, frame)).toEqual({
         category: { field: "region" },
         value: { field: "revenue" },

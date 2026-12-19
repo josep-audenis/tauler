@@ -24,7 +24,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 17    | KPI comparison, formats, automatic titles, field groups, cancel, palette drag  | **Done**             |
 | 18    | Everyday charts: funnel, treemap, heatmap, radar                               | **Done**             |
 | 19    | Maps: region map, pin map, zoom and pan                                        | **Done**             |
-| 20    | Histogram, waterfall and box plot                                              | In progress          |
+| 20    | Histogram, waterfall and box plot                                              | **Done**             |
 | 21    | Sankey and sunburst                                                            | Planned              |
 | 22    | Timeline (Gantt) and candlestick                                               | **Done**             |
 
@@ -137,6 +137,22 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   address over HTTP; no payloads or data.
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
+
+### Phase 20: distribution and change
+
+- **`bin` transform**: groups a number into equal ranges, by how many (with round limits) or by width. A value
+  on a limit belongs to the range that starts there, ranges without rows are kept, and values that are no
+  finite number share one last row. It runs in memory, after what the database can do.
+- **Histogram** (`histogram`): touching bars over those ranges, counting rows or aggregating a measure. It is a
+  type of its own because it needs one number from the raw rows, not a category and a total.
+- **Waterfall chart** (`waterfall-chart`): rises, falls and an optional total, in the order of the data and
+  across zero. Rises are hollow, falls filled and the total striped.
+- **Box plot** (`box-plot`): median, interpolated quartiles, whiskers up to 1.5 times the box and outliers, from
+  the raw rows.
+- Rows without a number are counted under the three charts, and a note says when the row limit cut the data.
+- Left out: filtering by clicking a histogram's bar (a click sets one variable, a range needs two), working out
+  ranges or quartiles in the database, a density curve or several series in a histogram, subtotals inside a
+  waterfall, other whisker rules, horizontal versions, and text alternatives for screen readers.
 
 ### Phase 22: time
 
@@ -312,7 +328,7 @@ execution in documents.
 - Transforms that are not pushed down run in memory (rename, aggregate and join through row
   objects); joins are in-memory hash joins
   capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
-- ECharts is 686 kB (234 kB gzip) covering every built-in chart type except maps; it is
+- ECharts is 691 kB (236 kB gzip) covering every built-in chart type except maps; it is
   not split per chart type.
 - Tables show at most 10,000 rows (200 by default); row heights are assumed equal when windowing.
 - Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the

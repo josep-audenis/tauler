@@ -1,4 +1,5 @@
 export {
+  boxPlotOption,
   type ChartSelection,
   candlestickOption,
   cartesianOption,
@@ -45,6 +46,7 @@ export { builtinMaps, type LoadedMap, loadMap, type MapData, type MapSources } f
 export {
   AreaChartRenderer,
   BarChartRenderer,
+  BoxPlotRenderer,
   builtinRenderers,
   CandlestickChartRenderer,
   ComboChartRenderer,

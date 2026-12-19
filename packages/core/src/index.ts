@@ -87,6 +87,7 @@ export {
   areaChartWidget,
   autoTitle,
   barChartWidget,
+  boxPlotWidget,
   builtinWidgets,
   type ChannelDefinition,
   candlestickChartWidget,

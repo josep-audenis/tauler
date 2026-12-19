@@ -893,6 +893,177 @@ export function waterfallOption(
   };
 }
 
+interface Box {
+  name: string;
+  /** Undefined when no row of the category has a number. */
+  spread?: {
+    count: number;
+    /** Ends of the whiskers and the quartiles between them: low, Q1, median, Q3, high. */
+    ends: [number, number, number, number, number];
+    /** Lowest first. */
+    outliers: number[];
+  };
+}
+
+/**
+ * Spread of `value` per category. Quartiles interpolate between the two nearest values, as
+ * percentile_cont in SQL and QUARTILE.INC in spreadsheets do. Whiskers reach the furthest values
+ * within 1.5 times the height of the box from it (Tukey); values beyond them are outliers.
+ */
+function boxes(widget: Widget, frame: DataFrame, labels: ValueLabels): Box[] {
+  const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
+  const groups = new Map<string, number[]>();
+  (frame.columns[widget.encoding?.category?.field ?? ""] ?? []).forEach((category, i) => {
+    const name = valueText(category, labels);
+    const group = groups.get(name) ?? [];
+    groups.set(name, group);
+    const v = values[i];
+    if (isNumber(v)) group.push(v);
+  });
+  return [...groups].map(([name, group]) => {
+    if (group.length === 0) return { name };
+    const sorted = group.sort((a, b) => a - b);
+    const at = (i: number) => sorted[i] as number;
+    const quantile = (share: number) => {
+      const position = (sorted.length - 1) * share;
+      const below = Math.floor(position);
+      const low = at(below);
+      return low + (at(Math.ceil(position)) - low) * (position - below);
+    };
+    const [q1, median, q3] = [quantile(0.25), quantile(0.5), quantile(0.75)];
+    const reach = 1.5 * (q3 - q1);
+    // In decimals, a value exactly at the limit can come out just beyond it.
+    const slack = 1e-13 * Math.max(Math.abs(q1), Math.abs(q3));
+    const isInside = (v: number) => v >= q1 - reach - slack && v <= q3 + reach + slack;
+    const inside = sorted.filter(isInside);
+    // With few values the furthest one inside may be within the box: the whisker then has no length.
+    const low = Math.min(inside[0] ?? q1, q1);
+    const high = Math.max(inside.at(-1) ?? q3, q3);
+    return {
+      name,
+      spread: {
+        count: sorted.length,
+        ends: [low, q1, median, q3, high],
+        outliers: sorted.filter((v) => !isInside(v)),
+      },
+    };
+  });
+}
+
+/** Heights at which the dots of one box are told apart: closer ones cover each other anyway. */
+const OUTLIER_STEPS = 200;
+
+interface BoxPlotOptions {
+  color?: string;
+  xAxis?: Axis;
+  yAxis?: Axis;
+  tooltip?: boolean;
+}
+
+/** Box plot: one box per category, and a dot per outlier. */
+export function boxPlotOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as BoxPlotOptions;
+  const all = boxes(widget, frame, theme.labels);
+  const color = options.color ?? theme.palette[0] ?? "#3b6fd8";
+  const fill = scaleColor(0.15, { min: theme.surface, max: color }, { min: 0, max: 1 }) ?? color;
+  const format = (v: number) => formatNumber(v, options.yAxis?.format);
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const { spread } of all)
+    for (const v of spread ? [...spread.ends, spread.outliers[0], spread.outliers.at(-1)] : [])
+      if (v !== undefined) {
+        min = Math.min(min, v);
+        max = Math.max(max, v);
+      }
+  // Dots are told apart by their height on the axis, which the document can make shorter than the data.
+  const bottom = options.yAxis?.min ?? min;
+  const top = options.yAxis?.max ?? max;
+  const items = all.map(({ name, spread }) => ({
+    name,
+    spread,
+    channels: { category: name },
+    opacity: dimmed(selection, "category", name) ?? 1,
+  }));
+  const value = widget.encoding?.value;
+  return {
+    ...base(theme),
+    grid: gridOption(false, "top"),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      confine: true,
+      // ECharts also asks for the box as a whole, as an empty list. Counts come as text.
+      valueFormatter: (v: unknown) =>
+        typeof v === "number" && !Number.isNaN(v) ? format(v) : typeof v === "string" ? v : "",
+    },
+    xAxis: axisOption(
+      { type: "category", data: all.map((b) => b.name) },
+      options.xAxis,
+      false,
+      theme,
+    ),
+    yAxis: axisOption({ type: "value", scale: true }, options.yAxis, true, theme),
+    series: [
+      {
+        name: value?.title ?? value?.field,
+        type: "boxplot",
+        itemStyle: { color: fill, borderColor: color, borderWidth: 1.5 },
+        dimensions: [
+          "category",
+          "Lower whisker",
+          "Lower quartile",
+          "Median",
+          "Upper quartile",
+          "Upper whisker",
+          { name: "Outliers", type: "ordinal" },
+          { name: "Rows", type: "ordinal" },
+        ],
+        encode: { x: 0, y: [1, 2, 3, 4, 5], tooltip: [5, 4, 3, 2, 1, 6, 7] },
+        data: items.flatMap(({ spread, channels, opacity }, i) => {
+          if (!spread) return [];
+          const { ends, outliers, count } = spread;
+          const [first, last] = [outliers[0], outliers.at(-1)];
+          const beyond =
+            first === undefined || last === undefined
+              ? ""
+              : ` (${format(first)}${first === last ? "" : ` – ${format(last)}`})`;
+          return {
+            value: [i, ...ends, `${formatNumber(outliers.length)}${beyond}`, formatNumber(count)],
+            channels,
+            itemStyle: { opacity },
+          };
+        }),
+      },
+      {
+        type: "scatter",
+        symbolSize: 5,
+        tooltip: { show: false },
+        itemStyle: { color: "transparent", borderColor: color, borderWidth: 1 },
+        data: items.flatMap(({ spread, channels, opacity }, i) => {
+          const drawn = new Map<number, number>();
+          for (const v of spread?.outliers ?? []) {
+            if (v < bottom || v > top) continue;
+            // The ends stay exact: lowest first below the box, highest last above it.
+            const step = Math.round(((v - bottom) / (top - bottom)) * OUTLIER_STEPS);
+            if (!drawn.has(step) || v > (spread?.ends[4] ?? v)) drawn.set(step, v);
+          }
+          return [...drawn.values()].map((v) => ({
+            value: [i, v],
+            channels,
+            itemStyle: { opacity },
+          }));
+        }),
+      },
+    ],
+  };
+}
+
 interface TreemapOptions {
   labels?: { show?: boolean; content?: "category" | "value" | "all" };
   format?: NumberFormat;

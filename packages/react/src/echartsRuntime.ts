@@ -1,5 +1,6 @@
 import {
   BarChart,
+  BoxplotChart,
   CandlestickChart,
   FunnelChart,
   GaugeChart,
@@ -32,6 +33,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
     use([
       LineChart,
       BarChart,
+      BoxplotChart,
       PieChart,
       ScatterChart,
       GaugeChart,

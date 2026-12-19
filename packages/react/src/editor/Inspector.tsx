@@ -29,6 +29,7 @@ const CLICKABLE = new Set([
   "line-chart",
   "area-chart",
   "bar-chart",
+  "box-plot",
   "combo-chart",
   "scatter-chart",
   "pie-chart",

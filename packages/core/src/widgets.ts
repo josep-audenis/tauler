@@ -188,6 +188,35 @@ export const histogramWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+export const boxPlotWidget: WidgetDefinition = {
+  type: "box-plot",
+  displayName: "Box plot",
+  description:
+    "How the values of a number spread in each category: median, quartiles, whiskers and outliers, worked out from the rows.",
+  requiresDataset: true,
+  channels: {
+    category: {
+      label: "Categories",
+      required: true,
+      description: "One box per distinct value, in the order of the data.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    value: {
+      label: "Values",
+      required: true,
+      description: "Number whose spread is shown, one value per row: not totals or averages.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    color: color("Box colour"),
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
 export const comboChartWidget: WidgetDefinition = {
   type: "combo-chart",
   displayName: "Line and column chart",
@@ -1036,6 +1065,7 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "pie-chart":
     case "funnel-chart":
     case "waterfall-chart":
+    case "box-plot":
       title = by(name("value"), name("category"));
       break;
     case "treemap":
@@ -1083,6 +1113,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   areaChartWidget,
   barChartWidget,
   histogramWidget,
+  boxPlotWidget,
   comboChartWidget,
   scatterChartWidget,
   pieChartWidget,
