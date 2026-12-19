@@ -117,4 +117,5 @@ export {
   validateWidgetFields,
   type WidgetDefinition,
   type WidgetRegistry,
+  waterfallChartWidget,
 } from "./widgets.js";

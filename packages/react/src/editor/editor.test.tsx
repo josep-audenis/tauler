@@ -14,6 +14,7 @@ import {
   regionMapWidget,
   timelineWidget,
   treemapWidget,
+  waterfallChartWidget,
 } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -78,8 +79,8 @@ describe("SchemaForm", () => {
 
 describe("suggestEncoding", () => {
   const frame = fromRows(rows);
-  it("binds a category and a measure for funnels and treemaps", () => {
-    for (const def of [funnelChartWidget, treemapWidget])
+  it("binds a category and a measure for funnels, treemaps and waterfalls", () => {
+    for (const def of [funnelChartWidget, treemapWidget, waterfallChartWidget])
       expect(suggestEncoding(def, frame)).toEqual({
         category: { field: "region" },
         value: { field: "revenue" },

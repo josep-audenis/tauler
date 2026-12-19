@@ -18,6 +18,7 @@ export {
   regionMapOption,
   scatterOption,
   treemapOption,
+  waterfallOption,
 } from "./chartOptions.js";
 export {
   currentVariables,
@@ -73,6 +74,7 @@ export {
   TimelineRenderer,
   TreemapRenderer,
   toggledValue,
+  WaterfallChartRenderer,
   type WidgetRenderer,
   type WidgetRendererProps,
   type WidgetRenderers,

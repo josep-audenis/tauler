@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, histogram, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
+Widget types: line, area, bar, histogram, line-and-column (combo), scatter, pie/doughnut, funnel, waterfall, treemap, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -134,6 +134,29 @@ percentage kept from the stage before it; the tooltip adds the percentage of the
   "options": { "labels": { "content": "all" }, "format": { "style": "number" } }
 }
 ```
+
+A **waterfall chart** (`waterfall-chart`) shows how rises and falls add up: each bar starts where the last one
+ended, in the order of the data, and a last bar shows the total.
+
+```json
+{
+  "type": "waterfall-chart",
+  "encoding": { "category": { "field": "step" }, "value": { "field": "amount" } },
+  "options": { "total": { "label": "Closing balance" }, "dataLabels": { "show": true } }
+}
+```
+
+- The value is the **change** of each step, not the balance after it. The first step rises or falls from zero.
+- Rows of one step are summed, at its first place in the data. Sort the dataset to change the order.
+- **Rises are hollow, falls filled and the total striped**, so colour is not needed to tell them apart, and the
+  labels of rises start with a plus. `bars.riseColor`, `fallColor` and `totalColor` change the colours. In bars a few
+  pixels wide or high the fill is hard to see; show `dataLabels` when steps are small next to the balance.
+- The running total can cross zero and be negative. The tooltip has the change and the running total.
+- A step without any number keeps its place, without a bar, and changes nothing. Rows without a number are
+  counted under the chart, and a note says when the dataset was cut at the engine's row limit.
+- `"total": { "show": false }` removes the last bar. Subtotals between steps are not supported.
+
+A click sets the step; clicking the total does nothing.
 
 A **treemap** (`treemap`) shows parts of a total as rectangles. `category` splits the value once; an
 optional `detail` splits each category again, under a header with its name and in its colour. Rows

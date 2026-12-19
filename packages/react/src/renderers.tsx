@@ -42,8 +42,11 @@ import {
   radarOption,
   readCandles,
   regionMapOption,
+  rowsWithoutNumber,
   scatterOption,
   treemapOption,
+  waterfallColors,
+  waterfallOption,
 } from "./chartOptions.js";
 import { type ChartClick, EChart } from "./EChart.js";
 import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
@@ -232,6 +235,51 @@ export const HistogramRenderer: WidgetRenderer = ({ id, widget, frame, theme }) 
   );
 };
 
+const Waterfall = chartRenderer(waterfallOption);
+
+/** Bars over a key and the number of rows that change nothing because they have no number. */
+export const WaterfallChartRenderer: WidgetRenderer = (props) => {
+  const { widget, frame, theme } = props;
+  if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const empty = rowsWithoutNumber(widget, frame);
+  const { legend, total } = (widget.options ?? {}) as {
+    legend?: { show?: boolean };
+    total?: { show?: boolean };
+  };
+  const colors = waterfallColors(widget, theme);
+  const stripes = `repeating-linear-gradient(45deg, ${theme.surface} 0 1px, ${colors.total} 1px 4px)`;
+  return (
+    <div className="tauler-noted">
+      <div className="tauler-noted-chart">
+        {empty < frame.rowCount ? (
+          <Waterfall {...props} />
+        ) : (
+          <p className="tauler-empty">No row has a number to show</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {legend?.show !== false && (
+          <>
+            <span className="tauler-key">
+              <i style={{ borderColor: colors.rise }} /> Rise
+            </span>
+            <span className="tauler-key">
+              <i style={{ borderColor: colors.fall, background: colors.fall }} /> Fall
+            </span>
+            {total?.show !== false && (
+              <span className="tauler-key">
+                <i style={{ borderColor: colors.total, background: stripes }} /> Total
+              </span>
+            )}
+          </>
+        )}
+        {empty > 0 && <span>{rowsText(empty)} without a number</span>}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
 const Candles = chartRenderer(candlestickOption);
 const ThinCandles = chartRenderer((w, f, t, s) => candlestickOption(w, f, t, s, true));
 
@@ -269,10 +317,10 @@ export const CandlestickChartRenderer: WidgetRenderer = (props) => {
         {thin && <span>Too many candles for this width to show which rise and which fall</span>}
         {!thin && legend?.show !== false && (
           <>
-            <span className="tauler-candles-key">
+            <span className="tauler-key">
               <i style={{ borderColor: rise }} /> Rise
             </span>
-            <span className="tauler-candles-key">
+            <span className="tauler-key">
               <i style={{ borderColor: fall, background: fall }} /> Fall
             </span>
           </>
@@ -1238,6 +1286,7 @@ export const builtinRenderers: WidgetRenderers = {
   "scatter-chart": ScatterChartRenderer,
   "pie-chart": PieChartRenderer,
   "funnel-chart": FunnelChartRenderer,
+  "waterfall-chart": WaterfallChartRenderer,
   treemap: TreemapRenderer,
   heatmap: HeatmapRenderer,
   "radar-chart": RadarChartRenderer,

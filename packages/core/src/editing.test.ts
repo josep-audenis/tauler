@@ -52,6 +52,8 @@ describe("autoTitle", () => {
     ).toBe("Revenue by shop");
     expect(autoTitle({ type: "pin-map", encoding: enc({ ...place, label: "shop" }) })).toBe("Shop");
     expect(autoTitle({ type: "pin-map", encoding: enc(place) })).toBeUndefined();
+    const steps = { category: "step", value: "cash" };
+    expect(autoTitle({ type: "waterfall-chart", encoding: enc(steps) })).toBe("Cash by step");
     const ages = { value: "customer_age" };
     expect(autoTitle({ type: "histogram", encoding: enc(ages) })).toBe(
       "Distribution of customer age",
