@@ -1,5 +1,6 @@
 import type { ECharts } from "echarts/core";
 import { type RefObject, useEffect, useRef } from "react";
+import { originalText } from "./safeText.js";
 
 // ECharts is most of the bundle: load it with the first chart, so pages without charts never do.
 let runtime: Promise<typeof import("./echartsRuntime.js")> | undefined;
@@ -65,7 +66,11 @@ export function EChart({
       const created = createChart(el, dark ? "dark" : undefined, { renderer: "svg" });
       chart.current = created;
       draw(created, latest.current);
-      created.on("click", (params) => click.current?.(params as ChartClick));
+      created.on("click", (params) => {
+        const { name, seriesName, value, data } = params as ChartClick;
+        const point = { ...params, ...originalText({ name, seriesName, value, data }) };
+        click.current?.(point as ChartClick);
+      });
       const observer = new ResizeObserver(() => created.resize());
       observer.observe(el);
       cleanup = () => {

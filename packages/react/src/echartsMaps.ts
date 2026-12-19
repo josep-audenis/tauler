@@ -2,6 +2,7 @@ import { MapChart } from "echarts/charts";
 import { registerMap as register, use } from "echarts/core";
 import { LabelLayout } from "echarts/features";
 import type { MapData } from "./maps.js";
+import { safeText } from "./safeText.js";
 
 let registered = false;
 
@@ -11,5 +12,7 @@ export function registerMap(id: string, data: MapData): void {
     use([MapChart, LabelLayout]);
     registered = true;
   }
-  register(id, data as Parameters<typeof register>[1]);
+  // Charts get region names this way too, and must match them.
+  const features = data.features.map((f) => ({ ...f, properties: safeText(f.properties) }));
+  register(id, { ...data, features } as Parameters<typeof register>[1]);
 }
