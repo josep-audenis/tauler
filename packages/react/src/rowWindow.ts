@@ -26,13 +26,24 @@ export function useRowWindow(count: number) {
     el.addEventListener("scroll", update, { passive: true });
     const observer = new ResizeObserver(update);
     observer.observe(el);
+    // The table grows with its font, the element around it does not.
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => {
       el.removeEventListener("scroll", update);
       observer.disconnect();
     };
   }, [virtual]);
-  if (!virtual) return { ref, virtual, start: 0, end: count, before: 0, after: 0 };
+  if (!virtual)
+    return { ref, virtual, start: 0, end: count, before: 0, after: 0, height: view.row };
   const start = Math.max(0, Math.floor(view.top / view.row) - OVERSCAN);
   const end = Math.min(count, Math.ceil((view.top + view.height) / view.row) + OVERSCAN);
-  return { ref, virtual, start, end, before: start * view.row, after: (count - end) * view.row };
+  return {
+    ref,
+    virtual,
+    start,
+    end,
+    before: start * view.row,
+    after: (count - end) * view.row,
+    height: view.row,
+  };
 }

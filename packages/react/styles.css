@@ -567,6 +567,8 @@
 .tauler-timeline-main .tauler-table-wrap {
   flex: 1;
   min-height: 0;
+  /* Rows scrolled to from the keyboard stay clear of the axis. */
+  scroll-padding-top: 40px;
 }
 
 .tauler-timeline-main .tauler-map-notes {
@@ -632,22 +634,13 @@
   text-overflow: ellipsis;
 }
 
-.tauler-timeline-rows .tauler-timeline-button {
-  max-width: 100%;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  text-overflow: ellipsis;
-  vertical-align: bottom;
-  cursor: pointer;
+.tauler-timeline-rows tr[aria-selected="true"] .tauler-timeline-label {
+  font-weight: 600;
 }
 
-.tauler-timeline-rows .tauler-timeline-button[aria-pressed="true"] {
-  font-weight: 600;
+.tauler-timeline-rows tr:focus-visible {
+  outline: 2px solid var(--tauler-accent, #3b6fd8);
+  outline-offset: -2px;
 }
 
 .tauler-timeline-rows .tauler-timeline-track {

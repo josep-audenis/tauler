@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { builtinWidgets, createDashboard, validateWidgetConfig, type Widget } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DashboardViewer, DIMMED, resolveTheme, TABLE_VIRTUAL_FROM } from "./index.js";
+import {
+  DashboardViewer,
+  DIMMED,
+  resolveTheme,
+  TABLE_VIRTUAL_FROM,
+  TimelineRenderer,
+} from "./index.js";
 import { buildTimeline } from "./timeline.js";
 
 beforeAll(() => {
@@ -288,27 +294,27 @@ describe("timeline", () => {
       "number",
     );
     expect(bars().map((b) => b.opacity)).toEqual(["", ""]);
-    const seven = screen.getByRole("button", { name: "7" });
+    const seven = screen.getByRole("row", { name: /^7 / });
     fireEvent.click(seven);
     expect(picked.at(-1)).toBe(7);
-    expect(seven.getAttribute("aria-pressed")).toBe("true");
+    expect(seven.getAttribute("aria-selected")).toBe("true");
     expect(bars().map((b) => b.opacity)).toEqual(["", String(DIMMED)]);
     // The bar itself, not only the name.
     fireEvent.click(document.querySelectorAll("tbody .tauler-timeline-bar")[1] as Element);
     expect(picked.at(-1)).toBe(8);
-    fireEvent.click(screen.getByRole("button", { name: "8" }));
+    fireEvent.click(screen.getByRole("row", { name: /^8 / }));
     expect(picked.at(-1)).toBeNull();
   });
 
   it("shows the dates of the row with the keyboard focus until Escape", async () => {
     await view([row("x", "2026-01-01", null)], click("label"));
     const tip = () => document.querySelector(".tauler-timeline-tip");
-    const button = screen.getByRole("button", { name: "x" });
-    act(() => button.focus());
+    const focused = screen.getByRole("row", { name: /^x / });
+    act(() => focused.focus());
     expect(tip()?.textContent).toContain(day(2026, 1, 1));
     fireEvent.scroll(document.querySelector(".tauler-table-wrap") as Element);
     expect(tip()).toBeTruthy();
-    fireEvent.keyDown(button, { key: "Escape" });
+    fireEvent.keyDown(focused, { key: "Escape" });
     expect(tip()).toBeNull();
   });
 
@@ -321,21 +327,114 @@ describe("timeline", () => {
       ],
       click("series"),
     );
-    fireEvent.click(screen.getByRole("button", { name: "z" }));
+    fireEvent.click(screen.getByRole("row", { name: /^z / }));
     expect(picked.at(-1)).toBe("a");
     expect(bars().map((b) => b.opacity)).toEqual(["", String(DIMMED), ""]);
   });
 
-  it("has no buttons without a click interaction", async () => {
+  it("has nothing to select without a click interaction", async () => {
     await view([row("x", "2026-01-01", null)]);
-    expect(within(screen.getByRole("table")).queryByRole("button")).toBeNull();
+    const x = screen.getByRole("row", { name: /^x / });
+    expect(x.hasAttribute("aria-selected")).toBe(false);
+    fireEvent.keyDown(x, { key: "Enter" });
+    expect(x.hasAttribute("aria-selected")).toBe(false);
   });
 
-  it("renders only the rows in view of a long list", async () => {
-    await view(Array.from({ length: 5000 }, (_, i) => row(`Item ${i}`, "2026-01-01", null)));
-    expect(screen.getByRole("table").getAttribute("aria-rowcount")).toBe("5001");
-    expect(bars().length).toBeGreaterThan(10);
-    expect(bars().length).toBeLessThan(TABLE_VIRTUAL_FROM);
+  it("keeps a tooltip's dates when the data changes under it", () => {
+    const props = { id: "w", widget, theme };
+    const { rerender } = render(
+      <TimelineRenderer {...props} frame={fromRows([row("old", "2026-01-01", "2026-01-31")])} />,
+    );
+    fireEvent.mouseEnter(screen.getByRole("row", { name: /^old / }));
+    rerender(
+      <TimelineRenderer {...props} frame={fromRows([row("new", "2020-05-05", "2020-06-06")])} />,
+    );
+    fireEvent.scroll(document.querySelector(".tauler-table-wrap") as Element);
+    expect(document.querySelector(".tauler-timeline-tip")?.textContent).toBe(
+      `olda${day(2026, 1, 1)} – ${day(2026, 1, 31)}`,
+    );
+  });
+
+  describe("with thousands of rows", () => {
+    const many = Array.from({ length: 5000 }, (_, i) => row(`Item ${i}`, "2026-01-01", null));
+    const focused = () => document.activeElement?.querySelector("th")?.textContent;
+    const press = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
+    /** jsdom keeps scrollTop, but does not say that it scrolled. */
+    const scroll = (to: number) => {
+      const wrap = document.querySelector(".tauler-table-wrap") as HTMLElement;
+      wrap.scrollTop = to;
+      fireEvent.scroll(wrap);
+    };
+    const tabStops = () => document.querySelectorAll('tbody tr[tabindex="0"]');
+
+    it("renders only the rows in view", async () => {
+      await view(many);
+      expect(screen.getByRole("grid").getAttribute("aria-rowcount")).toBe("5001");
+      expect(bars().length).toBeGreaterThan(10);
+      expect(bars().length).toBeLessThan(TABLE_VIRTUAL_FROM);
+      scroll(28 * 2000);
+      expect(screen.getByRole("row", { name: /^Item 2000 / })).toBeTruthy();
+      expect(bars().length).toBeLessThan(TABLE_VIRTUAL_FROM);
+    });
+
+    it("is one Tab stop, which the arrow keys move", async () => {
+      const picked = await view(many, click("label"));
+      expect(tabStops()).toHaveLength(1);
+      act(() => (tabStops()[0] as HTMLElement).focus());
+      press("ArrowUp");
+      expect(focused()).toBe("Item 0");
+      press("ArrowDown");
+      press("ArrowDown");
+      expect(focused()).toBe("Item 2");
+      press("End");
+      expect(focused()).toBe("Item 4999");
+      expect(document.activeElement?.getAttribute("aria-rowindex")).toBe("5001");
+      press("ArrowDown");
+      expect(focused()).toBe("Item 4999");
+      press("PageUp");
+      expect(Number(focused()?.slice(5))).toBeLessThan(4999);
+      press("Home");
+      expect(focused()).toBe("Item 0");
+      press("ArrowDown");
+      press(" ");
+      expect(picked.at(-1)).toBe("Item 1");
+      expect(tabStops()).toHaveLength(1);
+    });
+
+    it("moves on from the focused row when the data changed above it", () => {
+      const props = { id: "w", widget, theme };
+      const { rerender } = render(<TimelineRenderer {...props} frame={fromRows(many)} />);
+      act(() => (tabStops()[0] as HTMLElement).focus());
+      press("ArrowDown");
+      press("ArrowDown");
+      const undated = [row("Item 0", null, null), ...many.slice(1)];
+      rerender(<TimelineRenderer {...props} frame={fromRows(undated)} />);
+      expect(focused()).toBe("Item 2");
+      press("ArrowDown");
+      expect(focused()).toBe("Item 3");
+    });
+
+    it("does not take the focus back after a move", async () => {
+      await view(many);
+      const other = document.body.appendChild(document.createElement("button"));
+      act(() => (tabStops()[0] as HTMLElement).focus());
+      press("End");
+      act(() => other.focus());
+      scroll(28 * 4990);
+      expect(document.activeElement).toBe(other);
+      other.remove();
+    });
+
+    it("keeps the focused row when it is scrolled out of view", async () => {
+      await view(many);
+      act(() => (tabStops()[0] as HTMLElement).focus());
+      press("ArrowDown");
+      scroll(28 * 3000);
+      expect(screen.getByRole("row", { name: /^Item 3000 / })).toBeTruthy();
+      expect(focused()).toBe("Item 1");
+      press("ArrowDown");
+      expect(focused()).toBe("Item 2");
+    });
   });
 
   it("says so when there is no data, no usable date or a field is missing", async () => {
