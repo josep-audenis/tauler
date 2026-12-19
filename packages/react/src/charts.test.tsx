@@ -320,7 +320,7 @@ describe("treemap", () => {
       rows,
     );
     await screen.findByText("chart");
-    act(() => chart.onClick?.({ name: "", data: { children: data(chart.option ?? {}) } }));
+    act(() => chart.onClick?.({ name: "revenue", data: { children: data(chart.option ?? {}) } }));
     expect(picked).toEqual([]);
   });
 
@@ -338,6 +338,8 @@ describe("treemap", () => {
       expect(svg).toContain(`>${text}<`);
     expect(data(option)[0]?.label.color).toBe(dark.text);
     expect(data(option)[1]?.itemStyle.color).toBe(dark.palette[1]);
+    const opaque = { ...dark, palette: ["#ffff00ff"] };
+    expect(data(treemapOption(one, odd, opaque))[0]?.label.color).toBe("#1d2026");
   });
 
   it("does nothing when a category header is clicked but the channel is detail", async () => {

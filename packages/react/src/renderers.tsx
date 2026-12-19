@@ -86,7 +86,7 @@ function chartClick(
       | { channels?: Record<string, string>; children?: unknown }
       | undefined;
     const channels = data?.channels;
-    // The gaps of a treemap belong to its unnamed root.
+    // The gaps of a treemap belong to its root, which is no category.
     if (!channels && data?.children) return;
     const text = channels
       ? channels[click.channel]

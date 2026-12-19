@@ -627,7 +627,7 @@ export function treemapOption(
           itemStyle: { color: fill, ...(off ? { opacity: off } : {}) },
           label: {
             // Text on a see-through colour sits on the widget's background.
-            color: /^#(.{3}|.{6})$/.test(fill) ? textOn(fill) : theme.text,
+            color: /^#(.{3}|.{6}(ff)?)$/i.test(fill) ? textOn(fill) : theme.text,
             // A function: ECharts would read "{c}" in a string as a template.
             formatter: () =>
               [
@@ -650,6 +650,8 @@ export function treemapOption(
     series: [
       {
         type: "treemap",
+        // Names the root, whose total shows when hovering the gaps between rectangles.
+        name: enc.value?.title ?? enc.value?.field,
         left: 0,
         right: 0,
         top: 0,
@@ -661,8 +663,8 @@ export function treemapOption(
         label: { show: options.labels?.show ?? true },
         upperLabel: { show: details !== undefined, color: theme.text, height: 22 },
         itemStyle: { borderColor: theme.surface, gapWidth: 2 },
-        // The root has no name: no header, and no tooltip on the gaps that show it.
-        levels: [{ upperLabel: { show: false }, tooltip: { show: false } }],
+        // The root gets no header.
+        levels: [{ upperLabel: { show: false } }],
       },
     ],
   };
