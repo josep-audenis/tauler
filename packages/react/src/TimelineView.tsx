@@ -76,7 +76,8 @@ export function TimelineView({
   });
   const onKeyDown = (e: KeyboardEvent<HTMLElement>, index: number) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const visible = (rows.ref.current?.clientHeight ?? 0) / rows.height;
+    const height = e.currentTarget.offsetHeight || rows.height;
+    const visible = (rows.ref.current?.clientHeight ?? 0) / height;
     const page = Math.max(1, Math.floor(visible) - 2);
     const to = new Map([
       ["ArrowDown", index + 1],
@@ -89,13 +90,10 @@ export function TimelineView({
     if (e.key === "Escape") hideTip();
     else if (to !== undefined) {
       e.preventDefault();
-      const row = Math.min(items.length - 1, Math.max(0, to));
-      if (row === index) e.currentTarget.scrollIntoView?.({ block: "nearest" });
-      else {
-        moved.current = true;
-        // A new object renders even when data that changed put the focus on another row.
-        setActive({ index: row });
-      }
+      moved.current = true;
+      rows.measure();
+      // A new object always renders: the row may be the same one, scrolled out of view.
+      setActive({ index: Math.min(items.length - 1, Math.max(0, to)) });
     } else if (onSelect && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       const item = items[index];
