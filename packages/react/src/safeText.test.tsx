@@ -20,6 +20,7 @@ import {
   radarOption,
   regionMapOption,
   resolveTheme,
+  sankeyOption,
   scatterOption,
   treemapOption,
 } from "./index.js";
@@ -88,8 +89,8 @@ const places: MapData = {
 };
 
 const rows = fromRows([
-  { a: PROTO, b: PROTO, n: 3, lat: 5, lon: 5 },
-  { a: "Other", b: "Else", n: 2, lat: 5, lon: 15 },
+  { a: PROTO, b: PROTO, c: "constructor", n: 3, lat: 5, lon: 5 },
+  { a: "Other", b: "Else", c: PROTO, n: 2, lat: 5, lon: 15 },
 ]);
 const a = { field: "a" };
 const b = { field: "b" };
@@ -120,6 +121,7 @@ describe("text that names a property of every object", () => {
     ["pie", pieOption, { category: a, value: n }],
     ["funnel", funnelOption, { category: a, value: n }],
     ["treemap", treemapOption, { category: a, detail: b, value: n }],
+    ["sankey", sankeyOption, { from: a, to: { field: "c" }, value: n }],
     ["heatmap", heatmapOption, { rows: a, columns: b, values: n }],
     ["radar", radarOption, { series: a, value: n, value2: n, value3: n }],
   ] as const)("draws it in a %s chart", (type, build, encoding) => {

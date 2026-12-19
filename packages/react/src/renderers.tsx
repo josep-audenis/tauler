@@ -31,6 +31,7 @@ import {
   candlestickOption,
   cartesianOption,
   comboOption,
+  drawnFlows,
   funnelOption,
   gaugeOption,
   heatmapOption,
@@ -42,8 +43,10 @@ import {
   pinMapOption,
   radarOption,
   readCandles,
+  readFlows,
   regionMapOption,
   rowsWithoutNumber,
+  sankeyOption,
   scatterOption,
   treemapOption,
   waterfallColors,
@@ -299,6 +302,66 @@ export const WaterfallChartRenderer: WidgetRenderer = (props) => {
           </>
         )}
         {empty > 0 && <span>{rowsText(empty)} without a number</span>}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+const Sankey = chartRenderer(sankeyOption);
+
+/** Places of a loop named before "…". */
+const LOOP_SHOWN = 6;
+
+/** Flows over what they leave out, or the loop that cannot be drawn. */
+export const SankeyRenderer: WidgetRenderer = (props) => {
+  const { id, widget, frame, theme } = props;
+  const read = useMemo(
+    () => frame && readFlows(widget, frame, theme.labels),
+    [widget, frame, theme.labels],
+  );
+  if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const { flows, loop } = read;
+  if (loop) {
+    const named =
+      loop.length > LOOP_SHOWN ? [...loop.slice(0, LOOP_SHOWN - 1), "…", loop.at(-1)] : loop;
+    return (
+      <Problem
+        title="Flows go in a circle"
+        issues={[
+          {
+            code: "CIRCULAR_FLOW",
+            message: `A sankey diagram cannot draw flows that come back to where they started: ${named.join(" → ")}. Filter one of them out, or give the place a different name in each step.`,
+            path: `/widgets/${id}/encoding`,
+            severity: "error",
+          },
+        ]}
+      />
+    );
+  }
+  const drawn = drawnFlows(flows).length;
+  return (
+    <div className="tauler-noted">
+      <div className="tauler-noted-chart">
+        {drawn > 0 ? (
+          <Sankey {...props} />
+        ) : (
+          <p className="tauler-empty">No flow has a total above zero</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {drawn < flows.length && (
+          <span>
+            Too many flows to draw: these are the {drawn} largest of {flows.length}
+          </span>
+        )}
+        {read.unnumbered > 0 && <span>{rowsText(read.unnumbered)} without a number</span>}
+        {read.still > 0 && <span>{rowsText(read.still)} from a place to itself</span>}
+        {read.without > 0 && (
+          <span>
+            {read.without} {read.without === 1 ? "flow" : "flows"} with a total of zero or less
+          </span>
+        )}
         <TruncatedNote frame={frame} />
       </div>
     </div>
@@ -1314,6 +1377,7 @@ export const builtinRenderers: WidgetRenderers = {
   "funnel-chart": FunnelChartRenderer,
   "waterfall-chart": WaterfallChartRenderer,
   treemap: TreemapRenderer,
+  sankey: SankeyRenderer,
   heatmap: HeatmapRenderer,
   "radar-chart": RadarChartRenderer,
   ...mapRenderers(),

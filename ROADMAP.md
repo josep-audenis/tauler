@@ -25,7 +25,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 18    | Everyday charts: funnel, treemap, heatmap, radar                               | **Done**             |
 | 19    | Maps: region map, pin map, zoom and pan                                        | **Done**             |
 | 20    | Histogram, waterfall and box plot                                              | **Done**             |
-| 21    | Sankey and sunburst                                                            | Planned              |
+| 21    | Sankey and sunburst                                                            | In progress          |
 | 22    | Timeline (Gantt) and candlestick                                               | **Done**             |
 
 ## Done
@@ -328,7 +328,7 @@ execution in documents.
 - Transforms that are not pushed down run in memory (rename, aggregate and join through row
   objects); joins are in-memory hash joins
   capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
-- ECharts is 691 kB (236 kB gzip) covering every built-in chart type except maps; it is
+- ECharts is 717 kB (244 kB gzip) covering every built-in chart type except maps; it is
   not split per chart type.
 - Tables show at most 10,000 rows (200 by default); row heights are assumed equal when windowing.
 - Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the

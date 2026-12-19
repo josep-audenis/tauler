@@ -107,6 +107,7 @@ export {
   pinMapWidget,
   radarChartWidget,
   regionMapWidget,
+  sankeyWidget,
   scatterChartWidget,
   slicerWidget,
   styleJsonSchema,

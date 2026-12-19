@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, histogram, box plot, line-and-column (combo), scatter, pie/doughnut, funnel, waterfall, treemap, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
+Widget types: line, area, bar, histogram, box plot, line-and-column (combo), scatter, pie/doughnut, funnel, waterfall, treemap, sankey, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -198,6 +198,39 @@ variable from either channel:
   "interactions": { "click": { "variable": "product", "channel": "detail" } }
 }
 ```
+
+A **sankey diagram** (`sankey`) shows how an amount flows between places, for example from a budget to
+departments and on to projects. Each row is a flow `from` one place `to` another, drawn as a band as wide as
+its amount:
+
+```json
+{
+  "type": "sankey",
+  "encoding": {
+    "from": { "field": "source" },
+    "to": { "field": "target" },
+    "value": { "field": "amount" }
+  },
+  "options": { "labels": { "content": "all" }, "format": { "compact": true } },
+  "interactions": { "click": { "variable": "source", "channel": "from" } }
+}
+```
+
+- **Steps:** a name that is in both fields is one place, so rows `A → B` and `B → C` make a path of two steps.
+  A bar is as high as the larger of what comes into its place and what leaves it.
+- **Adding up:** rows with the same pair are summed, negative amounts included. A flow whose total is zero or
+  less has no width: it is left out and counted under the chart. So are rows without a number and rows from a
+  place to itself.
+- **Circles:** flows that come back to where they started (`A → B → A`) cannot be drawn. A message names the
+  places of one such loop in place of the chart. Filter one of its flows out, or give the place a different name
+  in each step, such as "Returned stock". Empty values count as one place, so rows with an empty `from` and
+  others with an empty `to` can also make a circle.
+- **Many flows:** at most 500 flows between 100 places are drawn, the largest ones, and a note says how many
+  there are. Labels that would overlap are left out; the tooltip has them.
+- A note also says when the dataset was cut at the engine's row limit.
+
+A click sets one variable from `from` or from `to`. Clicking a band sets that side of it; clicking a bar sets
+its place, if any flow leaves it (for `from`) or reaches it (for `to`).
 
 A **heatmap** (`heatmap`) colours a grid of two categories by a measure. It takes the same channels
 as a matrix, but both `rows` and `columns` are required, and they keep the order of the data. Rows

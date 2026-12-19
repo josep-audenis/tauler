@@ -27,6 +27,7 @@ import {
   radarOption,
   regionMapOption,
   resolveTheme,
+  sankeyOption,
   treemapOption,
   type WidgetRendererProps,
   waterfallOption,
@@ -386,6 +387,193 @@ describe("treemap", () => {
   it("says so when there is no data", async () => {
     view(one, rows, true);
     expect(await screen.findByText("No data")).toBeTruthy();
+  });
+});
+
+describe("sankey diagram", () => {
+  const sankey: Widget = {
+    type: "sankey",
+    encoding: { from: { field: "a" }, to: { field: "b" }, value: { field: "n" } },
+  };
+  interface Read {
+    tooltip: { valueFormatter: (v: unknown) => string };
+    series: [
+      {
+        data: {
+          name: string;
+          channels: Record<string, string>;
+          itemStyle: { color: string; opacity?: number };
+          label: { position: string; formatter: () => string };
+        }[];
+        links: {
+          source: string;
+          target: string;
+          value: number;
+          channels: Record<string, string>;
+          lineStyle?: { opacity: number };
+        }[];
+      },
+    ];
+  }
+  type Entry = [unknown, unknown, unknown];
+  const rowsOf = (entries: Entry[]) => entries.map(([a, b, n]) => ({ a, b, n }));
+  const build = (entries: Entry[], options: Widget["options"] = {}) =>
+    sankeyOption({ ...sankey, options }, fromRows(rowsOf(entries)), light) as unknown as Read;
+  const links = (entries: Entry[]) =>
+    build(entries).series[0].links.map((l) => [l.source, l.target, l.value]);
+
+  it("validates its channels and options", () => {
+    const check = (w: Partial<Widget>) =>
+      validateWidgetConfig("w", { ...sankey, dataset: "d", ...w }, builtinWidgets).map(
+        (i) => i.code,
+      );
+    expect(check({ options: { labels: { content: "all" } } })).toEqual([]);
+    expect(check({ encoding: { from: { field: "a" } } })).toEqual([
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+    ]);
+    expect(check({ options: { labels: { content: "percent" } } })).toEqual(["INVALID_OPTION"]);
+  });
+
+  it("adds up equal pairs, negative amounts included, and joins steps by name", () => {
+    const entries: Entry[] = [
+      ["Web", "Cart", 5],
+      ["Shop", "Cart", 2],
+      ["Web", "Cart", 4],
+      ["Cart", "Paid", 8],
+      ["Shop", "Cart", -0.5],
+    ];
+    expect(links(entries)).toEqual([
+      ["Web", "Cart", 9],
+      ["Shop", "Cart", 1.5],
+      ["Cart", "Paid", 8],
+    ]);
+    const places = build(entries, { labels: { content: "all" } }).series[0].data;
+    // As high as the larger side: 10.5 come into the cart and 8 leave it.
+    expect(places.map((p) => p.label.formatter())).toEqual([
+      "Web: 9",
+      `Cart: ${num(10.5)}`,
+      `Shop: ${num(1.5)}`,
+      "Paid: 8",
+    ]);
+    expect(places.map((p) => p.label.position)).toEqual(["right", "right", "right", "left"]);
+    const svg = draw(build(entries) as unknown as Record<string, unknown>);
+    for (const name of ["Web", "Cart", "Shop", "Paid"]) expect(svg).toContain(`>${name}<`);
+  });
+
+  it("counts what it does not draw", async () => {
+    const entries: Entry[] = [
+      ["a", "b", 3],
+      ["a", "c", null],
+      ["a", "c", "4"],
+      ["b", "b", 2],
+      [null, null, 1],
+      ["a", "d", 0],
+      ["a", "e", -1],
+      // Cancels out, though not in binary decimals.
+      ["a", "f", 0.1],
+      ["a", "f", 0.2],
+      ["a", "f", -0.3],
+    ];
+    expect(links(entries)).toEqual([["a", "b", 3]]);
+    view(sankey, rowsOf(entries));
+    await screen.findByText("chart");
+    expect(screen.getByText("2 rows without a number")).toBeTruthy();
+    expect(screen.getByText("2 rows from a place to itself")).toBeTruthy();
+    expect(screen.getByText("3 flows with a total of zero or less")).toBeTruthy();
+    expect(screen.queryByText(/Too many/)).toBeNull();
+  });
+
+  it("names the loop of circular flows instead of drawing them", async () => {
+    view(
+      sankey,
+      rowsOf([
+        ["Start", "constructor", 1],
+        ["constructor", "{b}", 1],
+        ["{b}", "Back", 1],
+        ["Back", "constructor", 1],
+        ["Back", "End", 1],
+      ]),
+    );
+    expect(await screen.findByText("Flows go in a circle")).toBeTruthy();
+    const message = screen.getByText(/cannot draw/).textContent ?? "";
+    const loop = (/started: (.*)\. Filter/.exec(message)?.[1] ?? "").split(" → ");
+    // It may start at any of its places.
+    expect(loop).toHaveLength(4);
+    expect(loop[0]).toBe(loop[3]);
+    expect(`${loop.join()},${loop.slice(1).join()}`).toContain("constructor,{b},Back");
+    expect(screen.queryByText("chart")).toBeNull();
+  });
+
+  it("shortens a long loop, and draws one that has no amount left", async () => {
+    const ring = Array.from({ length: 5000 }, (_, i): Entry => [`p${i}`, `p${(i + 1) % 5000}`, 1]);
+    view(sankey, rowsOf(ring));
+    expect((await screen.findByText(/cannot draw/)).textContent).toMatch(/(p\d+ → ){5}… → p\d+\./);
+    cleanup();
+    view(sankey, rowsOf([...ring.slice(0, 3), ["p3", "p0", 1], ["p3", "p0", -1]]));
+    expect(await screen.findByText("chart")).toBeTruthy();
+  });
+
+  it("draws only the largest of too many flows, in data order, and says so", async () => {
+    const many = Array.from({ length: 3000 }, (_, i): Entry => [`a${i}`, `b${i}`, i + 1]);
+    const drawn = links(many);
+    expect(drawn).toHaveLength(50);
+    expect(drawn[0]).toEqual(["a2950", "b2950", 2951]);
+    expect(drawn.at(-1)).toEqual(["a2999", "b2999", 3000]);
+    view(sankey, rowsOf(many));
+    expect(
+      await screen.findByText("Too many flows to draw: these are the 50 largest of 3000"),
+    ).toBeTruthy();
+    const dense = Array.from(
+      { length: 900 },
+      (_, i): Entry => [`a${i % 30}`, `b${Math.floor(i / 30)}`, i + 1],
+    );
+    expect(links(dense)).toHaveLength(500);
+  });
+
+  it("sets the raw place on one side of a click, and dims the rest", async () => {
+    const entries: Entry[] = [
+      [1, "x", 5],
+      [2, "x", 3],
+      ["x", true, 4],
+    ];
+    const click = { click: { variable: "picked", channel: "from" } };
+    const picked = view({ ...sankey, interactions: click }, rowsOf(entries), false, "number");
+    await screen.findByText("chart");
+    const read = () => (chart.option as unknown as Read).series[0];
+    // "Yes" is where a flow ends, never where one starts.
+    const end = read().data.find((p) => p.name === "Yes");
+    act(() => chart.onClick?.({ name: "Yes", data: end }));
+    expect(picked.filter((v) => v !== undefined && v !== null)).toEqual([]);
+    act(() => chart.onClick?.({ data: read().links[1] }));
+    expect(picked.at(-1)).toBe(2);
+    expect(read().links.map((l) => l.lineStyle?.opacity)).toEqual([0.08, undefined, 0.08]);
+    const dim = Object.fromEntries(read().data.map((p) => [p.name, p.itemStyle.opacity]));
+    expect(dim).toEqual({ "1": DIMMED, "2": undefined, x: undefined, Yes: DIMMED });
+    cleanup();
+
+    const to = { click: { variable: "picked", channel: "to" } };
+    const reached = view({ ...sankey, interactions: to }, rowsOf(entries), false, "boolean");
+    await screen.findByText("chart");
+    act(() => chart.onClick?.({ name: "Yes", data: end }));
+    expect(reached.at(-1)).toBe(true);
+  });
+
+  it("draws text that looks like a template as it is, and places by their own colour", () => {
+    const option = build([["{b}", "{a|x}", 1]], { seriesColors: { "{b}": "#123456" } });
+    const svg = draw(option as unknown as Record<string, unknown>);
+    expect(svg).toContain(">{b}<");
+    expect(svg).toContain(">{a|x}<");
+    expect(svg).toContain("#123456");
+  });
+
+  it("says so when there is no data or no flow", async () => {
+    view(sankey, rowsOf([["a", "b", 5]]), true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+    cleanup();
+    view(sankey, rowsOf([["a", "a", 5]]));
+    expect(await screen.findByText("No flow has a total above zero")).toBeTruthy();
+    expect(screen.getByText("1 row from a place to itself")).toBeTruthy();
   });
 });
 
@@ -1702,6 +1890,10 @@ describe("charts that need every row", () => {
     { type: "histogram", encoding: { value: { field: "age" } } },
     { type: "waterfall-chart", encoding: { category: { field: "team" }, value: { field: "age" } } },
     { type: "box-plot", encoding: { category: { field: "team" }, value: { field: "age" } } },
+    {
+      type: "sankey",
+      encoding: { from: { field: "team" }, to: { field: "site" }, value: { field: "age" } },
+    },
   ];
   it.each(widgets)(
     "$type: says so when the row limit cut the data, even if the provider only reports it",
@@ -1715,7 +1907,7 @@ describe("charts that need every row", () => {
       const provider = {
         runDataset: async () => ({
           ok: true as const,
-          frame: fromRows([{ team: "a", age: 3 }]),
+          frame: fromRows([{ team: "a", site: "b", age: 3 }]),
           truncated: true,
         }),
       };
