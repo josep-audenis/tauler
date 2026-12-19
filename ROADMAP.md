@@ -145,8 +145,8 @@ From [#27](https://github.com/josep-audenis/tauler/issues/27):
   types one.
 - Dataset `fieldInfo`: groups and hints for fields in the editor.
 - `beginEdit()`: Cancel for an edit mode. Dragging visuals from the palette onto the canvas.
-- Left to hosts (see the issue): automatic KPI context lines, table page size and cell clicks,
-  a dashboard switcher, and converting their saved format.
+- Not done: automatic KPI context lines, table page size and picking empty values in a slicer.
+- Left to hosts: per-user data access, a dashboard switcher and converting their saved format.
 
 ### Phase 16: slicers and value labels
 
@@ -156,6 +156,7 @@ From [#27](https://github.com/josep-audenis/tauler/issues/27):
   clicks still set the raw value.
 - Slicer `showCounts`: rows per value, e.g. "North (12)".
 - Date-range `presets`: last 7 and 30 days, month, quarter and year to date, last 12 months.
+  Added later: last month, quarter and year, this quarter, next 30 and 90 days.
 - `number-range` slicer style: minimum and maximum variables for `gte` / `lte` filters.
 
 ### Phase 15: data for business dashboards
@@ -244,8 +245,7 @@ Analytics left for later:
 
 Report features left for later:
 
-- **Visuals:** matrix row/column hierarchies and subtotals; relative date ranges ("last 30
-  days"); highlight for time-axis points.
+- **Visuals:** matrix row/column hierarchies and subtotals; highlight for time-axis points.
 - **Editor polish:** multi-select, snapping guides, copy/paste between dashboards; joins across
   a file and a gateway dataset in Studio.
 

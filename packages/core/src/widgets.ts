@@ -499,7 +499,7 @@ export const slicerWidget: WidgetDefinition = {
     presets: z.boolean().optional().meta({
       title: "Date presets",
       description:
-        "For date ranges: offer last 7 and 30 days, this month, quarter and year to date, and the last 12 months.",
+        "For date ranges: offer relative periods, such as last 30 days, quarter to date, last year and next 90 days.",
     }),
     showAll: z
       .boolean()
