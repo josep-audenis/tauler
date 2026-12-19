@@ -89,6 +89,7 @@ export {
   barChartWidget,
   builtinWidgets,
   type ChannelDefinition,
+  candlestickChartWidget,
   comboChartWidget,
   createWidgetRegistry,
   describeWidget,

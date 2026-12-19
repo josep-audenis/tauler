@@ -26,7 +26,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 19    | Maps: region map, pin map, zoom and pan                                        | **Done**             |
 | 20    | Histogram, waterfall and box plot                                              | Planned              |
 | 21    | Sankey and sunburst                                                            | Planned              |
-| 22    | Timeline (Gantt) and candlestick                                               | In progress          |
+| 22    | Timeline (Gantt) and candlestick                                               | **Done**             |
 
 ## Done
 
@@ -137,6 +137,21 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   address over HTTP; no payloads or data.
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
+
+### Phase 22: time
+
+- **Timeline** (`timeline`): one bar per row from a start to an end date, coloured by an optional
+  group, with a line for today that can be turned off. Items without an end date are striped and point
+  on. Rows whose dates are missing, unreadable or reversed are counted and named, never dropped silently.
+- It is an HTML table, not an ECharts series, so names and dates are text for screen readers and lists of
+  thousands of rows render only what is in view. The list is one Tab stop with arrow keys inside.
+- **Candlestick chart** (`candlestick-chart`): opening, highest, lowest and closing price per period.
+  Rises are hollow and falls filled. Rows that make no candle are counted.
+- A date without a time is the same calendar day in every time zone, and an end date includes its day.
+- Left out: several bars on one line, dependencies, milestones and progress inside a bar, editing dates by
+  dragging, zooming the dates, sorting or highlighting what ends soon in the widget (sort the dataset),
+  hiding a group by clicking the timeline's legend, trading volume and moving averages, combining candles into
+  longer periods, and a text alternative for candlesticks.
 
 ### Phase 19: maps
 
@@ -296,7 +311,7 @@ execution in documents.
 - Transforms that are not pushed down run in memory (rename, aggregate and join through row
   objects); joins are in-memory hash joins
   capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
-- ECharts is 676 kB (231 kB gzip) covering every built-in chart type except maps; it is
+- ECharts is 686 kB (234 kB gzip) covering every built-in chart type except maps; it is
   not split per chart type.
 - Tables show at most 10,000 rows (200 by default); row heights are assumed equal when windowing.
 - Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the

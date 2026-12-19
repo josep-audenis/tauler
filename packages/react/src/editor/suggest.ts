@@ -23,6 +23,10 @@ const FIELD_HINTS: Record<string, RegExp> = {
   longitude: /(^|_)(lon|lng|long)(_|$)|longitude/i,
   start: /start|begin|from/i,
   end: /end|expir|until|due/i,
+  open: /open/i,
+  high: /high/i,
+  low: /(^|_)low|Low/,
+  close: /close/i,
 };
 
 /**
@@ -53,8 +57,9 @@ export function suggestEncoding(
             : [];
     const hint = FIELD_HINTS[channel];
     const hinted = hint && candidates.find((f) => hint.test(f.name));
-    // Any other number would put pins in the wrong place.
-    if (!hinted && (channel === "latitude" || channel === "longitude")) continue;
+    // Any other number would be a wrong place or price.
+    if (!hinted && ["latitude", "longitude", "open", "high", "low", "close"].includes(channel))
+      continue;
     const pick =
       hinted ??
       preferred.flatMap((t) => candidates.filter((f) => encodingTypeOf(f.type) === t))[0] ??

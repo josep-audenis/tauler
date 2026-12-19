@@ -1,5 +1,6 @@
 import {
   BarChart,
+  CandlestickChart,
   FunnelChart,
   GaugeChart,
   HeatmapChart,
@@ -37,6 +38,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       TreemapChart,
       HeatmapChart,
       RadarChart,
+      CandlestickChart,
       GridComponent,
       TooltipComponent,
       LegendComponent,

@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, pin map, timeline, KPI, gauge,
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -282,6 +282,31 @@ The axis always reaches the line; `"today": false` removes it and fits the axis 
   includes its whole day, as in a date range slicer. Timestamps are exact moments: those with a time
   zone are shown in the viewer's, as on the time axis of a line chart, so `2026-03-31T00:00:00Z` is
   still 30 March in New York. For whole days, use a date field.
+
+A **candlestick chart** (`candlestick-chart`) shows the opening, highest, lowest and closing price of each
+period, one candle per row:
+
+```json
+{
+  "type": "candlestick-chart",
+  "encoding": {
+    "date": { "field": "day" },
+    "open": { "field": "open" },
+    "high": { "field": "high" },
+    "low": { "field": "low" },
+    "close": { "field": "close" }
+  },
+  "options": { "yAxis": { "format": { "style": "currency", "currency": "EUR" } } }
+}
+```
+
+A candle is **hollow when the price rises and filled when it falls**, so colour is not needed to tell them
+apart; `candles.riseColor` and `candles.fallColor` change the colours. When the price ends where it
+opened, it is a flat line. Candles are put in order of date, and days without one, such as weekends, take
+no room. Rows are not combined: filter the dataset to one instrument. Rows without a date that can be read
+(as in a timeline), without all four prices, or whose lowest and highest prices do not enclose the
+others are counted under the chart. Dates follow the same rules as in a timeline, and a click sets the
+date. Like the pin map, it suits a few thousand rows.
 
 **KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,
 quarter or year so far and the change from the same days of the previous one, e.g. "▲ 12.5% vs
