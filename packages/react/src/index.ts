@@ -64,15 +64,16 @@ export {
   ScatterChartRenderer,
   SlicerRenderer,
   TABLE_DEFAULT_MAX_ROWS,
-  TABLE_VIRTUAL_FROM,
   TableRenderer,
   TextRenderer,
+  TimelineRenderer,
   TreemapRenderer,
   toggledValue,
   type WidgetRenderer,
   type WidgetRendererProps,
   type WidgetRenderers,
 } from "./renderers.js";
+export { TABLE_VIRTUAL_FROM } from "./rowWindow.js";
 export { type DatasetState, type UseDatasetsOptions, useDatasets } from "./useDatasets.js";
 export {
   Problem,

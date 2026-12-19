@@ -10,6 +10,7 @@ import {
   pinMapWidget,
   radarChartWidget,
   regionMapWidget,
+  timelineWidget,
   treemapWidget,
 } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
@@ -106,6 +107,15 @@ describe("suggestEncoding", () => {
       longitude: { field: "store_lng" },
     });
     expect(suggestEncoding(pinMapWidget, frame)).toEqual({});
+  });
+
+  it("tells the start from the end of a timeline by field name", () => {
+    const row = { id: 7, signed: "2025-12-01", ends_on: "2026-12-31", start_date: "2026-01-01" };
+    expect(suggestEncoding(timelineWidget, fromRows([{ ...row, contract: "Acme" }]))).toEqual({
+      label: { field: "contract" },
+      start: { field: "start_date" },
+      end: { field: "ends_on" },
+    });
   });
 
   it("binds three different measures for radar charts", () => {

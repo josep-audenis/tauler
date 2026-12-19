@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, pin map, KPI, gauge,
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, pin map, timeline, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -248,6 +248,37 @@ position stays when the data changes, but is not saved in the document.
 **Screen readers** get the number of places with data and a list of up to 50 of them,
 largest first and with any value, in place of the drawing. Add a table for the full list. Clicking a
 region or a pin needs a pointer: add a slicer on the same variable for keyboard users.
+
+A **timeline** (`timeline`) draws one bar per row from a `start` date to an `end` date, a Gantt chart,
+under an axis that stays in view. It suits contracts: sort the dataset by end date to see first what
+ends soon. `series` colours the bars and fills the legend, and the tooltip shows both dates:
+
+```json
+{
+  "type": "timeline",
+  "encoding": {
+    "label": { "field": "contract" },
+    "start": { "field": "start_date" },
+    "end": { "field": "end_date" },
+    "series": { "field": "status" }
+  },
+  "interactions": { "click": { "variable": "contract", "channel": "label" } }
+}
+```
+
+A line marks the start of today in the viewer's time zone, so a bar that stops left of it has ended.
+The axis always reaches the line; `"today": false` removes it and fits the axis to the data.
+
+- **No end date** (empty): the bar is striped, ends in an arrow and runs to the end of the axis. Data
+  that writes a far date instead, such as `9999-12-31`, stretches the axis to that date; turn it
+  into an empty value with a `calculate` transform: `if(ends = '9999-12-31', null, ends)`.
+- **Rows that cannot be drawn** are counted under the timeline, with their names: those without a start
+  date, with a date that cannot be read (only ISO dates can, such as `2026-03-31`, and `2026-02-30`
+  is none), or that end before they start.
+- **Time zones:** a date without a time is a calendar day for every viewer and never moves. An end date
+  includes its whole day, as in a date range slicer. Timestamps are exact moments: those with a time
+  zone are shown in the viewer's, as on the time axis of a line chart, so `2026-03-31T00:00:00Z` is
+  still 30 March in New York. For whole days, use a date field.
 
 **KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,
 quarter or year so far and the change from the same days of the previous one, e.g. "▲ 12.5% vs

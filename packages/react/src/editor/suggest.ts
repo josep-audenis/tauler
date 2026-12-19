@@ -16,11 +16,13 @@ export function encodingTypeOf(type: LogicalType): EncodingType {
   return "nominal";
 }
 
-/** Field names that say what a map channel holds. The default map has countries. */
+/** Field names that say what a channel holds. The default map has countries. */
 const FIELD_HINTS: Record<string, RegExp> = {
   location: /country/i,
   latitude: /(^|_)lat(_|$)|latitude/i,
   longitude: /(^|_)(lon|lng|long)(_|$)|longitude/i,
+  start: /start|begin|from/i,
+  end: /end|expir|until|due/i,
 };
 
 /**
@@ -44,7 +46,7 @@ export function suggestEncoding(
     const preferred: EncodingType[] =
       channel === "x" && (def.type === "line-chart" || def.type === "scatter-chart")
         ? ["temporal"]
-        : channel === "x" || channel === "category" || channel === "location"
+        : ["x", "category", "location", "label"].includes(channel)
           ? ["nominal"]
           : def.type === "heatmap" && channel !== "values"
             ? ["nominal", "temporal"]
