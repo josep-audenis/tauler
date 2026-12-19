@@ -86,6 +86,51 @@
   height: 100%;
 }
 
+.tauler-map {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tauler-map .tauler-chart {
+  flex: 1;
+  min-height: 0;
+}
+
+.tauler-map-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  max-height: 50%;
+  overflow: auto;
+  color: var(--tauler-muted);
+  font-size: 11px;
+}
+
+/* Same hatching as the regions without data. */
+.tauler-map-nodata::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  margin-right: 4px;
+  border: 1px solid var(--tauler-muted);
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--tauler-muted) 35%, transparent) 0 1px,
+    transparent 1px 4px
+  );
+}
+
+.tauler-map-notes summary {
+  cursor: pointer;
+}
+
+.tauler-map-notes ul {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
 .tauler-kpi {
   display: flex;
   flex-direction: column;

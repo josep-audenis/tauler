@@ -350,6 +350,20 @@ export const treemapWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+/** Formatting shared by the visuals that colour a measure. */
+const colorScaleFormat = {
+  colorScale: ColorScaleSchema.optional().meta({
+    title: "Colour scale",
+    description: "Default: a light to full shade of the first data colour.",
+  }),
+  format: numberFormat,
+  legend: LegendSchema.extend({
+    show: z.boolean().optional().meta({ title: "Show colour legend" }),
+  })
+    .optional()
+    .meta({ title: "Legend" }),
+};
+
 export const heatmapWidget: WidgetDefinition = {
   type: "heatmap",
   displayName: "Heatmap",
@@ -380,16 +394,7 @@ export const heatmapWidget: WidgetDefinition = {
       title: "Aggregation",
       description: "Defaults to sum.",
     }),
-    colorScale: ColorScaleSchema.optional().meta({
-      title: "Colour scale",
-      description: "Default: a light to full shade of the first data colour.",
-    }),
-    format: numberFormat,
-    legend: LegendSchema.extend({
-      show: z.boolean().optional().meta({ title: "Show colour legend" }),
-    })
-      .optional()
-      .meta({ title: "Legend" }),
+    ...colorScaleFormat,
     xAxis: AxisSchema("X-axis").optional(),
     yAxis: AxisSchema("Y-axis").optional(),
     dataLabels: DataLabelsSchema.optional(),
@@ -444,6 +449,42 @@ export const radarChartWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 5, h: 4 },
+};
+
+export const regionMapWidget: WidgetDefinition = {
+  type: "region-map",
+  displayName: "Region map",
+  description:
+    "Countries of the world, or the regions of another map the app provides, coloured by an aggregated measure.",
+  requiresDataset: true,
+  channels: {
+    location: {
+      label: "Location",
+      required: true,
+      description:
+        "Country as an ISO 3166 code (ES, ESP) or an English name; for other maps, a region's name.",
+      accepts: ["nominal", "ordinal"],
+    },
+    value: {
+      label: "Values",
+      required: true,
+      description: "Measure aggregated per region.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    map: z.string().min(1).max(100).optional().meta({
+      title: "Map",
+      description: 'Name of a map the app provides. Default: "world", its countries.',
+    }),
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Combines the rows of one region. Defaults to sum.",
+    }),
+    ...colorScaleFormat,
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 5 },
 };
 
 export const kpiWidget: WidgetDefinition = {
@@ -750,6 +791,9 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "treemap":
       title = by(name("value"), name("category"), name("detail"));
       break;
+    case "region-map":
+      title = by(name("value"), name("location"));
+      break;
     case "radar-chart": {
       const measures = Object.keys(radarMeasures).flatMap((c) => name(c) ?? []);
       if (measures.length < 3) break;
@@ -786,6 +830,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   treemapWidget,
   heatmapWidget,
   radarChartWidget,
+  regionMapWidget,
   kpiWidget,
   tableWidget,
   matrixWidget,

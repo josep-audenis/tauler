@@ -102,6 +102,7 @@ export {
   optionsJsonSchema,
   pieChartWidget,
   radarChartWidget,
+  regionMapWidget,
   scatterChartWidget,
   slicerWidget,
   styleJsonSchema,

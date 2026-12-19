@@ -8,6 +8,7 @@ import {
   lineChartWidget,
   optionsJsonSchema,
   radarChartWidget,
+  regionMapWidget,
   treemapWidget,
 } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
@@ -88,6 +89,16 @@ describe("suggestEncoding", () => {
       values: { field: "visits" },
     });
   });
+  it("binds the field named like a country for region maps", () => {
+    const sales = fromRows([{ region: "EMEA", revenue: 3, ship_country: "ES" }]);
+    expect(suggestEncoding(regionMapWidget, sales)).toEqual({
+      location: { field: "ship_country" },
+      value: { field: "revenue" },
+    });
+    const plain = fromRows([{ place: "ES", revenue: 3 }]);
+    expect(suggestEncoding(regionMapWidget, plain).location).toEqual({ field: "place" });
+  });
+
   it("binds three different measures for radar charts", () => {
     const scores = fromRows([{ name: "a", quality: 3, price: 4, delivery: 5, support: 2 }]);
     expect(suggestEncoding(radarChartWidget, scores)).toEqual({

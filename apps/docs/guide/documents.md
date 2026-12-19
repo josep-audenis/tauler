@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, KPI, gauge,
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -162,6 +162,57 @@ chart. When all measures use one scale, such as ratings, set `max` to give every
   "options": { "aggregate": "avg", "max": 5 }
 }
 ```
+
+A **region map** (`region-map`) colours the countries of the world, or the regions of a map the app
+adds, by a measure. Rows of one country are summed, or combined with `aggregate`. Countries without
+a value are hatched, so they never look like a zero:
+
+```json
+{
+  "type": "region-map",
+  "encoding": { "location": { "field": "country" }, "value": { "field": "revenue" } },
+  "options": { "colorScale": { "min": "#eef3fc", "max": "#3b6fd8" }, "format": { "compact": true } },
+  "interactions": { "click": { "variable": "country", "channel": "location" } }
+}
+```
+
+`location` takes ISO 3166 codes of two or three letters (`ES`, `ESP`), English names, and common
+aliases such as `UK`, `Ivory Coast` or `Korea, Rep.`. Case, accents and extra spaces make no
+difference, but nothing is guessed: values that match no country are counted and listed under the
+map. A click sets the value as the data writes it. If the data writes one country in several ways,
+their rows are combined on the map, but a click sets only the first of them: use one spelling to
+filter by country.
+
+The borders come from [Natural Earth](https://www.naturalearthdata.com/) (public domain, 1:50m,
+version 5.1.2), simplified for small sizes and bundled with `@tauler/react`: nothing is fetched from
+another site, and the file loads only when a map is shown. Like any world map, **it takes a position
+on disputed borders**: Natural Earth draws who controls a territory in practice. Kosovo, Northern
+Cyprus, Palestine, Somaliland and Taiwan, for example, are regions of their own; Crimea is drawn as
+part of Russia, the Golan Heights as part of Israel, and most of Western Sahara as part of Morocco. Overseas regions that are part of a country, such as French
+Guiana, take its colour; their own codes (`GF`, `GP`, `MQ`, `RE`, `YT`, `BQ`, `SJ`) match nothing.
+Antarctica and a few very small places, such as Gibraltar and Tokelau, are not on the map.
+
+To use other borders, or other regions such as provinces, register maps in code. Documents name one
+in `options.map` (default `world`); they can never carry a map, a URL or an SVG:
+
+```tsx
+import { builtinMaps, builtinRenderers, mapRenderers } from "@tauler/react";
+
+// Outside your components: each call makes new renderers.
+const renderers = {
+  ...builtinRenderers,
+  ...mapRenderers({
+    ...builtinMaps, // leave it out, or add your own "world", to replace the built-in map
+    provinces: async () => (await import("./provinces.json")).default,
+  }),
+};
+
+<DashboardViewer document={document} provider={provider} renderers={renderers} />;
+```
+
+A map is a GeoJSON `FeatureCollection` of polygons in longitude and latitude. The `name` property of
+each feature is its label and what the data must match; an optional `aliases` list adds codes or other
+spellings. Loading is up to your code, so treat the file as trusted code of your app.
 
 **KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,
 quarter or year so far and the change from the same days of the previous one, e.g. "▲ 12.5% vs

@@ -6,12 +6,18 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChartClick } from "./EChart.js";
 import { createChart } from "./echartsRuntime.js";
 import {
+  builtinMaps,
+  builtinRenderers,
   DashboardViewer,
   DIMMED,
   formatNumber,
   funnelOption,
   heatmapOption,
+  loadMap,
+  type MapData,
+  mapRenderers,
   radarOption,
+  regionMapOption,
   resolveTheme,
   treemapOption,
 } from "./index.js";
@@ -56,7 +62,13 @@ function draw(option: Record<string, unknown>): string {
 }
 
 /** Render one widget over `rows` in the viewer, `empty` to filter every row out. */
-function view(widget: Widget, rows: Record<string, unknown>[], empty = false, click?: string) {
+function view(
+  widget: Widget,
+  rows: Record<string, unknown>[],
+  empty = false,
+  click?: string,
+  renderers = builtinRenderers,
+) {
   const transforms = empty ? [{ type: "limit", count: 0 }] : [];
   const dash = createDashboard();
   const res = dash.transaction([
@@ -76,6 +88,7 @@ function view(widget: Widget, rows: Record<string, unknown>[], empty = false, cl
     <DashboardViewer
       document={dash.document}
       provider={provider}
+      renderers={renderers}
       onVariablesChange={(v) => picked.push(v.picked)}
     />,
   );
@@ -640,6 +653,265 @@ describe("radar chart", () => {
 
   it("says so when there is no data", async () => {
     view(radar, rows, true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+  });
+});
+
+/** Two square provinces: names that are also object keys, an alias each shares. */
+const provinces: MapData = {
+  type: "FeatureCollection",
+  features: ["constructor", "Girona"].map((name, i) => ({
+    type: "Feature",
+    properties: { name, aliases: ["shared", `0${i + 1}`, ...(i ? ["constructor"] : [])] },
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [i, 40],
+          [i + 1, 40],
+          [i + 1, 41],
+          [i, 40],
+        ],
+      ],
+    },
+  })),
+};
+
+describe("maps", () => {
+  const world = () => loadMap(builtinMaps.world as () => Promise<MapData>);
+
+  it("has closed shapes in range for every country, and no alias that means two", async () => {
+    const data = await builtinMaps.world?.();
+    expect(data?.features).toHaveLength(240);
+    const { region } = await world();
+    for (const { properties, geometry } of data?.features ?? []) {
+      for (const text of [properties.name, ...(properties.aliases ?? [])])
+        expect([text, region(text)]).toEqual([text, properties.name]);
+      const polygons = (
+        geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates
+      ) as number[][][][];
+      for (const ring of polygons.flat()) {
+        expect(ring.length).toBeGreaterThan(3);
+        expect(ring.at(-1)).toEqual(ring[0]);
+        expect(ring.every(([x = 999, y = 999]) => Math.abs(x) < 180.1 && Math.abs(y) < 90)).toBe(
+          true,
+        );
+      }
+    }
+  });
+
+  it("keeps the islands of larger countries", async () => {
+    const data = await builtinMaps.world?.();
+    const islands = { Spain: [-16.6, 28.3], Portugal: [-25.5, 37.8], France: [-61, 14.6] };
+    for (const [name, [lon = 0, lat = 0]] of Object.entries(islands)) {
+      const shapes = data?.features.find((f) => f.properties.name === name)?.geometry.coordinates;
+      const near = (shapes as number[][][][]).some(([ring]) =>
+        ring?.every(([x = 0, y = 0]) => Math.abs(x - lon) < 1 && Math.abs(y - lat) < 1),
+      );
+      expect([name, near]).toEqual([name, true]);
+    }
+  });
+
+  it("matches codes, English names and common aliases, and never guesses", async () => {
+    const { region } = await world();
+    for (const [text, name] of [
+      ["ES", "Spain"],
+      ["esp", "Spain"],
+      ["  SPAIN ", "Spain"],
+      ["FR", "France"],
+      ["NO", "Norway"],
+      ["AU", "Australia"],
+      ["cote d’ivoire", "Côte d'Ivoire"],
+      ["Curacao", "Curaçao"],
+      ["Trinidad & Tobago", "Trinidad and Tobago"],
+      ["UK", "United Kingdom"],
+      ["USA", "United States"],
+      ["Türkiye", "Turkey"],
+      ["Korea, Rep.", "South Korea"],
+      ["Congo, Dem. Rep.", "Democratic Republic of the Congo"],
+      ["Viet Nam", "Vietnam"],
+      ["Korea (Republic of)", "South Korea"],
+      ["Congo, Democratic Republic of the", "Democratic Republic of the Congo"],
+      ["CX", "Indian Ocean Territories"],
+    ])
+      expect([text, region(text)]).toEqual([text, name]);
+    for (const text of ["Spian", "Korea", "Kashmir", "España", "", "toString", "__proto__", 724])
+      expect([text, region(text)]).toEqual([text, undefined]);
+    for (const value of [null, undefined, true, { name: "Spain" }, ["ES"]])
+      expect(region(value)).toBeUndefined();
+  });
+
+  it("prefers a name to an alias, and matches nothing by an alias of two regions", async () => {
+    const { region, regions } = await loadMap(async () => provinces);
+    expect(regions).toEqual(["constructor", "Girona"]);
+    expect(region("Constructor")).toBe("constructor");
+    expect(region("02")).toBe("Girona");
+    expect(region("shared")).toBeUndefined();
+  });
+
+  it("loads a map once, and again after a failure", async () => {
+    const good = vi.fn(async () => provinces);
+    await Promise.all([loadMap(good), loadMap(good)]);
+    expect(good).toHaveBeenCalledTimes(1);
+    const bad = vi
+      .fn(async () => provinces)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ type: "FeatureCollection", features: [{}] } as never);
+    await expect(loadMap(bad)).rejects.toThrow("offline");
+    await expect(loadMap(bad)).rejects.toThrow("whose features have a name");
+    expect((await loadMap(bad)).region("girona")).toBe("Girona");
+  });
+});
+
+describe("region map", () => {
+  const map = {
+    type: "region-map",
+    encoding: { location: { field: "country" }, value: { field: "sales" } },
+  };
+  const rows = [
+    { country: "ES", sales: 10 },
+    { country: "Spain", sales: 30 },
+    { country: "Brazil", sales: 0 },
+    { country: "FRA", sales: null },
+    { country: "Atlantis", sales: 5 },
+    { country: "{b}", sales: 5 },
+    { country: null, sales: 5 },
+    { country: "constructor", sales: 5 },
+  ];
+  interface Region {
+    name: string;
+    value: number | null;
+    channels?: Record<string, string>;
+    itemStyle: { areaColor: string; opacity?: number; decal?: object };
+  }
+  interface Built extends Record<string, unknown> {
+    visualMap: { show: boolean; min: number; max: number };
+    tooltip: { valueFormatter: (value: unknown) => string };
+    series: [{ data: Region[]; top: number; right: number }];
+  }
+  const build = async (data: Record<string, unknown>[], options = {}) =>
+    regionMapOption(
+      { ...map, options },
+      fromRows(data),
+      light,
+      await loadMap(builtinMaps.world as () => Promise<MapData>),
+    ) as Built;
+  const find = (option: unknown, name: string) =>
+    (option as Built).series[0].data.find((r) => r.name === name) as Region;
+
+  it("validates its channels and options", () => {
+    const bad = validateWidgetConfig(
+      "m",
+      { type: "region-map", dataset: "d", options: { map: "", url: "https://example.com" } },
+      builtinWidgets,
+    );
+    expect(bad.map((i) => i.code)).toEqual([
+      "MISSING_CHANNEL",
+      "MISSING_CHANNEL",
+      "INVALID_OPTION",
+      "INVALID_OPTION",
+    ]);
+  });
+
+  it("combines the rows of a country, however it is written", async () => {
+    const option = await build(rows);
+    expect(find(option, "Spain")).toMatchObject({ value: 40, channels: { location: "ES" } });
+    expect(option.visualMap).toMatchObject({ show: true, min: 0, max: 40 });
+    expect(find(await build(rows, { aggregate: "avg" }), "Spain").value).toBe(20);
+    expect(find(await build(rows, { aggregate: "count" }), "Spain").value).toBe(2);
+    const svg = draw(option);
+    expect(svg).toContain(`>${num(40)}<`);
+    expect(svg).not.toContain("NaN");
+  });
+
+  it("tells a country without data from one with zero", async () => {
+    const option = await build(rows, { colorScale: { min: "#ffffff", max: "#000000" } });
+    expect(find(option, "Brazil")).toMatchObject({ value: 0, itemStyle: { areaColor: "#ffffff" } });
+    expect(find(option, "Brazil").itemStyle.decal).toBeUndefined();
+    for (const name of ["France", "Chad"]) {
+      expect(find(option, name).value).toBeNull();
+      expect(find(option, name).channels).toBeUndefined();
+      expect(find(option, name).itemStyle.decal).toBeDefined();
+    }
+    expect(option.tooltip.valueFormatter(Number.NaN)).toBe("No data");
+    expect(option.tooltip.valueFormatter(0)).toBe(num(0));
+    expect(draw(option)).toContain("<pattern");
+  });
+
+  it("leaves room for the legend, and draws a map where nothing matched", async () => {
+    const right = await build(rows, { legend: { position: "right" } });
+    expect(right.series[0]).toMatchObject({ top: 0, right: 64 });
+    const none = await build([{ country: "Atlantis", sales: 1 }], { legend: { show: false } });
+    expect(none.series[0]).toMatchObject({ top: 0, right: 0 });
+    expect(draw(none)).not.toMatch(/NaN|Infinity/);
+  });
+
+  it("lists what is not on the map, and sets the raw value of a clicked country", async () => {
+    const picked = view(
+      { ...map, interactions: { click: { variable: "picked", channel: "location" } } },
+      rows,
+    );
+    expect(await screen.findByText("4 not on the map")).toBeTruthy();
+    expect(screen.getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual([
+      "Atlantis",
+      "{b}",
+      "(Blank)",
+      "constructor",
+    ]);
+    act(() => chart.onClick?.({ name: "Chad", data: find(chart.option, "Chad") }));
+    expect(picked).toEqual([]);
+    act(() => chart.onClick?.({ name: "Spain", data: find(chart.option, "Spain") }));
+    expect(picked).toEqual(["ES"]);
+    expect(find(chart.option, "Spain").itemStyle.opacity).toBe(1);
+    expect(find(chart.option, "Brazil").itemStyle.opacity).toBe(DIMMED);
+    expect(find(chart.option, "Chad").itemStyle.opacity).toBeUndefined();
+  });
+
+  it("shortens a long list of unmatched values", async () => {
+    view(
+      map,
+      Array.from({ length: 60 }, (_, i) => ({ country: `Place ${i}`, sales: 1 })),
+    );
+    expect(await screen.findByText("60 not on the map")).toBeTruthy();
+    expect(screen.getAllByRole("listitem", { hidden: true })).toHaveLength(51);
+    expect(screen.getByText("10 more")).toBeTruthy();
+  });
+
+  it("uses the maps a host adds, by name only", async () => {
+    const renderers = {
+      ...builtinRenderers,
+      ...mapRenderers({ ...builtinMaps, provinces: async () => provinces }),
+    };
+    const show = (name: string) =>
+      view(
+        { ...map, options: { map: name } },
+        [{ country: "girona", sales: 1 }],
+        false,
+        undefined,
+        renderers,
+      );
+    show("provinces");
+    await screen.findByText("chart");
+    expect((chart.option as Built).series[0].data.map((r) => r.value)).toEqual([null, 1]);
+    expect(draw(chart.option ?? {})).toContain("<path");
+    cleanup();
+    for (const name of ["https://example.com/map.json", "toString"]) {
+      show(name);
+      expect(
+        await screen.findByText(`There is no map "${name}". Available: world, provinces.`),
+      ).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("says why a map could not be loaded", async () => {
+    const world = () => Promise.reject(new Error("offline"));
+    view(map, rows, false, undefined, { ...builtinRenderers, ...mapRenderers({ world }) });
+    expect(await screen.findByText("offline")).toBeTruthy();
+  });
+
+  it("says so when there is no data", async () => {
+    view(map, rows, true);
     expect(await screen.findByText("No data")).toBeTruthy();
   });
 });
