@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { builtinWidgets, createDashboard, validateWidgetConfig, type Widget } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChartClick } from "./EChart.js";
 import { createChart } from "./echartsRuntime.js";
@@ -26,8 +26,12 @@ import {
 } from "./index.js";
 
 /** Props of the last chart rendered: jsdom has no layout, so tests call its click handler. */
-const chart: { option?: Record<string, unknown>; onClick?: ((p: ChartClick) => void) | undefined } =
-  {};
+const chart: {
+  option?: Record<string, unknown>;
+  onClick?: ((p: ChartClick) => void) | undefined;
+  label?: string;
+  instance?: { current: unknown };
+} = {};
 vi.mock("./EChart.js", () => ({
   EChart: (props: typeof chart) => {
     Object.assign(chart, props);
@@ -855,7 +859,7 @@ describe("region map", () => {
       rows,
     );
     expect(await screen.findByText("4 not on the map")).toBeTruthy();
-    expect(screen.getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual([
+    expect([...document.querySelectorAll("details li")].map((li) => li.textContent)).toEqual([
       "Atlantis",
       "{b}",
       "(Blank)",
@@ -1088,5 +1092,138 @@ describe("pin map", () => {
     const option = await build(many);
     expect(pins(option)).toHaveLength(5000);
     expect(draw(option).match(/<path/g)?.length).toBeGreaterThan(5000);
+  });
+});
+
+describe("map zoom", () => {
+  const rows = [
+    { shop: "Madrid", kind: "Shop", lat: 40, lon: -4, sales: 25 },
+    { shop: "Paris", kind: "Depot", lat: 49, lon: 2, sales: 1000 },
+    { shop: "Rome", kind: "Shop", lat: 42, lon: 12, sales: null },
+  ];
+  const at = { latitude: { field: "lat" }, longitude: { field: "lon" } };
+  const pin: Widget = {
+    type: "pin-map",
+    encoding: { ...at, label: { field: "shop" }, series: { field: "kind" } },
+  };
+  const geo = () => (chart.option as { geo: { zoom?: number; center?: number[] } }).geo;
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const places = () =>
+    [...document.querySelectorAll(".tauler-hidden li")].map((li) => li.textContent);
+
+  it("zooms and moves with buttons, and shows the whole map again", async () => {
+    view(pin, rows);
+    const out = await screen.findByRole("button", { name: "Zoom out" });
+    expect(out.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Move left" })).toBeNull();
+    press("Zoom out");
+    expect(geo().zoom).toBeUndefined();
+
+    press("Zoom in");
+    expect(geo().zoom).toBe(2);
+    const [lon = 0, lat = 0] = geo().center ?? [];
+    press("Move right");
+    press("Move up");
+    expect(geo().center?.[0]).toBeCloseTo(lon + 45, 0);
+    expect(geo().center?.[1]).toBeGreaterThan(lat);
+    for (let i = 0; i < 9; i++) press("Move left");
+    expect(geo().center?.[0]).toBeCloseTo(-180, 0);
+
+    for (let i = 0; i < 9; i++) press("Zoom in");
+    expect(geo().zoom).toBe(32);
+    expect(screen.getByRole("button", { name: "Zoom in" }).getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    for (let i = 0; i < 5; i++) press("Zoom out");
+    expect(geo().zoom).toBeUndefined();
+    press("Zoom in");
+    expect(geo().center).toEqual([lon, lat]);
+  });
+
+  it("zooms region maps, and stays where it is when a click filters", async () => {
+    view(
+      {
+        type: "region-map",
+        encoding: { location: { field: "shop" }, value: { field: "sales" } },
+        interactions: { click: { variable: "picked", channel: "location" } },
+      },
+      [{ shop: "ES", sales: 1 }],
+    );
+    await screen.findByText("chart");
+    press("Zoom in");
+    const series = () =>
+      (chart.option as { series: [{ data: { name: string }[]; zoom: number }] }).series[0];
+    expect(series().zoom).toBe(2);
+    expect(draw(chart.option ?? {})).not.toMatch(/NaN|Infinity/);
+    const data = series().data.find((r) => r.name === "Spain");
+    act(() => chart.onClick?.({ name: "Spain", data }));
+    expect(series().zoom).toBe(2);
+  });
+
+  it("follows a mouse once zoomed in, and leaves touch to the page", async () => {
+    view(pin, rows);
+    const map = await screen.findByText("chart");
+    const dispatchAction = vi.fn();
+    const getOption = () => ({ geo: [{ center: [10, 999] }] });
+    if (chart.instance) chart.instance.current = { dispatchAction, getOption };
+    const drag = (pointerType: string) => {
+      // jsdom has no PointerEvent.
+      const send = (target: Element | Window, type: string, clientX: number) =>
+        fireEvent(
+          target,
+          Object.assign(
+            new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 5 }),
+            { pointerType },
+          ),
+        );
+      send(map, "pointerdown", 100);
+      send(window, "pointermove", 130);
+      send(window, "pointerup", 130);
+      send(window, "pointermove", 160);
+    };
+    drag("mouse");
+    press("Zoom in");
+    drag("touch");
+    expect(dispatchAction).not.toHaveBeenCalled();
+    drag("mouse");
+    expect(dispatchAction.mock.calls).toEqual([
+      [{ type: "geoRoam", componentType: "geo", geoIndex: 0, dx: 30, dy: 0 }],
+    ]);
+    expect(geo().center?.[0]).toBe(10);
+    expect(geo().center?.[1]).toBeLessThan(90);
+  });
+
+  it("describes the map in text, largest first", async () => {
+    view({ ...pin, encoding: { ...pin.encoding, size: { field: "sales" } } }, rows);
+    await screen.findByText("chart");
+    expect(chart.label).toBe("Map, 3 places with data");
+    expect(places()).toEqual([
+      `Paris, Depot: ${num(1000)}`,
+      "Madrid, Shop: 25",
+      `Rome, Shop: ${formatNumber(null)}`,
+    ]);
+    cleanup();
+    view({ ...pin, encoding: at }, rows.slice(0, 1));
+    await screen.findByText("chart");
+    expect(chart.label).toBe("Map, 1 place with data");
+    expect(places()).toEqual(["40, -4"]);
+    cleanup();
+    view({ type: "region-map", encoding: { location: { field: "c" }, value: { field: "v" } } }, [
+      { c: "ES", v: 0 },
+      { c: "FR", v: 5 },
+      { c: "DE", v: null },
+    ]);
+    await screen.findByText("chart");
+    expect(places()).toEqual(["France: 5", "Spain: 0"]);
+  });
+
+  it("shortens a long text alternative", async () => {
+    view(
+      pin,
+      Array.from({ length: 70 }, (_, i) => ({ ...rows[0], shop: `s${i}` })),
+    );
+    await screen.findByText("chart");
+    expect(places()).toHaveLength(51);
+    expect(places().at(-1)).toBe("20 more");
   });
 });

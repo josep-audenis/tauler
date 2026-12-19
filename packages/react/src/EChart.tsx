@@ -1,5 +1,5 @@
 import type { ECharts } from "echarts/core";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 // ECharts is most of the bundle: load it with the first chart, so pages without charts never do.
 let runtime: Promise<typeof import("./echartsRuntime.js")> | undefined;
@@ -22,13 +22,20 @@ export function EChart({
   option,
   dark,
   onClick,
+  label,
+  instance,
 }: {
   option: Record<string, unknown>;
   dark: boolean;
   onClick?: ((point: ChartClick) => void) | undefined;
+  /** Text alternative. Screen readers then skip the text inside the drawing. */
+  label?: string;
+  /** Receives the ECharts instance while it exists. */
+  instance?: RefObject<ECharts | null>;
 }) {
   const element = useRef<HTMLDivElement>(null);
-  const chart = useRef<ECharts | null>(null);
+  const own = useRef<ECharts | null>(null);
+  const chart = instance ?? own;
   const latest = useRef(option);
   latest.current = option;
   const click = useRef(onClick);
@@ -41,15 +48,15 @@ export function EChart({
     let cleanup = () => {};
     void loadECharts().then(({ createChart }) => {
       if (cancelled) return;
-      const instance = createChart(el, dark ? "dark" : undefined, { renderer: "svg" });
-      chart.current = instance;
-      instance.setOption(latest.current);
-      instance.on("click", (params) => click.current?.(params as ChartClick));
-      const observer = new ResizeObserver(() => instance.resize());
+      const created = createChart(el, dark ? "dark" : undefined, { renderer: "svg" });
+      chart.current = created;
+      created.setOption(latest.current);
+      created.on("click", (params) => click.current?.(params as ChartClick));
+      const observer = new ResizeObserver(() => created.resize());
       observer.observe(el);
       cleanup = () => {
         observer.disconnect();
-        instance.dispose();
+        created.dispose();
         chart.current = null;
       };
     });
@@ -57,11 +64,18 @@ export function EChart({
       cancelled = true;
       cleanup();
     };
-  }, [dark]);
+  }, [dark, chart]);
 
   useEffect(() => {
     chart.current?.setOption(option, { notMerge: true });
-  }, [option]);
+  }, [option, chart]);
 
-  return <div ref={element} className="tauler-chart" data-interactive={onClick ? "" : undefined} />;
+  return (
+    <div
+      ref={element}
+      className="tauler-chart"
+      data-interactive={onClick ? "" : undefined}
+      {...(label ? { role: "img", "aria-label": label } : {})}
+    />
+  );
 }

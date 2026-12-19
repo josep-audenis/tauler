@@ -114,10 +114,9 @@ test("browser-only workflow: import CSV, build, rearrange, undo, export, reload,
   await expect(page.locator(".tauler-widget")).toHaveCount(0);
   await page.getByTestId("open-document").setInputFiles(await download.path());
   await expect(page.locator(".tauler-widget")).toHaveCount(2);
-  expect(await storedDocument(page).then((d) => d && Object.keys(d.widgets).sort())).toEqual([
-    "kpi-1",
-    "line-chart-1",
-  ]);
+  await expect
+    .poll(() => storedDocument(page).then((d) => d && Object.keys(d.widgets).sort()))
+    .toEqual(["kpi-1", "line-chart-1"]);
   await expect(status).toContainText(/Opened|warnings/);
 });
 

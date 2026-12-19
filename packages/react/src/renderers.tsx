@@ -40,6 +40,7 @@ import {
 } from "./chartOptions.js";
 import { type ChartClick, EChart } from "./EChart.js";
 import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
+import { MapView } from "./MapView.js";
 import { builtinMaps, type LoadedMap, loadMap, type MapSources } from "./maps.js";
 import { Problem } from "./widgetFrame.js";
 
@@ -276,7 +277,7 @@ function mapRenderer(build: MapBuilder, maps: MapSources): WidgetRenderer {
           ]}
         />
       );
-    if (!built)
+    if (!map || !built)
       return (
         <div className="tauler-loading" aria-busy="true">
           Loading…
@@ -284,15 +285,15 @@ function mapRenderer(build: MapBuilder, maps: MapSources): WidgetRenderer {
       );
     const click = chartClick(props, Array.isArray(current));
     return (
-      <div className="tauler-map">
-        <EChart
-          option={built.option}
-          dark={theme.dark}
-          // Regions without data have no value to set.
-          onClick={click && ((p) => (p.data as { channels?: unknown })?.channels && click(p))}
-        />
-        <div className="tauler-map-notes">{built.notes}</div>
-      </div>
+      <MapView
+        // Another map starts unzoomed.
+        key={map.id}
+        {...built}
+        map={map}
+        dark={theme.dark}
+        // Regions without data have no value to set.
+        onClick={click && ((p) => (p.data as { channels?: unknown })?.channels && click(p))}
+      />
     );
   };
 }
