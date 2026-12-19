@@ -25,6 +25,9 @@ describe("autoTitle", () => {
       autoTitle({ type: "pie-chart", encoding: enc({ category: "status", value: "n" }) }),
     ).toBe("N by status");
     expect(
+      autoTitle({ type: "funnel-chart", encoding: enc({ category: "stage", value: "deals" }) }),
+    ).toBe("Deals by stage");
+    expect(
       autoTitle({
         type: "kpi",
         encoding: enc({ value: "contracts" }),

@@ -2,6 +2,7 @@
 import {
   barChartWidget,
   createDashboard,
+  funnelChartWidget,
   kpiWidget,
   lineChartWidget,
   optionsJsonSchema,
@@ -69,6 +70,12 @@ describe("SchemaForm", () => {
 
 describe("suggestEncoding", () => {
   const frame = fromRows(rows);
+  it("binds a category and a measure for funnels", () => {
+    expect(suggestEncoding(funnelChartWidget, frame)).toEqual({
+      category: { field: "region" },
+      value: { field: "revenue" },
+    });
+  });
   it("puts time on x for lines and a category on x for bars", () => {
     expect(suggestEncoding(lineChartWidget, frame)).toEqual({
       x: { field: "month" },

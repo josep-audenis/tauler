@@ -32,6 +32,7 @@ const CLICKABLE = new Set([
   "combo-chart",
   "scatter-chart",
   "pie-chart",
+  "funnel-chart",
   "table",
   "matrix",
 ]);

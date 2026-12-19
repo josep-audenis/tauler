@@ -133,7 +133,7 @@ function axisOption(
 function seriesColor(
   name: string,
   index: number,
-  options: CartesianOptions,
+  options: Pick<CartesianOptions, "seriesColors">,
   theme: ResolvedTheme,
 ): string {
   return options.seriesColors?.[name] ?? theme.palette[index % theme.palette.length] ?? "#3b6fd8";
@@ -435,6 +435,23 @@ const PIE_LABELS = {
   "category-percent": "{b}: {d}%",
 };
 
+/** Default widget background, for outlines that separate marks and text from each other. */
+const surface = (theme: ResolvedTheme) => (theme.dark ? "#181b20" : "#ffffff");
+
+/** Sum of `value` per `category` label, in order of appearance; null when none of its values is a number. */
+function categorySums(widget: Widget, frame: DataFrame, labels: ValueLabels) {
+  const categories = frame.columns[widget.encoding?.category?.field ?? ""] ?? [];
+  const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
+  const sums = new Map<string, number | null>();
+  categories.forEach((category, i) => {
+    const key = valueText(category, labels);
+    const sum = sums.get(key) ?? null;
+    const v = values[i];
+    sums.set(key, typeof v === "number" ? (sum ?? 0) + v : sum);
+  });
+  return sums;
+}
+
 export function pieOption(
   widget: Widget,
   frame: DataFrame,
@@ -442,15 +459,10 @@ export function pieOption(
   selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as PieOptions;
-  const categories = frame.columns[widget.encoding?.category?.field ?? ""] ?? [];
-  const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
-  const sums = new Map<string, number>();
-  for (let i = 0; i < frame.rowCount; i++) {
-    const v = values[i];
-    const key = valueText(categories[i], theme.labels);
-    if (typeof v === "number") sums.set(key, (sums.get(key) ?? 0) + v);
-  }
-  const data = [...sums].map(([name, value], index) => ({
+  const sums = [...categorySums(widget, frame, theme.labels)].filter(
+    (entry): entry is [string, number] => entry[1] !== null,
+  );
+  const data = sums.map(([name, value], index) => ({
     name,
     value,
     itemStyle: {
@@ -480,7 +492,88 @@ export function pieOption(
           formatter: PIE_LABELS[options.labels?.content ?? "category-percent"],
           color: theme.text,
         },
-        itemStyle: { borderColor: theme.dark ? "#181b20" : "#ffffff", borderWidth: 1 },
+        itemStyle: { borderColor: surface(theme), borderWidth: 1 },
+      },
+    ],
+  };
+}
+
+interface FunnelOptions {
+  labels?: { show?: boolean; content?: "category" | "value" | "percent" | "all" };
+  format?: NumberFormat;
+  seriesColors?: Record<string, string>;
+  tooltip?: boolean;
+}
+
+/** Funnel: stages in data order, each labelled with the share it keeps of the previous one. */
+export function funnelOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as FunnelOptions;
+  const stages = [...categorySums(widget, frame, theme.labels)];
+  const content = options.labels?.content ?? "all";
+  /** "60.0%" of the stage at `base`, or undefined when there is nothing to compare with. */
+  const share = (index: number, base: number) => {
+    const value = stages[index]?.[1];
+    const from = stages[base]?.[1];
+    return index > 0 && typeof value === "number" && typeof from === "number" && from > 0
+      ? formatNumber(value / from, { style: "percent", decimals: 1 })
+      : undefined;
+  };
+  return {
+    ...base(theme),
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "item",
+      confine: true,
+      valueFormatter: (value: unknown, index: number) => {
+        const previous = share(index, index - 1);
+        const first = share(index, 0);
+        return [
+          formatNumber(value, options.format),
+          ...(previous ? [`${previous} of previous`] : []),
+          ...(first && index > 1 ? [`${first} of first`] : []),
+        ].join(" · ");
+      },
+    },
+    series: [
+      {
+        type: "funnel",
+        sort: "none",
+        left: 8,
+        right: 8,
+        top: 8,
+        bottom: 8,
+        gap: 2,
+        data: stages.map(([name, value], index) => ({
+          name,
+          value,
+          itemStyle: {
+            color: seriesColor(name, index, options, theme),
+            ...(dimmed(selection, "category", name) ? { opacity: DIMMED } : {}),
+          },
+        })),
+        label: {
+          show: options.labels?.show ?? true,
+          position: "inside",
+          // Narrow stages leave part of the text on the widget's background: outline it.
+          color: theme.text,
+          textBorderColor: surface(theme),
+          textBorderWidth: 3,
+          formatter: ({ dataIndex }: { dataIndex: number }) => {
+            const [name = "", value] = stages[dataIndex] ?? [];
+            const percent = share(dataIndex, dataIndex - 1);
+            if (content === "category") return name;
+            if (content === "percent") return percent ?? "";
+            const text = formatNumber(value, options.format);
+            if (content === "value") return text;
+            return `${name}: ${text}${percent ? ` (${percent})` : ""}`;
+          },
+        },
+        itemStyle: { borderWidth: 0 },
       },
     ],
   };

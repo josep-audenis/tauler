@@ -268,6 +268,44 @@ export const pieChartWidget: WidgetDefinition = {
   defaultSize: { w: 4, h: 4 },
 };
 
+export const funnelChartWidget: WidgetDefinition = {
+  type: "funnel-chart",
+  displayName: "Funnel chart",
+  description:
+    "Stages of a process in the order of the data, with the percentage kept from each stage to the next.",
+  requiresDataset: true,
+  channels: {
+    category: {
+      label: "Stages",
+      required: true,
+      description: "One step per distinct value, in the order the data lists them.",
+      accepts: ["nominal", "ordinal"],
+    },
+    value: {
+      label: "Values",
+      required: true,
+      description: "Measure summed per stage.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    labels: z
+      .strictObject({
+        show: z.boolean().optional().meta({ title: "Show labels" }),
+        content: z.enum(["category", "value", "percent", "all"]).optional().meta({
+          title: "Content",
+          description: "Percent: what is kept of the previous stage. Default: all.",
+        }),
+      })
+      .optional()
+      .meta({ title: "Detail labels" }),
+    format: numberFormat,
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 4, h: 4 },
+};
+
 export const kpiWidget: WidgetDefinition = {
   type: "kpi",
   displayName: "KPI card",
@@ -566,6 +604,7 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
       title = name("y") && name("x") ? `${name("y")} vs ${name("x")}` : undefined;
       break;
     case "pie-chart":
+    case "funnel-chart":
       title = by(name("value"), name("category"));
       break;
     case "matrix":
@@ -592,6 +631,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   comboChartWidget,
   scatterChartWidget,
   pieChartWidget,
+  funnelChartWidget,
   kpiWidget,
   tableWidget,
   matrixWidget,
