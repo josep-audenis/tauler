@@ -275,6 +275,9 @@ The axis always reaches the line; `"today": false` removes it and fits the axis 
 - **Rows that cannot be drawn** are counted under the timeline, with their names: those without a start
   date, with a date that cannot be read (only ISO dates can, such as `2026-03-31`, and `2026-02-30`
   is none), or that end before they start.
+- **Long lists** scroll under the axis and render only the rows in view. The list is one Tab stop: the
+  arrow keys, Page Up, Page Down, Home and End move through the rows, which show and read out their
+  dates, and Enter or Space clicks one. Screen readers get the full row count.
 - **Time zones:** a date without a time is a calendar day for every viewer and never moves. An end date
   includes its whole day, as in a date range slicer. Timestamps are exact moments: those with a time
   zone are shown in the viewer's, as on the time axis of a line chart, so `2026-03-31T00:00:00Z` is

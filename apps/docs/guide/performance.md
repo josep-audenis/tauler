@@ -27,6 +27,8 @@ Tables show up to `maxRows` rows (200 by default, up to 10,000). Past 100 rows t
 the rows in view, plus a few either side, and render more as you scroll, so a 10,000-row table
 costs about as much as a short one. Screen readers get the full row count (`aria-rowcount`).
 
+Timelines work the same way, without a limit on rows.
+
 ## Transforms
 
 Transforms that are not pushed down to the database run in memory. Filter, sort, limit, keep
