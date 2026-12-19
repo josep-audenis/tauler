@@ -16,8 +16,8 @@ import { fileURLToPath } from "node:url";
 const VERSION = "v5.1.2";
 const SOURCE = `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/${VERSION}/geojson/ne_50m_admin_0_countries.geojson`;
 const SHA256 = "3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb";
-/** Share of the source's points kept. Small islands keep at least a shape. */
-const KEEP = "12%";
+/** Share of the source's points kept. */
+const KEEP = "8%";
 
 /** Shown names, by Natural Earth's ADM0_A3, where its NAME_LONG is not the usual English one. */
 const NAMES = {
@@ -44,31 +44,45 @@ const ALIASES = {
   ARE: ["UAE"],
   BOL: ["Bolivia, Plurinational State of", "Bolivia (Plurinational State of)"],
   CIV: ["Ivory Coast"],
-  COD: ["DR Congo", "DRC", "Congo, the Democratic Republic of the", "Congo-Kinshasa"],
+  COD: [
+    "DR Congo",
+    "DRC",
+    "Congo, the Democratic Republic of the",
+    "Congo, Democratic Republic of the",
+    "Congo-Kinshasa",
+  ],
   COG: ["Congo-Brazzaville"],
   CPV: ["Cabo Verde"],
   FLK: ["Falkland Islands (Malvinas)"],
-  FSM: ["Micronesia (Federated States of)"],
+  FSM: ["Micronesia (Federated States of)", "Micronesia, Fed. Sts."],
   GBR: ["UK", "U.K.", "Great Britain", "Britain"],
   GRC: ["EL"],
   HKG: ["Hong Kong SAR"],
   IRL: ["Republic of Ireland"],
   IRN: ["Iran, Islamic Republic of", "Iran (Islamic Republic of)"],
-  KOR: ["Korea, Republic of"],
+  KOR: ["Korea, Republic of", "Korea (Republic of)"],
   KOS: ["XKX"],
   LAO: ["Lao People's Democratic Republic"],
   MAC: ["Macau SAR"],
-  MDA: ["Moldova, Republic of", "Republic of Moldova"],
+  IOA: ["CX", "CXR", "Christmas Island", "CC", "CCK", "Cocos (Keeling) Islands", "Cocos Islands"],
+  MAF: ["Saint Martin (French part)"],
+  MDA: ["Moldova, Republic of", "Moldova (Republic of)", "Republic of Moldova"],
   MKD: ["Macedonia", "FYROM", "Macedonia, the former Yugoslav Republic of"],
   MMR: ["Burma"],
   NLD: ["The Netherlands", "Holland", "Netherlands, Kingdom of the"],
-  PRK: ["DPRK", "Korea, Democratic People's Republic of"],
+  PRK: [
+    "DPRK",
+    "Korea, Democratic People's Republic of",
+    "Korea (Democratic People's Republic of)",
+  ],
   PSX: ["Palestine, State of", "State of Palestine"],
+  SHN: ["Saint Helena, Ascension and Tristan da Cunha"],
   SWZ: ["Swaziland"],
   SYR: ["Syrian Arab Republic"],
+  TLS: ["Timor Leste"],
   TUR: ["Turkey", "Türkiye"],
   TWN: ["Taiwan, Province of China"],
-  TZA: ["Tanzania, United Republic of"],
+  TZA: ["Tanzania, United Republic of", "Tanzania (United Republic of)"],
   USA: ["United States of America", "U.S.", "U.S.A."],
   VAT: ["Holy See", "Holy See (Vatican City State)", "Vatican City"],
   VEN: ["Venezuela, Bolivarian Republic of", "Venezuela (Bolivarian Republic of)"],
@@ -95,8 +109,9 @@ const dir = mkdtempSync(join(tmpdir(), "tauler-map-"));
 let topology;
 try {
   writeFileSync(join(dir, "countries.json"), source);
+  // Islands are split off while simplifying, so that each keeps a shape.
   execFileSync(
-    `npx --yes mapshaper@0.8.23 countries.json -filter-fields ADM0_A3 -simplify ${KEEP} keep-shapes weighted -o out.json format=topojson quantization=10000`,
+    `npx --yes mapshaper@0.8.23 countries.json -filter-fields ADM0_A3 -explode -simplify ${KEEP} keep-shapes weighted -dissolve ADM0_A3 -o out.json format=topojson quantization=10000`,
     { cwd: dir, shell: true, stdio: "inherit" },
   );
   topology = JSON.parse(readFileSync(join(dir, "out.json"), "utf8"));

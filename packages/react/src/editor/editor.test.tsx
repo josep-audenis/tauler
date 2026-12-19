@@ -90,7 +90,7 @@ describe("suggestEncoding", () => {
     });
   });
   it("binds the field named like a country for region maps", () => {
-    const sales = fromRows([{ product: "a", revenue: 3, ship_country: "ES" }]);
+    const sales = fromRows([{ region: "EMEA", revenue: 3, ship_country: "ES" }]);
     expect(suggestEncoding(regionMapWidget, sales)).toEqual({
       location: { field: "ship_country" },
       value: { field: "revenue" },

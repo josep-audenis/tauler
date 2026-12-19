@@ -16,10 +16,8 @@ export function encodingTypeOf(type: LogicalType): EncodingType {
   return "nominal";
 }
 
-/** Field names that say what a map channel holds. */
-const FIELD_HINTS: Record<string, RegExp> = {
-  location: /country|nation|iso|region|province|state/i,
-};
+/** Field names that say what a map channel holds. The default map has countries. */
+const FIELD_HINTS: Record<string, RegExp> = { location: /country/i };
 
 /**
  * Bind each required channel to the first unused field whose type it accepts, preferring time for

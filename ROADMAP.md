@@ -23,7 +23,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 16    | Slicers: value labels, counts, relative date presets, number ranges            | **Done**             |
 | 17    | KPI comparison, formats, automatic titles, field groups, cancel, palette drag  | **Done**             |
 | 18    | Everyday charts: funnel, treemap, heatmap, radar                               | **Done**             |
-| 19    | Maps                                                                           | Planned              |
+| 19    | Maps: region map done; pin map, zoom and pan to come                           | In progress          |
 | 20    | Histogram, waterfall and box plot                                              | Planned              |
 | 21    | Sankey and sunburst                                                            | Planned              |
 | 22    | Timeline (Gantt) and candlestick                                               | Planned              |

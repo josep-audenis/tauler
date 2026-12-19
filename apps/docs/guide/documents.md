@@ -189,7 +189,8 @@ another site, and the file loads only when a map is shown. Like any world map, *
 on disputed borders**: Natural Earth draws who controls a territory in practice. Kosovo, Northern
 Cyprus, Palestine, Somaliland and Taiwan, for example, are regions of their own; Crimea is drawn as
 part of Russia, the Golan Heights as part of Israel, and most of Western Sahara as part of Morocco. Overseas regions that are part of a country, such as French
-Guiana, take its colour; their own codes (`GF`, `RE`) match nothing. Antarctica is left out.
+Guiana, take its colour; their own codes (`GF`, `GP`, `MQ`, `RE`, `YT`, `BQ`, `SJ`) match nothing.
+Antarctica and a few very small places, such as Gibraltar and Tokelau, are not on the map.
 
 To use other borders, or other regions such as provinces, register maps in code. Documents name one
 in `options.map` (default `world`); they can never carry a map, a URL or an SVG:

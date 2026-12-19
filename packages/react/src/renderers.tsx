@@ -220,7 +220,7 @@ function regionMapRenderer(maps: MapSources): WidgetRenderer {
             {
               code: "MAP_UNAVAILABLE",
               message: map.message,
-              path: `/widgets/${id}/options/map`,
+              path: `/widgets/${id}${options.map ? "/options/map" : ""}`,
               severity: "error",
             },
           ]}

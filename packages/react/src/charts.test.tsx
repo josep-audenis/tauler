@@ -700,6 +700,18 @@ describe("maps", () => {
     }
   });
 
+  it("keeps the islands of larger countries", async () => {
+    const data = await builtinMaps.world?.();
+    const islands = { Spain: [-16.6, 28.3], Portugal: [-25.5, 37.8], France: [-61, 14.6] };
+    for (const [name, [lon = 0, lat = 0]] of Object.entries(islands)) {
+      const shapes = data?.features.find((f) => f.properties.name === name)?.geometry.coordinates;
+      const near = (shapes as number[][][][]).some(([ring]) =>
+        ring?.every(([x = 0, y = 0]) => Math.abs(x - lon) < 1 && Math.abs(y - lat) < 1),
+      );
+      expect([name, near]).toEqual([name, true]);
+    }
+  });
+
   it("matches codes, English names and common aliases, and never guesses", async () => {
     const { region } = await world();
     for (const [text, name] of [
@@ -718,6 +730,9 @@ describe("maps", () => {
       ["Korea, Rep.", "South Korea"],
       ["Congo, Dem. Rep.", "Democratic Republic of the Congo"],
       ["Viet Nam", "Vietnam"],
+      ["Korea (Republic of)", "South Korea"],
+      ["Congo, Democratic Republic of the", "Democratic Republic of the Congo"],
+      ["CX", "Indian Ocean Territories"],
     ])
       expect([text, region(text)]).toEqual([text, name]);
     for (const text of ["Spian", "Korea", "Kashmir", "España", "", "toString", "__proto__", 724])
