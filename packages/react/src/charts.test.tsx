@@ -1109,7 +1109,7 @@ describe("map zoom", () => {
     type: "pin-map",
     encoding: { ...at, label: { field: "shop" }, series: { field: "kind" } },
   };
-  const geo = () => (chart.view as { geo: [{ zoom: number; center: number[] }] }).geo[0];
+  const geo = () => (chart.view as { geo: [{ zoom: number; center: number[] | null }] }).geo[0];
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const places = () =>
     [...document.querySelectorAll(".tauler-hidden li")].map((li) => li.textContent);
@@ -1214,7 +1214,16 @@ describe("map zoom", () => {
     cleanup();
     show({ ...pin });
     await screen.findByText("chart");
-    expect(geo().zoom).toBe(1);
+    expect(geo()).toEqual({ zoom: 1, center: null });
+    cleanup();
+
+    // The host may give the same widget another map.
+    const Other = mapRenderers({ world: async () => provinces })[
+      "pin-map"
+    ] as ComponentType<WidgetRendererProps>;
+    render(<Other id="w" widget={pin} frame={fromRows(rows)} theme={light} />);
+    await screen.findByText("chart");
+    expect(geo()).toEqual({ zoom: 1, center: null });
   });
 
   it("describes the map in text, largest first", async () => {

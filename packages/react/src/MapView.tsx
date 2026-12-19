@@ -50,10 +50,10 @@ interface View {
 }
 
 /** Where each map was left: a widget is unmounted while its dataset runs again. */
-const views = new WeakMap<Widget, View>();
+const views = new WeakMap<Widget, View & { map: string }>();
 
 /**
- * A map with zoom and pan. The wheel and touch always scroll the page: the map zooms with buttons,
+ * A map with zoom and pan. The wheel and touch scroll the page: the map zooms with buttons,
  * and moves with buttons or, once zoomed in, by dragging with a mouse.
  */
 export function MapView({
@@ -73,16 +73,21 @@ export function MapView({
 }) {
   const [west, south, east, north] = map.bounds;
   const whole: View = { zoom: 1, lon: (west + east) / 2, lat: (south + north) / 2 };
-  const [view, setView] = useState(() => views.get(widget) ?? whole);
+  const [view, setView] = useState(() => {
+    const left = views.get(widget);
+    return left?.map === map.id ? left : whole;
+  });
   useEffect(() => {
-    views.set(widget, view);
-  }, [widget, view]);
+    views.set(widget, { ...view, map: map.id });
+  }, [widget, view, map.id]);
   const chart = useRef<ECharts | null>(null);
   // Where ECharts keeps the map: pins lie on a `geo` component, regions are a series.
   const host = option.geo ? "geo" : "series";
 
   const shown = useMemo(
-    () => ({ [host]: [{ zoom: view.zoom, center: [view.lon, view.lat] }] }),
+    () => ({
+      [host]: [{ zoom: view.zoom, center: view.zoom === 1 ? null : [view.lon, view.lat] }],
+    }),
     [host, view],
   );
 
