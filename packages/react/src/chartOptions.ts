@@ -707,10 +707,11 @@ export function heatmapOption(
     if (cell) cell.push(values[i]);
     else cells.set(column, [values[i]]);
   });
-  const cells = rows.flatMap((row, y) =>
-    columns.flatMap((column, x) => {
-      const cell = groups.get(row)?.get(column);
-      const value = cell && aggregateValues(cell, options.aggregate ?? "sum");
+  const columnIndex = new Map(columns.map((column, x) => [column, x]));
+  const cells = [...groups].flatMap(([row, byColumn], y) =>
+    [...byColumn].flatMap(([column, cell]) => {
+      const value = aggregateValues(cell, options.aggregate ?? "sum");
+      const x = columnIndex.get(column);
       return typeof value === "number" ? [{ row, column, x, y, value }] : [];
     }),
   );
@@ -720,18 +721,24 @@ export function heatmapOption(
     min: scaleColor(0.1, { min: theme.surface, max: main }, { min: 0, max: 1 }) ?? main,
     max: main,
   };
-  let low =
-    scale.minValue ?? cells.reduce((m, c) => Math.min(m, c.value), Number.POSITIVE_INFINITY);
-  let high =
-    scale.maxValue ?? cells.reduce((m, c) => Math.max(m, c.value), Number.NEGATIVE_INFINITY);
-  const ends = cells.length ? [high, low].map((v) => formatNumber(v, options.format)) : [];
-  // One value has no range: widen it so every cell gets the middle colour.
-  if (!(low < high)) [low, high] = cells.length ? [low - 1, low + 1] : [0, 1];
-
-  // Through scaleColor, so cells match their label contrast and a matrix with the same scale.
+  const range = {
+    min: cells.reduce((m, c) => Math.min(m, c.value), Number.POSITIVE_INFINITY),
+    max: cells.reduce((m, c) => Math.max(m, c.value), Number.NEGATIVE_INFINITY),
+  };
   const stops = (scale.mid ? [0, 0.5, 1] : [0, 1]).map((t) =>
     scaleColor(t, { ...scale, minValue: 0, maxValue: 1 }, { min: 0, max: 1 }),
   );
+  let low = scale.minValue ?? range.min;
+  let high = scale.maxValue ?? range.max;
+  // A scale may run from a high value to a low one; the legend needs its lowest value first.
+  if (low > high) {
+    [low, high] = [high, low];
+    stops.reverse();
+  }
+  const ends = cells.length ? [high, low].map((v) => formatNumber(v, options.format)) : [];
+  // Without a range the legend still needs two different ends.
+  if (!cells.length) [low, high] = [0, 1];
+  else if (low === high) [low, high] = [low - 1, low + 1];
 
   const show = options.legend?.show ?? true;
   const position = options.legend?.position ?? "top";
@@ -772,20 +779,18 @@ export function heatmapOption(
         encode: { x: 0, y: 1, value: 2, tooltip: 2 },
         data: cells.map(({ row, column, x, y, value }) => {
           const off = dimmed(selection, "rows", row) ?? dimmed(selection, "columns", column);
+          const color = scaleColor(value, scale, range) ?? main;
+          // Dimmed by blending: ECharts would apply an opacity to the label too.
+          const fill =
+            (off && scaleColor(off, { min: theme.surface, max: color }, { min: 0, max: 1 })) ||
+            color;
           return {
             name: `${row} › ${column}`,
             value: [x, y, value],
             channels: { rows: row, columns: column },
-            ...(off ? { itemStyle: { opacity: off } } : {}),
-            label: {
-              color: textOn(
-                scaleColor(
-                  value,
-                  { ...scale, minValue: low, maxValue: high },
-                  { min: low, max: high },
-                ) ?? main,
-              ),
-            },
+            visualMap: false,
+            itemStyle: { color: fill },
+            label: { color: textOn(fill) },
           };
         }),
         itemStyle: { borderColor: theme.surface, borderWidth: 1 },

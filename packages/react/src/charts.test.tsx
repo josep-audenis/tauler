@@ -383,7 +383,7 @@ describe("heatmap", () => {
         data: {
           value: number[];
           channels: Record<string, string>;
-          itemStyle?: { opacity: number };
+          itemStyle: { color: string };
           label: { color: string };
         }[];
       },
@@ -437,6 +437,23 @@ describe("heatmap", () => {
     expect(clear.visualMap.inRange.color).toEqual(["#ffffff", "#888888", "#000000"]);
   });
 
+  it("accepts a scale that runs from a high value to a low one", () => {
+    const option = build(rows, {
+      colorScale: { min: "#ffffff", max: "#000000", minValue: 40, maxValue: 0 },
+    });
+    expect(option.visualMap).toMatchObject({
+      min: 0,
+      max: 40,
+      text: [num(40), num(0)],
+      inRange: { color: ["#000000", "#ffffff"] },
+    });
+    expect(option.series[0].data.map((d) => d.itemStyle.color)).toEqual([
+      "#bfbfbf",
+      "#ffffff",
+      "#808080",
+    ]);
+  });
+
   it("draws equal values, empty categories and no values at all", () => {
     const equal = build([
       { day: null, hour: true, visits: 5 },
@@ -451,12 +468,16 @@ describe("heatmap", () => {
   });
 
   it("sets the raw row or column of a clicked cell and dims the rest", async () => {
-    for (const [channel, type, value, opacities] of [
-      ["rows", "string", "Mon", [undefined, undefined, DIMMED]],
-      ["columns", "number", 9, [undefined, DIMMED, undefined]],
+    const options = {
+      colorScale: { min: "#000000", max: "#000000" },
+      dataLabels: { show: true },
+    };
+    for (const [channel, type, value, dim] of [
+      ["rows", "string", "Mon", [false, false, true]],
+      ["columns", "number", 9, [false, true, false]],
     ] as const) {
       const picked = view(
-        { ...heatmap, interactions: { click: { variable: "picked", channel } } },
+        { ...heatmap, options, interactions: { click: { variable: "picked", channel } } },
         rows,
         false,
         type,
@@ -465,8 +486,11 @@ describe("heatmap", () => {
       const cells = () => (chart.option as Built).series[0].data;
       act(() => chart.onClick?.({ data: cells()[0] }));
       expect(picked.at(-1)).toBe(value);
-      expect(cells().map((d) => d.itemStyle?.opacity)).toEqual(opacities);
-      expect(draw(chart.option ?? {})).toContain(`opacity="${DIMMED}"`);
+      // Labels follow the dimmed colour, so they stay readable.
+      expect(cells().map((d) => [d.itemStyle.color, d.label.color])).toEqual(
+        dim.map((d) => (d ? ["#b3b3b3", "#1d2026"] : ["#000000", "#ffffff"])),
+      );
+      expect(draw(chart.option ?? {})).toMatch(/#b3b3b3|rgb\(179,179,179\)/);
       cleanup();
     }
   });
