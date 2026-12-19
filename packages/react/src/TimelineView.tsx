@@ -64,26 +64,20 @@ export function TimelineView({
   // One row takes the Tab key and the arrow keys move it, so that a long list is one stop.
   const [chosen, setActive] = useState(0);
   const active = Math.min(chosen, items.length - 1);
-  const target = useRef<number | null>(null);
-  const focusTarget = () => {
-    if (target.current === null) return true;
-    const row = rows.ref.current?.querySelector<HTMLElement>(
-      `tbody tr[aria-rowindex="${target.current + 2}"]`,
-    );
-    if (!row) return false;
-    target.current = null;
-    row.focus({ preventScroll: true });
-    // Unlike the scrolling of focus(), this moves no further than needed. jsdom has none.
-    row.scrollIntoView?.({ block: "nearest" });
-    return true;
-  };
+  const moved = useRef(false);
+  // The active row is rendered even out of view, so it can take the focus right away.
   useLayoutEffect(() => {
-    focusTarget();
+    if (!moved.current) return;
+    moved.current = false;
+    const row = rows.ref.current?.querySelector<HTMLElement>('tbody tr[tabindex="0"]');
+    row?.focus({ preventScroll: true });
+    // Unlike the scrolling of focus(), this moves no further than needed. jsdom has none.
+    row?.scrollIntoView?.({ block: "nearest" });
   });
   const onKeyDown = (e: KeyboardEvent<HTMLElement>, index: number) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const wrap = rows.ref.current;
-    const page = Math.max(1, Math.floor((wrap?.clientHeight ?? 0) / rows.height) - 2);
+    const visible = (rows.ref.current?.clientHeight ?? 0) / rows.height;
+    const page = Math.max(1, Math.floor(visible) - 2);
     const to = new Map([
       ["ArrowDown", index + 1],
       ["ArrowUp", index - 1],
@@ -95,9 +89,12 @@ export function TimelineView({
     if (e.key === "Escape") hideTip();
     else if (to !== undefined) {
       e.preventDefault();
-      target.current = Math.min(items.length - 1, Math.max(0, to));
-      // A row that is not rendered gets the focus once scrolling renders it.
-      if (!focusTarget() && wrap) wrap.scrollTop = target.current * rows.height;
+      const row = Math.min(items.length - 1, Math.max(0, to));
+      if (row === index) e.currentTarget.scrollIntoView?.({ block: "nearest" });
+      else {
+        moved.current = true;
+        setActive(row);
+      }
     } else if (onSelect && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       const item = items[index];
@@ -202,7 +199,7 @@ export function TimelineView({
             <table
               // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: rows take the focus and the arrow keys, as in a grid.
               role="grid"
-              aria-label={widget.title}
+              aria-label={widget.title || "Timeline"}
               aria-multiselectable={onSelect && true}
               aria-rowcount={items.length + 1}
               className="tauler-table tauler-timeline-rows"

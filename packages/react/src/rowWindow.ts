@@ -26,6 +26,8 @@ export function useRowWindow(count: number) {
     el.addEventListener("scroll", update, { passive: true });
     const observer = new ResizeObserver(update);
     observer.observe(el);
+    // The table grows with its font, the element around it does not.
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => {
       el.removeEventListener("scroll", update);
       observer.disconnect();

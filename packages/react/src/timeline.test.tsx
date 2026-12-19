@@ -360,9 +360,9 @@ describe("timeline", () => {
     const focused = () => document.activeElement?.querySelector("th")?.textContent;
     const press = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
     /** jsdom keeps scrollTop, but does not say that it scrolled. */
-    const scroll = (to?: number) => {
+    const scroll = (to: number) => {
       const wrap = document.querySelector(".tauler-table-wrap") as HTMLElement;
-      if (to !== undefined) wrap.scrollTop = to;
+      wrap.scrollTop = to;
       fireEvent.scroll(wrap);
     };
     const tabStops = () => document.querySelectorAll('tbody tr[tabindex="0"]');
@@ -387,7 +387,6 @@ describe("timeline", () => {
       press("ArrowDown");
       expect(focused()).toBe("Item 2");
       press("End");
-      scroll();
       expect(focused()).toBe("Item 4999");
       expect(document.activeElement?.getAttribute("aria-rowindex")).toBe("5001");
       press("ArrowDown");
@@ -395,12 +394,22 @@ describe("timeline", () => {
       press("PageUp");
       expect(Number(focused()?.slice(5))).toBeLessThan(4999);
       press("Home");
-      scroll();
       expect(focused()).toBe("Item 0");
       press("ArrowDown");
       press(" ");
       expect(picked.at(-1)).toBe("Item 1");
       expect(tabStops()).toHaveLength(1);
+    });
+
+    it("does not take the focus back after a move", async () => {
+      await view(many);
+      const other = document.body.appendChild(document.createElement("button"));
+      act(() => (tabStops()[0] as HTMLElement).focus());
+      press("End");
+      act(() => other.focus());
+      scroll(28 * 4990);
+      expect(document.activeElement).toBe(other);
+      other.remove();
     });
 
     it("keeps the focused row when it is scrolled out of view", async () => {
@@ -411,7 +420,6 @@ describe("timeline", () => {
       expect(screen.getByRole("row", { name: /^Item 3000 / })).toBeTruthy();
       expect(focused()).toBe("Item 1");
       press("ArrowDown");
-      scroll(28 * 2);
       expect(focused()).toBe("Item 2");
     });
   });

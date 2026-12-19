@@ -10,6 +10,7 @@ test("timeline: leaves most of the width to the dates and keeps its colours in h
     mimeType: "text/csv",
     buffer: Buffer.from("contract,starts,ends\nLease,2026-01-01,2026-03-31\nCleaning,2026-02-01,"),
   });
+  await expect(page.getByText(/Imported contracts.csv/)).toBeVisible();
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
   const widget = page.locator('[data-widget-id="timeline-1"]');
   const bar = widget.locator("tbody .tauler-timeline-bar").first();
@@ -30,6 +31,7 @@ test("timeline: moves through thousands of rows from the keyboard, under its axi
     mimeType: "text/csv",
     buffer: Buffer.from(`contract,starts,ends\n${rows.join("\n")}`),
   });
+  await expect(page.getByText(/Imported contracts.csv/)).toBeVisible();
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
   const grid = page.getByRole("grid");
   const focused = grid.locator("tr:focus th");
@@ -47,6 +49,8 @@ test("timeline: moves through thousands of rows from the keyboard, under its axi
     expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 1);
     expect(await header.boundingBox()).toEqual(axis);
   };
+  // Rows grow after they were measured.
+  await grid.evaluate((el) => (el.style.fontSize = "18px"));
   await page.keyboard.press("End");
   await expect(focused).toHaveText("Contract 4999");
   await expectInView();
