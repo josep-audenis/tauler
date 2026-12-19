@@ -50,6 +50,15 @@ function setup() {
   return dash;
 }
 
+function emptySetup() {
+  const dash = createDashboard({ title: "Empty" });
+  const provider = createDataEngine({
+    adapters: [memoryAdapter],
+    connections: () => ({ tables: {} }),
+  });
+  return { dash, provider };
+}
+
 describe("SchemaForm", () => {
   it("emits merge patches: nested values, and null to reset", () => {
     const onChange = vi.fn();
@@ -69,6 +78,16 @@ describe("SchemaForm", () => {
 
 describe("suggestEncoding", () => {
   const frame = fromRows(rows);
+  it("binds KPI dates and splits complete repeated time series only", () => {
+    expect(suggestEncoding(kpiWidget, frame).date).toEqual({ field: "month" });
+    const complete = rows.flatMap((row) =>
+      ["north", "south"].map((region) => ({ ...row, region })),
+    );
+    expect(suggestEncoding(lineChartWidget, fromRows(complete)).series).toEqual({
+      field: "region",
+    });
+    expect(suggestEncoding(lineChartWidget, fromRows(complete.slice(1))).series).toBeUndefined();
+  });
   it("puts time on x for lines and a category on x for bars", () => {
     expect(suggestEncoding(lineChartWidget, frame)).toEqual({
       x: { field: "month" },
@@ -82,6 +101,51 @@ describe("suggestEncoding", () => {
 });
 
 describe("DashboardEditor", () => {
+  it("uses the standard empty canvas message when no content is supplied", () => {
+    const { dash, provider } = emptySetup();
+    render(<DashboardEditor dashboard={dash} provider={provider} />);
+    expect(screen.getByText("Add a visual from the left panel to start.")).toBeTruthy();
+  });
+
+  it("renders custom empty canvas and palette labels without changing visual names", () => {
+    const { dash, provider } = emptySetup();
+    render(
+      <DashboardEditor
+        dashboard={dash}
+        provider={provider}
+        emptyCanvas={<strong>Start with your data</strong>}
+        renderVisualLabel={(type, name) => <span data-type={type}>Draw {name}</span>}
+      />,
+    );
+    expect(screen.getByText("Start with your data")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Line chart" }).textContent).toBe("Draw Line chart");
+  });
+
+  it("gives an empty-canvas callback an add action only when widgets are allowed", () => {
+    const { dash, provider } = emptySetup();
+    const renderEmpty = (add: ((type: string) => void) | undefined) => (
+      <button type="button" disabled={!add} onClick={() => add?.("text")}>
+        Add text
+      </button>
+    );
+    const { rerender } = render(
+      <DashboardEditor dashboard={dash} provider={provider} emptyCanvas={renderEmpty} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add text" }));
+    expect(dash.document.widgets["text-1"]?.type).toBe("text");
+
+    const empty = createDashboard({ title: "Locked" });
+    rerender(
+      <DashboardEditor
+        dashboard={empty}
+        provider={provider}
+        permissions={{ canAddWidgets: false }}
+        emptyCanvas={renderEmpty}
+      />,
+    );
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add text" }).disabled).toBe(true);
+  });
+
   it("adds a visual with fields bound from the palette, through commands", async () => {
     const dash = setup();
     await screen.findByText("250");

@@ -47,6 +47,9 @@ importers:
 
   apps/docs:
     devDependencies:
+      '@tauler/core':
+        specifier: workspace:^
+        version: link:../../packages/core
       vitepress:
         specifier: 2.0.0-alpha.21
         version: 2.0.0-alpha.21(@types/node@24.19.5)(postcss@8.5.35)(typescript@7.0.2)(yaml@2.9.1)

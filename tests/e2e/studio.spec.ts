@@ -20,7 +20,7 @@ async function storedDocument(page: Page) {
 test("browser-only workflow: import CSV, build, rearrange, undo, export, reload, reopen", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/playground/");
   const status = page.locator(".tauler-statusbar [role=status], .tauler-statusbar").first();
 
   // Import a CSV file: source + dataset are created in one step.
@@ -36,7 +36,9 @@ test("browser-only workflow: import CSV, build, rearrange, undo, export, reload,
   await expect(page.getByLabel("X-axis")).toHaveValue("month");
   await expect(page.getByLabel("Y-axis")).toHaveValue("revenue");
 
-  // Split by region through the Legend field well.
+  // The repeated timestamps suggest a series. It can still be cleared or changed.
+  await expect(page.getByLabel("Legend (optional)")).toHaveValue("region");
+  await page.getByLabel("Legend (optional)").selectOption("");
   await page.getByLabel("Legend (optional)").selectOption("region");
   await expect(chart.getByText("South")).toBeVisible();
 
@@ -124,7 +126,7 @@ test("browser-only workflow: import CSV, build, rearrange, undo, export, reload,
 test("invalid imports are rejected with a structured message and change nothing", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/playground/");
   await page.getByTestId("open-document").setInputFiles({
     name: "bad.json",
     mimeType: "application/json",
@@ -132,4 +134,57 @@ test("invalid imports are rejected with a structured message and change nothing"
   });
   await expect(page.getByText(/Cannot open bad.json: \/schemaVersion/)).toBeVisible();
   await expect(page.getByText("Untitled dashboard").first()).toBeVisible();
+});
+
+test("quick start, mobile panels, preview and local persistence work together", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/playground/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Gateway").click();
+  const gateway = page.getByRole("dialog", { name: "Gateway" });
+  await expect(gateway).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(gateway).toBeHidden();
+  await button("Use sample").click();
+  await expect(page.getByText(/Imported sales.csv/)).toBeVisible();
+  await button("Add Line to page").click();
+  const visual = page.locator('[data-widget-id="line-chart-1"] svg');
+  await expect(visual).toBeVisible();
+  await button("Settings").click();
+  await expect(page.getByLabel("Y-axis")).toHaveValue("revenue");
+  await page.getByLabel("Legend (optional)").selectOption("region");
+  await button("Visuals").click();
+  await page.locator(".tauler-list-main").first().click();
+  await expect(button("Canvas")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region", { name: "Dataset sales" })).toBeVisible();
+  await button("Close").click();
+  await button("Preview").click();
+  await expect(page.getByText("South")).toBeVisible();
+  await expect(button("Settings")).toBeHidden();
+  await button("Edit").click();
+  await expect(visual).toBeVisible();
+  await button("Undo").click();
+  await button("Redo").click();
+  await page.reload();
+  await expect(visual).toBeVisible();
+  await expect(page.getByText("South")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("studio preserves custom themes and lets users dismiss import errors", async ({ page }) => {
+  await page.goto("/playground/");
+  await page.getByLabel("Mode", { exact: true }).selectOption("dark");
+  await expect(page.locator(".tauler-editor")).toHaveAttribute("data-theme", "dark");
+  await expect.poll(async () => (await storedDocument(page))?.theme.mode).toBe("dark");
+  await page.reload();
+  await expect(page.locator(".tauler-editor")).toHaveAttribute("data-theme", "dark");
+  await page.route("**/samples/sales.csv", (route) => route.fulfill({ status: 404 }));
+  await page.getByRole("button", { name: "Use sample" }).click();
+  await expect(page.getByText(/Could not load sample/)).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss message" }).click();
+  await expect(page.getByText(/Could not load sample/)).toBeHidden();
+  expect((await storedDocument(page)).datasets).toEqual({});
 });

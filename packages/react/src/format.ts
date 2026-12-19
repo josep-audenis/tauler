@@ -41,15 +41,48 @@ export function formatNumber(
 
 /** Categorical palette: distinct in hue and lightness, readable on light and dark surfaces. */
 export const CATEGORICAL = [
-  "#3b6fd8",
-  "#e07b39",
-  "#2f9e77",
-  "#c2477f",
-  "#8a6fd1",
-  "#b59a2c",
-  "#4aa3c4",
-  "#7d8590",
+  "#bf452a",
+  "#28675e",
+  "#d9933e",
+  "#7564a0",
+  "#427fa7",
+  "#a9416c",
+  "#7b903e",
+  "#72635c",
 ];
+
+const darkPalette = [
+  "#ff976f",
+  "#69cbba",
+  "#f0bb68",
+  "#c5afff",
+  "#83bdea",
+  "#ef91b5",
+  "#b3c97a",
+  "#cdb4a7",
+];
+
+/** Expand shorthand hex before reading the RGB channels. */
+export function rgbHex(color: string) {
+  return color.length === 4
+    ? "#" +
+        color
+          .slice(1)
+          .split("")
+          .map((digit) => digit + digit)
+          .join("")
+    : color.slice(0, 7);
+}
+
+/** Choose light or dark text against a #rrggbb background using relative luminance. */
+export function textOn(background: string): string {
+  const hex = rgbHex(background);
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) < 0.2 ? "#ffffff" : "#1d2026";
+}
 
 export interface ResolvedTheme {
   dark: boolean;
@@ -57,6 +90,7 @@ export interface ResolvedTheme {
   text: string;
   mutedText: string;
   gridline: string;
+  surface?: string;
   fontFamily: string | undefined;
   labels: ValueLabels;
 }
@@ -64,10 +98,11 @@ export interface ResolvedTheme {
 export function resolveTheme(theme: Theme | undefined, dark: boolean): ResolvedTheme {
   return {
     dark,
-    palette: theme?.palette ?? CATEGORICAL,
-    text: theme?.text ?? (dark ? "#e6e8eb" : "#1d2026"),
-    mutedText: theme?.mutedText ?? (dark ? "#9097a3" : "#6b7180"),
-    gridline: dark ? "#2a2e36" : "#e8eaee",
+    palette: theme?.palette ?? (dark ? darkPalette : CATEGORICAL),
+    text: theme?.text ?? (dark ? "#f5f2ec" : "#17211f"),
+    mutedText: theme?.mutedText ?? (dark ? "#b1beb9" : "#5c6762"),
+    gridline: dark ? "#394a44" : "#dedfd8",
+    surface: theme?.surface ?? (dark ? "#1d2b27" : "#fffefa"),
     fontFamily: theme?.fontFamily,
     labels: theme?.labels ?? {},
   };

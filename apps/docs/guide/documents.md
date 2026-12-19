@@ -1,4 +1,4 @@
-# Dashboard documents
+# Dashboard *documents*
 
 A dashboard is one JSON object, versioned by an integer `schemaVersion` (currently `1`):
 
@@ -122,6 +122,22 @@ Any widget can have a `description`, shown under its title.
 
 Charts with a click interaction dim what is not selected; matrix row headers set the variable
 when the click channel is `rows`.
+
+### Exploring a dashboard
+
+Hover over a chart to inspect values. Select a legend entry to hide or restore a series.
+In the viewer, use **Expand** to inspect a chart, gauge, table or matrix at a larger size.
+Selections still filter the report. Press **Escape** to return. Motion follows your system
+preferences.
+
+Bind a KPI's `date` field to see its trend alongside the value. Move across the line or
+use the arrow keys to inspect dates. Tauler groups matching dates using the KPI's own
+aggregation and switches to months or years for long histories. Trends need at least two
+numeric points and enough space beside a left- or right-aligned value.
+
+Select a table heading to sort ascending, descending, then return to source order.
+Sorting applies to all loaded rows before the display limit. It stays local to that view
+and leaves the dataset and exported JSON unchanged.
 
 ## Commands
 

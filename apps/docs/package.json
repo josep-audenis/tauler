@@ -4,10 +4,12 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",
+    "dev:site": "vitepress dev --host 127.0.0.1 --port 5175 --strictPort",
     "build": "vitepress build",
     "preview": "vitepress preview"
   },
   "devDependencies": {
+    "@tauler/core": "workspace:^",
     "vitepress": "2.0.0-alpha.21"
   }
 }

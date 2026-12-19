@@ -29,7 +29,8 @@ import {
   scatterOption,
 } from "./chartOptions.js";
 import { type ChartClick, EChart } from "./EChart.js";
-import { formatNumber, type ResolvedTheme, type ValueLabels, valueText } from "./format.js";
+import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
+import { KpiTrend } from "./KpiTrend.js";
 
 export interface WidgetRendererProps {
   id: string;
@@ -133,7 +134,9 @@ function chartRenderer(build: OptionBuilder): WidgetRenderer {
     );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
     const multiple = Array.isArray(current);
-    return <EChart option={option} dark={theme.dark} onClick={chartClick(props, multiple)} />;
+    return (
+      <EChart option={option} dark={theme.dark} mergeSeries onClick={chartClick(props, multiple)} />
+    );
   };
 }
 
@@ -214,12 +217,12 @@ export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
   const aggregate = options.aggregate ?? "sum";
   const values = frame?.columns[field] ?? [];
   const dateField = widget.encoding?.date?.field;
+  const dates = dateField ? frame?.columns[dateField] : undefined;
   const period = dateField ? options.comparison?.period : undefined;
   const windows = period ? periodWindows(period) : undefined;
   const within = ([start, end]: [string, string]) => {
-    const dates = frame?.columns[dateField ?? ""] ?? [];
     return values.filter((_, i) => {
-      const d = dates[i];
+      const d = dates?.[i];
       if (typeof d !== "string") return false;
       const day = d.slice(0, 10);
       return day >= start && day < end;
@@ -235,41 +238,54 @@ export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
     ...(options.value?.fontSize ? { fontSize: options.value.fontSize } : {}),
   };
   return (
-    <div
-      className="tauler-kpi"
-      style={{
-        alignItems: { left: "flex-start", center: "center", right: "flex-end" }[align],
-        textAlign: align,
-      }}
-    >
-      <span className="tauler-kpi-value" style={valueStyle}>
-        {formatNumber(value, options.value?.format)}
-      </span>
-      {options.label?.show !== false && (
-        <span
-          className="tauler-kpi-label"
-          style={options.label?.color ? { color: options.label.color } : undefined}
-        >
-          {options.label?.text ?? widget.encoding?.value?.title ?? `${aggregate} of ${field}`}
+    <div className="tauler-metric" data-align={align}>
+      <div
+        className="tauler-kpi"
+        style={{
+          alignItems: { left: "flex-start", center: "center", right: "flex-end" }[align],
+          textAlign: align,
+        }}
+      >
+        <span key={String(value)} className="tauler-kpi-value" style={valueStyle}>
+          {formatNumber(value, options.value?.format)}
         </span>
-      )}
-      {period && windows && (
-        <KpiChange
-          value={value}
-          base={aggregateValues(within(windows.previous), aggregate)}
-          versus={`vs last ${period}`}
-          higherIsBetter={higherIsBetter}
+        {options.label?.show !== false && (
+          <span
+            className="tauler-kpi-label"
+            style={options.label?.color ? { color: options.label.color } : undefined}
+          >
+            {options.label?.text ?? widget.encoding?.value?.title ?? `${aggregate} of ${field}`}
+          </span>
+        )}
+        {period && windows && (
+          <KpiChange
+            value={value}
+            base={aggregateValues(within(windows.previous), aggregate)}
+            versus={`vs last ${period}`}
+            higherIsBetter={higherIsBetter}
+            format={options.value?.format}
+            title={`This ${period} so far, compared with the same days of the previous ${period} (from ${windows.previous[0]}).`}
+          />
+        )}
+        {target !== undefined && (
+          <KpiChange
+            value={value}
+            base={target}
+            versus="vs target"
+            higherIsBetter={higherIsBetter}
+            format={options.value?.format}
+          />
+        )}
+      </div>
+      {dates && (
+        <KpiTrend
+          dates={dates}
+          values={values}
+          aggregate={aggregate}
+          start={windows?.current[0]}
+          end={windows?.current[1]}
           format={options.value?.format}
-          title={`This ${period} so far, compared with the same days of the previous ${period} (from ${windows.previous[0]}).`}
-        />
-      )}
-      {target !== undefined && (
-        <KpiChange
-          value={value}
-          base={target}
-          versus="vs target"
-          higherIsBetter={higherIsBetter}
-          format={options.value?.format}
+          label={widget.title || options.label?.text || field}
         />
       )}
     </div>
@@ -331,14 +347,7 @@ interface TableOptions {
   colorScales?: Record<string, ColorScale>;
 }
 
-/** Text colour readable on a #rrggbb background: whichever of white or dark text has more WCAG contrast (crossover near luminance 0.2). */
-export function textOn(background: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = Number.parseInt(background.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) < 0.2 ? "#ffffff" : "#1d2026";
-}
+export { textOn };
 
 function numericRange(values: readonly unknown[] | undefined) {
   let min = Number.POSITIVE_INFINITY;
@@ -352,9 +361,49 @@ function numericRange(values: readonly unknown[] | undefined) {
   return { min, max };
 }
 
-export const TableRenderer: WidgetRenderer = ({ widget, frame, theme, variables, setVariable }) => {
+type TableSort = { column: string; direction: "asc" | "desc" } | undefined;
+
+/** Stable, local ordering for a rendered table. It never changes the dataset or its transforms. */
+function sortedRows(frame: DataFrame | undefined, sort: TableSort): number[] {
+  if (!frame || !sort) return [];
+  const rows = Array.from({ length: frame.rowCount }, (_, index) => index);
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const factor = sort.direction === "asc" ? 1 : -1;
+  return rows.sort((left, right) => {
+    const a = frame.columns[sort.column]?.[left];
+    const b = frame.columns[sort.column]?.[right];
+    // Empty values follow real values in both directions, which makes scan order predictable.
+    if (a === null || a === undefined) return b === null || b === undefined ? left - right : 1;
+    if (b === null || b === undefined) return -1;
+    const compared =
+      typeof a === "number" && typeof b === "number"
+        ? a - b
+        : collator.compare(valueText(a), valueText(b));
+    return compared === 0 ? left - right : compared * factor;
+  });
+}
+
+function SortMark({ direction }: { direction: "asc" | "desc" | undefined }) {
+  return (
+    <svg className="tauler-sort-mark" aria-hidden="true" viewBox="0 0 12 12">
+      <path className={direction === "asc" ? "tauler-sort-active" : undefined} d="m3 5 3-3 3 3" />
+      <path className={direction === "desc" ? "tauler-sort-active" : undefined} d="m3 7 3 3 3-3" />
+    </svg>
+  );
+}
+
+export const TableRenderer = ({
+  widget,
+  frame,
+  theme,
+  variables,
+  setVariable,
+  sortable = true,
+}: WidgetRendererProps & { sortable?: boolean }) => {
   const options = (widget.options ?? {}) as TableOptions;
   const shown = Math.min(frame?.rowCount ?? 0, options.maxRows ?? TABLE_DEFAULT_MAX_ROWS);
+  const [sort, setSort] = useState<TableSort>();
+  const ordered = useMemo(() => sortedRows(frame, sort), [frame, sort]);
   const rows = useRowWindow(shown);
   if (!frame) return null;
   const click = widget.interactions?.click;
@@ -366,6 +415,15 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, theme, variables,
     Object.keys(options.colorScales ?? {}).map((c) => [c, numericRange(frame.columns[c])]),
   );
   const columns = options.columns ?? frame.fields.map((f) => f.name);
+  const toggleSort = (column: string) => {
+    setSort((current) =>
+      current?.column !== column
+        ? { column, direction: "asc" }
+        : current.direction === "asc"
+          ? { column, direction: "desc" }
+          : undefined,
+    );
+  };
   // Keeps the scroll height of the rows not rendered.
   const spacer = (height: number) =>
     height > 0 && (
@@ -401,8 +459,33 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, theme, variables,
                 scope="col"
                 className={numeric.has(c) ? "tauler-num" : undefined}
                 style={headerStyle}
+                aria-sort={
+                  !sortable
+                    ? undefined
+                    : sort?.column === c
+                      ? sort.direction === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                }
               >
-                {c}
+                {sortable ? (
+                  <button
+                    type="button"
+                    className="tauler-sort-button"
+                    aria-label={
+                      sort?.column === c && sort.direction === "desc"
+                        ? `Restore source order for ${c}`
+                        : `Sort ${c} ${sort?.column === c ? "descending" : "ascending"}`
+                    }
+                    onClick={() => toggleSort(c)}
+                  >
+                    <span>{c}</span>
+                    <SortMark direction={sort?.column === c ? sort.direction : undefined} />
+                  </button>
+                ) : (
+                  c
+                )}
               </th>
             ))}
           </tr>
@@ -410,7 +493,8 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, theme, variables,
         <tbody>
           {spacer(rows.before)}
           {Array.from({ length: rows.end - rows.start }, (_, i) => {
-            const row = rows.start + i;
+            const sortedRow = rows.start + i;
+            const row = ordered[sortedRow] ?? sortedRow;
             const key = clickColumn ? (frame.columns[clickColumn]?.[row] as JsonValue) : undefined;
             const select =
               click && clickColumn && setVariable && key !== undefined
@@ -420,9 +504,9 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, theme, variables,
             return (
               <tr
                 key={row}
-                aria-rowindex={rows.virtual ? row + 2 : undefined}
+                aria-rowindex={rows.virtual ? sortedRow + 2 : undefined}
                 className={
-                  [select && "tauler-clickable", row % 2 === 1 && "tauler-stripe"]
+                  [select && "tauler-clickable", sortedRow % 2 === 1 && "tauler-stripe"]
                     .filter(Boolean)
                     .join(" ") || undefined
                 }

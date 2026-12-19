@@ -29,6 +29,8 @@ export interface DashboardViewerProps {
   /** Overrides the document's theme mode. */
   theme?: "light" | "dark" | "system";
   className?: string;
+  /** Offer a larger view of individual charts and tables. Defaults to true. */
+  enableFocus?: boolean;
   /** Current page id (controlled). Default: the first page, then user-chosen. */
   page?: string;
   onPageChange?: (page: string) => void;
@@ -188,6 +190,7 @@ export function DashboardViewer({
   renderers = builtinRenderers,
   theme: themeOverride,
   className,
+  enableFocus = true,
   page: pageProp,
   onPageChange,
   ...variableProps
@@ -208,6 +211,7 @@ export function DashboardViewer({
           return (
             <WidgetFrame
               key={item.widgetId}
+              enableFocus={enableFocus}
               item={item}
               content={{
                 id: item.widgetId,

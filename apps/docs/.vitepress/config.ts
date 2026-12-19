@@ -1,6 +1,6 @@
 import { defineConfig } from "vitepress";
 
-const repo = "https://github.com/josep-audenis/tauler";
+import { demo, docs, repository as repo, sections } from "../../../docs/brand/navigation.js";
 
 // Served by Cloudflare Pages (project "tauler", builds `main`) at https://tauler.josepaudenis.com; the playground
 // (Tauler Studio) is built into /playground/ next to it by `pnpm build:site`.
@@ -9,23 +9,41 @@ export default defineConfig({
   description: "The open-source dashboard framework for humans and AI agents.",
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/logo.svg" }]],
   cleanUrls: true,
+  vite: {
+    resolve: { conditions: ["@tauler/source", "module", "browser", "development|production"] },
+    server: { proxy: { "/playground/": "http://127.0.0.1:5177" } },
+  },
   lastUpdated: false,
   themeConfig: {
-    logo: "/logo.svg",
+    logo: {
+      light: { src: "/tauler.svg", alt: "Tauler" },
+      dark: { src: "/tauler-dark.svg", alt: "Tauler" },
+    },
+    siteTitle: false,
     nav: [
-      { text: "Guide", link: "/guide/getting-started" },
-      { text: "Playground", link: "/playground/", target: "_self" },
-      { text: "Roadmap", link: `${repo}/blob/main/ROADMAP.md` },
+      ...sections,
+      { text: "Docs", link: docs, activeMatch: "^/guide/" },
+      { text: "Demo", link: demo, target: "_self" },
     ],
     sidebar: [
       {
-        text: "Guide",
+        text: "Essentials",
         items: [
-          { text: "Getting started", link: "/guide/getting-started" },
+          { text: "Getting started", link: docs },
           { text: "Dashboard documents", link: "/guide/documents" },
-          { text: "Data, transforms and expressions", link: "/guide/data" },
+          { text: "Data and transforms", link: "/guide/data" },
+        ],
+      },
+      {
+        text: "Integrations",
+        items: [
           { text: "Gateway", link: "/guide/gateway" },
           { text: "CLI and MCP for agents", link: "/guide/agents" },
+        ],
+      },
+      {
+        text: "Deployment",
+        items: [
           { text: "Security", link: "/guide/security" },
           { text: "Performance", link: "/guide/performance" },
         ],
@@ -33,7 +51,7 @@ export default defineConfig({
     ],
     socialLinks: [{ icon: "github", link: repo }],
     editLink: { pattern: `${repo}/edit/main/apps/docs/:path` },
-    footer: { message: "MIT licensed. Early development (v0.1, unreleased)." },
+    footer: { message: "Tauler is open source under the MIT license." },
     search: { provider: "local" },
   },
 });

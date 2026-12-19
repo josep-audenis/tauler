@@ -28,14 +28,14 @@ export function suggestEncoding(
   const used = new Set<string>();
   const encoding: Record<string, EncodingChannel> = {};
   for (const [channel, spec] of Object.entries(def.channels)) {
-    if (!spec.required) continue;
+    if (!spec.required && !(def.type === "kpi" && channel === "date")) continue;
     const accepts = spec.accepts ?? ["nominal", "ordinal", "quantitative", "temporal"];
     const candidates = frame.fields.filter(
       (f) => !used.has(f.name) && accepts.includes(encodingTypeOf(f.type)),
     );
     // Lines and scatters read time on x; bars and pies compare categories.
     const preferred =
-      channel === "x" && (def.type === "line-chart" || def.type === "scatter-chart")
+      channel === "x" && ["line-chart", "area-chart", "scatter-chart"].includes(def.type)
         ? "temporal"
         : channel === "x" || channel === "category"
           ? "nominal"
@@ -47,7 +47,41 @@ export function suggestEncoding(
       encoding[channel] = { field: pick.name };
     }
   }
+  const x = encoding.x?.field;
+  if (
+    x &&
+    def.channels.series &&
+    (def.type === "line-chart" || def.type === "area-chart") &&
+    frame.fields.some((f) => f.name === x && encodingTypeOf(f.type) === "temporal")
+  ) {
+    const group = frame.fields.find(
+      (f) => !used.has(f.name) && f.type === "string" && separatesDates(frame, x, f.name),
+    );
+    if (group) encoding.series = { field: group.name };
+  }
   return encoding;
+}
+
+// A complete breakdown like month × region needs separate lines to avoid connecting
+// multiple values at the same instant. Leave sparse or ambiguous datasets alone.
+function separatesDates(frame: DataFrame, x: string, category: string) {
+  const groups = new Map<string, Set<unknown>>();
+  const dates = new Set<unknown>();
+  for (let i = 0; i < frame.rowCount; i++) {
+    const name = frame.columns[category]?.[i];
+    const date = frame.columns[x]?.[i];
+    if (typeof name !== "string" || !name || typeof date !== "string") return false;
+    let seen = groups.get(name);
+    if (!seen) {
+      seen = new Set();
+      groups.set(name, seen);
+      if (groups.size > 6) return false;
+    }
+    if (seen.has(date)) return false;
+    seen.add(date);
+    dates.add(date);
+  }
+  return groups.size > 1 && dates.size > 1 && groups.size * dates.size === frame.rowCount;
 }
 
 type FieldInfo = NonNullable<DashboardDocument["datasets"][string]["fieldInfo"]>;

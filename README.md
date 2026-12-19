@@ -17,7 +17,9 @@
 </p>
 
 <p align="center">
-  <a href="https://tauler.josepaudenis.com">Docs</a> ·
+  <a href="https://tauler.josepaudenis.com">Overview</a> ·
+  <a href="https://tauler.josepaudenis.com/guide/getting-started">Docs</a> ·
+  <a href="https://tauler.josepaudenis.com/playground/?demo">Demo</a> ·
   <a href="https://tauler.josepaudenis.com/playground/">Playground</a> ·
   <a href="#quick-start-from-source">Quick start</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·

@@ -42,6 +42,12 @@ export interface DashboardEditorProps {
   toolbar?: ReactNode;
   /** Shown at the start of the toolbar. */
   brand?: ReactNode;
+  /** Replaces the standard empty-canvas message. The optional callback adds a visual when allowed. */
+  emptyCanvas?: ReactNode | ((add: ((type: string) => void) | undefined) => ReactNode);
+  /** Renders a visual's palette label while retaining its accessible name. */
+  renderVisualLabel?: (type: string, displayName: string) => ReactNode;
+  /** Lets hosts reveal the canvas when the data panel opens a dataset preview. */
+  onDatasetOpen?: (id: string) => void;
   className?: string;
 }
 
@@ -62,6 +68,9 @@ export function DashboardEditor({
   permissions = {},
   toolbar,
   brand,
+  emptyCanvas,
+  renderVisualLabel,
+  onDatasetOpen,
   className,
 }: DashboardEditorProps) {
   const doc = useDashboardDocument(dashboard);
@@ -117,6 +126,11 @@ export function DashboardEditor({
     run,
     page,
   };
+  const addVisualToPage = (type: string) => addVisual(visualContext, type);
+  const canvasEmpty =
+    typeof emptyCanvas === "function"
+      ? emptyCanvas(can.addWidgets ? addVisualToPage : undefined)
+      : emptyCanvas;
 
   // Selection may point at a widget removed by undo, an import or another client.
   useEffect(() => {
@@ -166,6 +180,7 @@ export function DashboardEditor({
         <span className="tauler-spacer" />
         <button
           type="button"
+          className="tauler-undo"
           disabled={!dashboard.canUndo}
           onClick={() => setStatus(dashboard.undo() ? "Undo" : "")}
           title="Undo (Ctrl+Z)"
@@ -174,13 +189,19 @@ export function DashboardEditor({
         </button>
         <button
           type="button"
+          className="tauler-redo"
           disabled={!dashboard.canRedo}
           onClick={() => setStatus(dashboard.redo() ? "Redo" : "")}
           title="Redo (Ctrl+Y)"
         >
           Redo
         </button>
-        <button type="button" aria-pressed={preview} onClick={() => setPreview((p) => !p)}>
+        <button
+          type="button"
+          className="tauler-toggle-preview"
+          aria-pressed={preview}
+          onClick={() => setPreview((p) => !p)}
+        >
           {preview ? "Edit" : "Preview"}
         </button>
         {toolbar}
@@ -207,12 +228,16 @@ export function DashboardEditor({
             selected={selected}
             onSelect={setSelected}
             activeDataset={activeDataset}
-            onActiveDataset={setActiveDataset}
+            onActiveDataset={(id) => {
+              setActiveDataset(id);
+              if (id !== null) onDatasetOpen?.(id);
+            }}
             run={run}
             setStatus={setStatus}
             can={{ addWidgets: can.addWidgets, editData: can.editData }}
             page={page}
-            addVisual={(type) => addVisual(visualContext, type)}
+            addVisual={addVisualToPage}
+            renderVisualLabel={renderVisualLabel}
           />
           <main className="tauler-editor-main">
             <PageBar doc={doc} page={page} onSelect={setPage} run={run} editable={can.editLayout} />
@@ -236,6 +261,7 @@ export function DashboardEditor({
                   add: can.addWidgets,
                 }}
                 onDropVisual={(type, at) => addVisual(visualContext, type, at)}
+                emptyCanvas={canvasEmpty}
               />
             </div>
             {activeDataset && (

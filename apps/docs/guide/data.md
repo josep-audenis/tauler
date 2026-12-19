@@ -1,4 +1,6 @@
-# Data, transforms and expressions
+# Data, transforms and *expressions*
+
+Start with a source, shape its rows with transforms, then calculate new fields with expressions.
 
 ## Adapters keep native queries
 

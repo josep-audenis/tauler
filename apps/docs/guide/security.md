@@ -1,4 +1,4 @@
-# Security
+# *Security*
 
 Tauler is pre-release; no version is supported for production use yet. Report vulnerabilities
 privately through GitHub's "Report a vulnerability" on the

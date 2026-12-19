@@ -5,7 +5,7 @@ const CSV = ["region;revenue", "North;100", "North;50", "South;80", "West;20"].j
 test("report features: slicer, click filter and pages filter the right visuals", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/playground/");
   await page
     .getByTestId("import-data")
     .setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
@@ -81,7 +81,9 @@ test("report features: slicer, click filter and pages filter the right visuals",
   await slicer.getByRole("button", { name: "All" }).click();
   await expect(total).toHaveText("250");
 
-  // Click filter: a table row sets the same variable; the slicer reflects it.
+  // Sorting changes only the display order. Row clicks still set the original raw value.
+  await page.getByRole("button", { name: "Sort revenue ascending" }).click();
+  await expect(page.locator('[data-widget-id="rows"] tbody tr').first()).toContainText("West");
   await page.locator('[data-widget-id="rows"]').getByRole("cell", { name: "West" }).click();
   await expect(total).toHaveText("20");
   await expect(slicer.getByRole("button", { name: "West" })).toHaveAttribute(

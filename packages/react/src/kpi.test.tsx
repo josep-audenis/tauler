@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Widget } from "@tauler/core";
 import { fromRows } from "@tauler/data";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatNumber, KpiRenderer, periodWindows, resolveTheme, TableRenderer } from "./index.js";
 
@@ -91,4 +91,54 @@ describe("table column formats", () => {
     expect(cells[1]).toMatch(/25\s?%/);
     expect(digits(cells[2])).toMatch(/^1[.,]?500$/);
   });
+});
+
+function show(rows: { day: string; value: number }[]) {
+  return render(
+    <KpiRenderer
+      id="orders"
+      frame={fromRows(rows)}
+      theme={resolveTheme(undefined, false)}
+      widget={{
+        type: "kpi",
+        title: "Orders",
+        encoding: { value: { field: "value" }, date: { field: "day" } },
+      }}
+    />,
+  );
+}
+
+it("groups dates chronologically and inspects a bucket without changing the KPI", () => {
+  const root = show([
+    { day: "2026-02-01", value: 10 },
+    { day: "2026-01-01", value: 2 },
+    { day: "2026-01-01", value: 3 },
+  ]);
+  const slider = screen.getByRole("slider", { name: "Orders trend by date" });
+  expect(slider.getAttribute("aria-valuetext")).toBe("2026-02-01 · 10");
+  fireEvent.change(slider, { target: { value: "0" } });
+  expect(slider.getAttribute("aria-valuetext")).toBe("2026-01-01 · 5");
+  expect(root.container.querySelector(".tauler-kpi-value")?.textContent).toBe("15");
+  fireEvent.blur(slider);
+  expect(root.container.querySelector(".tauler-trend-tip")).toBeNull();
+});
+
+it("coarsens long histories by month using the KPI aggregation", () => {
+  const rows = Array.from({ length: 122 }, (_, i) => ({
+    day: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+    value: 1,
+  }));
+  show(rows);
+  const trend = screen.getByRole("slider");
+  expect(trend.getAttribute("max")).toBe("4");
+  expect(trend.getAttribute("aria-valuetext")).toBe("2026-05 · 2");
+});
+
+it("skips trends for single dates and invalid date strings", () => {
+  show([
+    { day: "2026-01-01", value: 3 },
+    { day: "missing", value: 2 },
+  ]);
+  expect(screen.queryByRole("slider")).toBeNull();
+  expect(screen.getByText("5")).toBeTruthy();
 });

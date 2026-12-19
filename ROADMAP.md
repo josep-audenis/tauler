@@ -52,7 +52,12 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   pane generated from each widget's JSON Schema, theme editor, dataset browser and data preview
   with query/transform editing, undo/redo, preview mode, permissions.
 - **`apps/studio`**: browser-only app: CSV/JSON import (files kept in IndexedDB, documents only
-  hold a `file:` connection ref), localStorage autosave, open/export/new.
+  hold a `file:` connection ref), localStorage autosave, open/export/new. Studio and the demo
+  share an illustrated visual picker and switchable editor panels on narrow screens.
+  Studio includes quick actions for importing data and adding the first visual on each page.
+- Built-in visuals share responsive styling, chart transitions with reduced motion support,
+  interactive date trends for KPIs and local table sorting. Viewer charts and grids expand
+  into a dialog that keeps the dashboard's active filters.
 - Playwright E2E for Workflow A (import CSV → chart → format → move → undo → export → reload →
   reopen) plus component tests for the editor.
 - **Gateway** (`@tauler/gateway`, [ADR-0008](docs/adr/0008-gateway.md)): Fastify service serving the
@@ -223,8 +228,11 @@ Done:
 
 - Release tooling: package metadata, Changesets versioning, a manual publish-only release
   workflow with npm trusted publishing (see CONTRIBUTING.md).
-- **Docs site** (`apps/docs`, VitePress) with the **playground** (Tauler Studio, browser-only) at
-  `/playground/`, built by `pnpm build:site` and deployed by Cloudflare Pages at
+- **Product site** (`apps/docs`, VitePress) with ten visual examples and their JSON, linked
+  filters, illustrated CSV, PostgreSQL and MongoDB examples, a local preview / apply / undo
+  cycle, searchable guides and a sample dashboard with filterable monthly trends at
+  `/playground/?demo` that runs independently of the Studio
+  playground's autosave at `/playground/`. Built by `pnpm build:site` and deployed by Cloudflare Pages at
   [tauler.josepaudenis.com](https://tauler.josepaudenis.com).
 - **Gateway Docker image** (`docker/gateway.Dockerfile`): non-root, read-only config mount,
   health check; CI builds it and checks health, auth and the user.

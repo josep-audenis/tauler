@@ -8,7 +8,14 @@ import {
   type VariableValues,
   type WidgetRegistry,
 } from "@tauler/core";
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { dashboardRootProps } from "../DashboardViewer.js";
 import type { ResolvedTheme } from "../format.js";
 import type { WidgetRenderers } from "../renderers.js";
@@ -45,6 +52,8 @@ export interface CanvasProps {
   setVariable?: (id: string, value: JsonValue) => void;
   /** A visual type dropped from the palette at a grid cell. */
   onDropVisual?: (type: string, at: { x: number; y: number }) => void;
+  /** Replaces the standard empty-canvas message. */
+  emptyCanvas?: ReactNode | undefined;
 }
 
 /** Grid metrics in pixels, read from the rendered grid so CSS stays the single source of truth. */
@@ -74,6 +83,7 @@ export function Canvas({
   variables,
   setVariable,
   onDropVisual,
+  emptyCanvas,
 }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -244,7 +254,9 @@ export function Canvas({
         );
       })}
       {items.length === 0 && (
-        <p className="tauler-canvas-empty">Add a visual from the left panel to start.</p>
+        <div className="tauler-canvas-empty">
+          {emptyCanvas ?? "Add a visual from the left panel to start."}
+        </div>
       )}
     </div>
   );

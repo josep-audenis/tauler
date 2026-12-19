@@ -17,6 +17,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @tauler/studio dev",
+    "dev:site": "pnpm --parallel --filter @tauler/docs --filter @tauler/studio run dev:site",
     "build": "pnpm -r build",
     "build:site": "pnpm --filter \"@tauler/docs\" build && pnpm --filter @tauler/studio exec vite build --base /playground/ --outDir ../docs/.vitepress/dist/playground --emptyOutDir",
     "typecheck": "pnpm -r typecheck",
