@@ -910,7 +910,7 @@ interface Box {
  * percentile_cont in SQL and QUARTILE.INC in spreadsheets do. Whiskers reach the furthest values
  * within 1.5 times the height of the box from it (Tukey); values beyond them are outliers.
  */
-export function boxes(widget: Widget, frame: DataFrame, labels: ValueLabels): Box[] {
+function boxes(widget: Widget, frame: DataFrame, labels: ValueLabels): Box[] {
   const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
   const groups = new Map<string, number[]>();
   (frame.columns[widget.encoding?.category?.field ?? ""] ?? []).forEach((category, i) => {
@@ -932,7 +932,10 @@ export function boxes(widget: Widget, frame: DataFrame, labels: ValueLabels): Bo
     };
     const [q1, median, q3] = [quantile(0.25), quantile(0.5), quantile(0.75)];
     const reach = 1.5 * (q3 - q1);
-    const inside = sorted.filter((v) => v >= q1 - reach && v <= q3 + reach);
+    // In decimals, a value exactly at the limit can come out just beyond it.
+    const slack = 1e-13 * Math.max(Math.abs(q1), Math.abs(q3));
+    const isInside = (v: number) => v >= q1 - reach - slack && v <= q3 + reach + slack;
+    const inside = sorted.filter(isInside);
     // With few values the furthest one inside may be within the box: the whisker then has no length.
     const low = Math.min(inside[0] ?? q1, q1);
     const high = Math.max(inside.at(-1) ?? q3, q3);
@@ -941,7 +944,7 @@ export function boxes(widget: Widget, frame: DataFrame, labels: ValueLabels): Bo
       spread: {
         count: sorted.length,
         ends: [low, q1, median, q3, high],
-        outliers: sorted.filter((v) => v < q1 - reach || v > q3 + reach),
+        outliers: sorted.filter((v) => !isInside(v)),
       },
     };
   });
@@ -967,7 +970,7 @@ export function boxPlotOption(
   const options = (widget.options ?? {}) as BoxPlotOptions;
   const all = boxes(widget, frame, theme.labels);
   const color = options.color ?? theme.palette[0] ?? "#3b6fd8";
-  const fill = scaleColor(0.25, { min: theme.surface, max: color }, { min: 0, max: 1 }) ?? color;
+  const fill = scaleColor(0.15, { min: theme.surface, max: color }, { min: 0, max: 1 }) ?? color;
   const format = (v: number) => formatNumber(v, options.yAxis?.format);
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
@@ -977,6 +980,9 @@ export function boxPlotOption(
         min = Math.min(min, v);
         max = Math.max(max, v);
       }
+  // Dots are told apart by their height on the axis, which the document can make shorter than the data.
+  const bottom = options.yAxis?.min ?? min;
+  const top = options.yAxis?.max ?? max;
   const items = all.map(({ name, spread }) => ({
     name,
     spread,
@@ -1042,8 +1048,9 @@ export function boxPlotOption(
         data: items.flatMap(({ spread, channels, opacity }, i) => {
           const drawn = new Map<number, number>();
           for (const v of spread?.outliers ?? []) {
+            if (v < bottom || v > top) continue;
             // The ends stay exact: lowest first below the box, highest last above it.
-            const step = Math.round(((v - min) / (max - min)) * OUTLIER_STEPS);
+            const step = Math.round(((v - bottom) / (top - bottom)) * OUTLIER_STEPS);
             if (!drawn.has(step) || v > (spread?.ends[4] ?? v)) drawn.set(step, v);
           }
           return [...drawn.values()].map((v) => ({

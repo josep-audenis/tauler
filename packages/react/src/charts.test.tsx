@@ -1557,6 +1557,23 @@ describe("box plot", () => {
     expect(dots([1, 2, 3, 4, 7])).toEqual([]);
     expect(ends([-9, -5, -5, -50])).toEqual([-19.25, -19.25, -7, -5, -5]);
     expect(dots([-9, -5, -5, -50])).toEqual([-50]);
+    // Below the box the same: -1 is at the limit of 2 - 1.5 × 2. Just beyond it is an outlier.
+    expect(ends([-1, 2, 3, 4, 5])).toEqual([-1, 2, 3, 4, 5]);
+    expect(dots([-1, 2, 3, 4, 5])).toEqual([]);
+    expect([dots([-1.01, 2, 3, 4, 5]), dots([1, 2, 3, 4, 7.01])]).toEqual([[-1.01], [7.01]]);
+    // The upper whisker does not end inside the box either.
+    expect(ends([9, 5, 5, 50])).toEqual([5, 5, 7, 19.25, 19.25]);
+  });
+
+  it("keeps a decimal value exactly at the limit inside", () => {
+    for (const all of [
+      [0, 1.3, 2.6, 3.9, 7.8],
+      [0.1, 0.3, 0.5, 0.7, 1.3],
+      [-7.8, -3.9, -2.6, -1.3, 0],
+    ]) {
+      expect(dots(all)).toEqual([]);
+      expect(ends(all)).toEqual(all);
+    }
   });
 
   it("draws a flat box for one value or equal ones", () => {
@@ -1607,6 +1624,40 @@ describe("box plot", () => {
     for (const [i, v] of heights.slice(1).entries()) expect(v - (heights[i] ?? 0)).toBeLessThan(3);
   });
 
+  it("tells dots apart on the axis chosen, not over a far value beyond it", () => {
+    const high = Array.from({ length: 100 }, (_, i) => 30 + i);
+    const low = Array.from({ length: 50 }, (_, i) => -30 - i);
+    const middle = Array.from({ length: 1000 }, (_, i) => i % 10);
+    const rows = rowsOf({ a: [...middle, ...high, ...low, 100_000] });
+    const yAxis = { min: -100, max: 150 };
+    const drawn = build(rows, { yAxis }).series[1].data.map((d) => d.value[1] as number);
+    expect(drawn.length).toBeGreaterThan(100);
+    expect(drawn.length).toBeLessThanOrEqual(201);
+    expect([Math.min(...drawn), Math.max(...drawn)]).toEqual([-79, 129]);
+  });
+
+  it("names each number of the tooltip and fills the box so that its median shows", () => {
+    const [box, outliers] = build(rowsOf({ a: [1, 2, 3, 4, 100] }), { color: "#0000aa" }).series;
+    const { dimensions, encode, itemStyle } = box as unknown as {
+      dimensions: (string | { name: string })[];
+      encode: { tooltip: number[] };
+      itemStyle: { color: string; borderColor: string };
+    };
+    const names = dimensions.map((d) => (typeof d === "string" ? d : d.name));
+    expect(encode.tooltip.map((i) => [names[i], box.data[0]?.value[i]])).toEqual([
+      ["Upper whisker", 4],
+      ["Upper quartile", 4],
+      ["Median", 3],
+      ["Lower quartile", 2],
+      ["Lower whisker", 1],
+      ["Outliers", `${num(1)} (${num(100)})`],
+      ["Rows", num(5)],
+    ]);
+    expect(itemStyle.borderColor).toBe("#0000aa");
+    expect(itemStyle.color).not.toBe("#0000aa");
+    expect(outliers).toMatchObject({ tooltip: { show: false } });
+  });
+
   it("draws boxes and dots", () => {
     const option = boxPlotOption(
       { ...plot, options: { color: "#0000aa" } },
@@ -1627,8 +1678,10 @@ describe("box plot", () => {
     act(() => chart.onClick?.({ data: option().series[1].data[0] }));
     expect(picked.at(-1)).toBe("a");
     expect(option().series[0].data.map((d) => d.itemStyle.opacity)).toEqual([1, DIMMED]);
+    expect(option().series[1].data.map((d) => d.itemStyle.opacity)).toEqual([1]);
     act(() => chart.onClick?.({ data: option().series[0].data[1] }));
     expect(picked.at(-1)).toBe("b");
+    expect(option().series[1].data.map((d) => d.itemStyle.opacity)).toEqual([DIMMED]);
   });
 
   it("counts rows without a number, and says so when there is nothing to draw", async () => {
