@@ -54,7 +54,7 @@ export const CATEGORICAL = [
 export interface ResolvedTheme {
   dark: boolean;
   palette: string[];
-  /** Widget background. */
+  /** Opaque widget background, for outlines that keep text and marks apart. */
   surface: string;
   text: string;
   mutedText: string;
@@ -67,7 +67,12 @@ export function resolveTheme(theme: Theme | undefined, dark: boolean): ResolvedT
   return {
     dark,
     palette: theme?.palette ?? CATEGORICAL,
-    surface: theme?.surface ?? (dark ? "#181b20" : "#ffffff"),
+    surface:
+      theme?.surface && theme.surface !== "transparent"
+        ? theme.surface
+        : dark
+          ? "#181b20"
+          : "#ffffff",
     text: theme?.text ?? (dark ? "#e6e8eb" : "#1d2026"),
     mutedText: theme?.mutedText ?? (dark ? "#9097a3" : "#6b7180"),
     gridline: dark ? "#2a2e36" : "#e8eaee",

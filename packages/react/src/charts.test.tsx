@@ -28,7 +28,8 @@ afterEach(cleanup);
 
 const light = resolveTheme({ mode: "light", labels: { empty: "(None)", true: "Yes" } }, false);
 
-/** As the reader's locale writes it. */
+/** Numbers as the reader's locale writes them. */
+const num = (v: number) => formatNumber(v);
 const percent = (v: number) => formatNumber(v, { style: "percent", decimals: 1 });
 
 /** The SVG ECharts draws for an option: proves the chart type is registered and labels appear. */
@@ -124,20 +125,20 @@ describe("funnel chart", () => {
       ["Paid", 15],
     ]);
     expect(labels(option)).toEqual([
-      "Lead: 100",
-      `Won: 30 (${percent(0.3)})`,
-      `Paid: 15 (${percent(0.5)})`,
+      `Lead: ${num(100)}`,
+      `Won: ${num(30)} (${percent(0.3)})`,
+      `Paid: ${num(15)} (${percent(0.5)})`,
     ]);
     expect(option.tooltip.valueFormatter(15, 2)).toBe(
-      `15 · ${percent(0.5)} of previous · ${percent(0.15)} of first`,
+      `${num(15)} · ${percent(0.5)} of previous · ${percent(0.15)} of first`,
     );
-    expect(draw(option)).toContain("Lead: 100");
+    expect(draw(option)).toContain(`Lead: ${num(100)}`);
   });
 
   it("offers one kind of label at a time", () => {
     const content = (c: string) => labels(build(deals, { labels: { content: c } }));
     expect(content("category")).toEqual(["Lead", "Won", "Paid"]);
-    expect(content("value")).toEqual(["100", "30", "15"]);
+    expect(content("value")).toEqual([num(100), num(30), num(15)]);
     expect(content("percent")).toEqual(["", percent(0.3), percent(0.5)]);
   });
 
@@ -148,7 +149,12 @@ describe("funnel chart", () => {
       { stage: "Won", deals: null },
       { stage: "Paid", deals: 5 },
     ]);
-    expect(labels(option)).toEqual(["(None): 0", "Yes: 10", "Won: —", "Paid: 5"]);
+    expect(labels(option)).toEqual([
+      `(None): ${num(0)}`,
+      `Yes: ${num(10)}`,
+      "Won: —",
+      `Paid: ${num(5)}`,
+    ]);
     expect(draw(option)).toContain("Won: —");
   });
 
@@ -179,16 +185,12 @@ describe("funnel chart", () => {
     expect(series[0].data.map((d) => d.itemStyle.opacity)).toEqual([undefined, DIMMED]);
   });
 
-  it("outlines labels in the widget's background, whatever the theme", () => {
+  it("outlines labels in the theme's widget background", () => {
     const custom = resolveTheme({ mode: "light", surface: "#14213d", text: "#ffffff" }, false);
     const svg = draw(funnelOption(funnel, fromRows(deals), custom));
     expect(svg).toMatch(/fill="#ffffff"[^>]*stroke="#14213d"/);
-    const own = funnelOption(
-      { ...funnel, style: { background: "#000000" } },
-      fromRows(deals),
-      light,
-    );
-    expect(draw(own)).toContain('stroke="#000000"');
+    const clear = resolveTheme({ mode: "dark", surface: "transparent" }, true);
+    expect(draw(funnelOption(funnel, fromRows(deals), clear))).toMatch(/stroke="#181b20"/);
   });
 
   it("says so when there is no data or a field is missing", async () => {
