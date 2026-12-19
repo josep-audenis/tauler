@@ -435,8 +435,8 @@ const PIE_LABELS = {
   "category-percent": "{b}: {d}%",
 };
 
-/** Default widget background, for outlines that separate marks and text from each other. */
-const surface = (theme: ResolvedTheme) => (theme.dark ? "#181b20" : "#ffffff");
+/** The widget's background, for outlines that separate marks and text from each other. */
+const surface = (widget: Widget, theme: ResolvedTheme) => widget.style?.background ?? theme.surface;
 
 /** Sum of `value` per `category` label, in order of appearance; null when none of its values is a number. */
 function categorySums(widget: Widget, frame: DataFrame, labels: ValueLabels) {
@@ -492,7 +492,7 @@ export function pieOption(
           formatter: PIE_LABELS[options.labels?.content ?? "category-percent"],
           color: theme.text,
         },
-        itemStyle: { borderColor: surface(theme), borderWidth: 1 },
+        itemStyle: { borderColor: surface(widget, theme), borderWidth: 1 },
       },
     ],
   };
@@ -561,7 +561,7 @@ export function funnelOption(
           position: "inside",
           // Narrow stages leave part of the text on the widget's background: outline it.
           color: theme.text,
-          textBorderColor: surface(theme),
+          textBorderColor: surface(widget, theme),
           textBorderWidth: 3,
           formatter: ({ dataIndex }: { dataIndex: number }) => {
             const [name = "", value] = stages[dataIndex] ?? [];

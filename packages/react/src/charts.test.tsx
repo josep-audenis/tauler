@@ -1,10 +1,21 @@
 // @vitest-environment jsdom
 import { builtinWidgets, createDashboard, validateWidgetConfig, type Widget } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ChartClick } from "./EChart.js";
 import { createChart } from "./echartsRuntime.js";
-import { DashboardViewer, DIMMED, funnelOption, resolveTheme } from "./index.js";
+import { DashboardViewer, DIMMED, formatNumber, funnelOption, resolveTheme } from "./index.js";
+
+/** Props of the last chart rendered: jsdom has no layout, so tests call its click handler. */
+const chart: { option?: Record<string, unknown>; onClick?: ((p: ChartClick) => void) | undefined } =
+  {};
+vi.mock("./EChart.js", () => ({
+  EChart: (props: typeof chart) => {
+    Object.assign(chart, props);
+    return <p>chart</p>;
+  },
+}));
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -17,27 +28,32 @@ afterEach(cleanup);
 
 const light = resolveTheme({ mode: "light", labels: { empty: "(None)", true: "Yes" } }, false);
 
+/** As the reader's locale writes it. */
+const percent = (v: number) => formatNumber(v, { style: "percent", decimals: 1 });
+
 /** The SVG ECharts draws for an option: proves the chart type is registered and labels appear. */
 function draw(option: Record<string, unknown>): string {
-  const chart = createChart(null, undefined, {
+  const drawn = createChart(null, undefined, {
     renderer: "svg",
     ssr: true,
     width: 600,
     height: 400,
   });
-  chart.setOption(option);
-  const svg = chart.renderToSVGString();
-  chart.dispose();
+  drawn.setOption(option);
+  const svg = drawn.renderToSVGString();
+  drawn.dispose();
   return svg;
 }
 
 /** Render one widget over `rows` in the viewer, `empty` to filter every row out. */
-function view(widget: Widget, rows: Record<string, unknown>[], empty = false) {
+function view(widget: Widget, rows: Record<string, unknown>[], empty = false, click?: string) {
   const transforms = empty ? [{ type: "limit", count: 0 }] : [];
   const dash = createDashboard();
   const res = dash.transaction([
     { type: "source.add", payload: { id: "mem", adapter: "memory", connectionRef: "main" } },
     { type: "dataset.add", payload: { id: "d", source: "mem", query: { table: "t" }, transforms } },
+    { type: "theme.update", payload: { labels: { true: "Yes" } } },
+    { type: "variable.add", payload: { id: "picked", type: click ?? "string" } },
     { type: "widget.add", payload: { id: "w", ...widget, dataset: "d" } },
   ]);
   if (!res.ok) throw new Error(JSON.stringify(res.errors));
@@ -45,7 +61,15 @@ function view(widget: Widget, rows: Record<string, unknown>[], empty = false) {
     adapters: [memoryAdapter],
     connections: () => ({ tables: { t: rows } }),
   });
-  render(<DashboardViewer document={dash.document} provider={provider} />);
+  const picked: unknown[] = [];
+  render(
+    <DashboardViewer
+      document={dash.document}
+      provider={provider}
+      onVariablesChange={(v) => picked.push(v.picked)}
+    />,
+  );
+  return picked;
 }
 
 describe("funnel chart", () => {
@@ -101,11 +125,11 @@ describe("funnel chart", () => {
     ]);
     expect(labels(option)).toEqual([
       "Lead: 100",
-      expect.stringMatching(/^Won: 30 \(30[.,]0\s?%\)$/),
-      expect.stringMatching(/^Paid: 15 \(50[.,]0\s?%\)$/),
+      `Won: 30 (${percent(0.3)})`,
+      `Paid: 15 (${percent(0.5)})`,
     ]);
-    expect(option.tooltip.valueFormatter(15, 2)).toMatch(
-      /^15 · 50[.,]0\s?% of previous · 15[.,]0\s?% of first$/,
+    expect(option.tooltip.valueFormatter(15, 2)).toBe(
+      `15 · ${percent(0.5)} of previous · ${percent(0.15)} of first`,
     );
     expect(draw(option)).toContain("Lead: 100");
   });
@@ -114,11 +138,7 @@ describe("funnel chart", () => {
     const content = (c: string) => labels(build(deals, { labels: { content: c } }));
     expect(content("category")).toEqual(["Lead", "Won", "Paid"]);
     expect(content("value")).toEqual(["100", "30", "15"]);
-    expect(content("percent")).toEqual([
-      "",
-      expect.stringMatching(/^30[.,]0\s?%$/),
-      expect.stringMatching(/^50[.,]0\s?%$/),
-    ]);
+    expect(content("percent")).toEqual(["", percent(0.3), percent(0.5)]);
   });
 
   it("shows empty categories and stages without a number, with no made-up percentages", () => {
@@ -139,6 +159,36 @@ describe("funnel chart", () => {
       { color: "#ff0000" },
       { color: light.palette[2], opacity: DIMMED },
     ]);
+  });
+
+  it("sets the raw value of a clicked stage, not its label, and dims the rest", async () => {
+    const rows = [
+      { stage: true, deals: 10 },
+      { stage: false, deals: 5 },
+    ];
+    const picked = view(
+      { ...funnel, interactions: { click: { variable: "picked", channel: "category" } } },
+      rows,
+      false,
+      "boolean",
+    );
+    await screen.findByText("chart");
+    act(() => chart.onClick?.({ name: "Yes" }));
+    expect(picked.at(-1)).toBe(true);
+    const { series } = chart.option as ReturnType<typeof build>;
+    expect(series[0].data.map((d) => d.itemStyle.opacity)).toEqual([undefined, DIMMED]);
+  });
+
+  it("outlines labels in the widget's background, whatever the theme", () => {
+    const custom = resolveTheme({ mode: "light", surface: "#14213d", text: "#ffffff" }, false);
+    const svg = draw(funnelOption(funnel, fromRows(deals), custom));
+    expect(svg).toMatch(/fill="#ffffff"[^>]*stroke="#14213d"/);
+    const own = funnelOption(
+      { ...funnel, style: { background: "#000000" } },
+      fromRows(deals),
+      light,
+    );
+    expect(draw(own)).toContain('stroke="#000000"');
   });
 
   it("says so when there is no data or a field is missing", async () => {
