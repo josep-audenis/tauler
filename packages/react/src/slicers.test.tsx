@@ -120,4 +120,16 @@ describe("relativeRange", () => {
     expect(relativeRange("last-12-months", today)[0]).toBe("2025-05-16");
     expect(relativeRange("last-7-days", new Date(2026, 2, 3))[0]).toBe("2026-02-25");
   });
+
+  it("covers whole past periods, the current quarter and the days ahead", () => {
+    expect(relativeRange("last-month", today)).toEqual(["2026-04-01", "2026-04-30"]);
+    expect(relativeRange("last-quarter", today)).toEqual(["2026-01-01", "2026-03-31"]);
+    expect(relativeRange("last-year", today)).toEqual(["2025-01-01", "2025-12-31"]);
+    expect(relativeRange("this-quarter", today)).toEqual(["2026-04-01", "2026-06-30"]);
+    expect(relativeRange("next-30-days", today)).toEqual(["2026-05-15", "2026-06-13"]);
+    expect(relativeRange("next-90-days", today)).toEqual(["2026-05-15", "2026-08-12"]);
+    const january = new Date(2026, 0, 31);
+    expect(relativeRange("last-month", january)).toEqual(["2025-12-01", "2025-12-31"]);
+    expect(relativeRange("last-quarter", january)).toEqual(["2025-10-01", "2025-12-31"]);
+  });
 });

@@ -693,10 +693,16 @@ interface SlicerOptions {
 export const DATE_PRESETS = {
   "last-7-days": "Last 7 days",
   "last-30-days": "Last 30 days",
-  "month-to-date": "This month",
+  "month-to-date": "Month to date",
   "quarter-to-date": "Quarter to date",
   "year-to-date": "Year to date",
   "last-12-months": "Last 12 months",
+  "last-month": "Last month",
+  "last-quarter": "Last quarter",
+  "last-year": "Last year",
+  "this-quarter": "This quarter",
+  "next-30-days": "Next 30 days",
+  "next-90-days": "Next 90 days",
 } as const;
 
 export type DatePreset = keyof typeof DATE_PRESETS;
@@ -708,20 +714,29 @@ function isoDate(y: number, m: number, d: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** [from, to] for a relative period ending today (inclusive), in the viewer's local time. */
+/** [from, to], both inclusive, for a relative period in the viewer's local time. */
 export function relativeRange(preset: DatePreset, today = new Date()): [string, string] {
   const y = today.getFullYear();
   const m = today.getMonth();
   const d = today.getDate();
-  const from = {
-    "last-7-days": () => isoDate(y, m, d - 6),
-    "last-30-days": () => isoDate(y, m, d - 29),
-    "month-to-date": () => isoDate(y, m, 1),
-    "quarter-to-date": () => isoDate(y, m - (m % 3), 1),
-    "year-to-date": () => isoDate(y, 0, 1),
-    "last-12-months": () => isoDate(y - 1, m, d + 1),
-  }[preset]();
-  return [from, isoDate(y, m, d)];
+  const q = m - (m % 3);
+  const now = isoDate(y, m, d);
+  // Day 0 of a month is the last day of the month before it.
+  const ranges: Record<DatePreset, [string, string]> = {
+    "last-7-days": [isoDate(y, m, d - 6), now],
+    "last-30-days": [isoDate(y, m, d - 29), now],
+    "month-to-date": [isoDate(y, m, 1), now],
+    "quarter-to-date": [isoDate(y, q, 1), now],
+    "year-to-date": [isoDate(y, 0, 1), now],
+    "last-12-months": [isoDate(y - 1, m, d + 1), now],
+    "last-month": [isoDate(y, m - 1, 1), isoDate(y, m, 0)],
+    "last-quarter": [isoDate(y, q - 3, 1), isoDate(y, q, 0)],
+    "last-year": [isoDate(y - 1, 0, 1), isoDate(y - 1, 11, 31)],
+    "this-quarter": [isoDate(y, q, 1), isoDate(y, q + 3, 0)],
+    "next-30-days": [now, isoDate(y, m, d + 29)],
+    "next-90-days": [now, isoDate(y, m, d + 89)],
+  };
+  return ranges[preset];
 }
 
 /** Rows per distinct value, keyed like distinctValues. */

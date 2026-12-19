@@ -73,8 +73,9 @@ variable, and an empty date skips its filter:
 Dates compare as text, so the end is inclusive for date fields; for timestamps, filter on a
 calculated date field.
 
-With `"presets": true` the date range also offers relative periods: last 7 and 30 days, this
-month, quarter to date, year to date and the last 12 months. Each sets both dates from today's
+With `"presets": true` the date range also offers relative periods: last 7 and 30 days;
+month, quarter and year to date; last 12 months; last month, quarter and year; this quarter; and
+next 30 and 90 days. "Last" and "next" days include today. Each sets both dates from today's
 date when it is picked, in the viewer's time zone; the dates do not move on their own later.
 
 A **number range** (`style: "number-range"`) works the same way with two `number` variables and
