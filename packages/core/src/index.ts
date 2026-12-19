@@ -109,6 +109,7 @@ export {
   styleJsonSchema,
   tableWidget,
   textWidget,
+  timelineWidget,
   treemapWidget,
   validateWidgetConfig,
   validateWidgetFields,

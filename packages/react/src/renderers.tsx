@@ -17,9 +17,7 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import {
@@ -42,6 +40,9 @@ import { type ChartClick, EChart } from "./EChart.js";
 import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
 import { MapView } from "./MapView.js";
 import { builtinMaps, type LoadedMap, loadMap, type MapSources } from "./maps.js";
+import { useRowWindow } from "./rowWindow.js";
+import { TimelineView } from "./TimelineView.js";
+import { buildTimeline } from "./timeline.js";
 import { Problem } from "./widgetFrame.js";
 
 export interface WidgetRendererProps {
@@ -440,42 +441,6 @@ export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
 
 /** Rows rendered before "N more". shortcut: no virtualization; add it when tables need thousands of rows. */
 export const TABLE_DEFAULT_MAX_ROWS = 200;
-/** Tables with more rows than this render only the rows in view (plus OVERSCAN either side). */
-export const TABLE_VIRTUAL_FROM = 100;
-const OVERSCAN = 10;
-
-/**
- * Which rows of a scrolling table to render. Row height is measured from a rendered row, so
- * density and font size need no configuration; until measured it is estimated.
- */
-function useRowWindow(count: number) {
-  const ref = useRef<HTMLDivElement>(null);
-  const virtual = count > TABLE_VIRTUAL_FROM;
-  const [view, setView] = useState({ top: 0, height: 600, row: 28 });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!virtual || !el) return;
-    const update = () => {
-      const row = el.querySelector<HTMLElement>("tbody tr[aria-rowindex]")?.offsetHeight;
-      setView((v) => {
-        const next = { top: el.scrollTop, height: el.clientHeight || v.height, row: row || v.row };
-        return next.top === v.top && next.height === v.height && next.row === v.row ? v : next;
-      });
-    };
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => {
-      el.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [virtual]);
-  if (!virtual) return { ref, virtual, start: 0, end: count, before: 0, after: 0 };
-  const start = Math.max(0, Math.floor(view.top / view.row) - OVERSCAN);
-  const end = Math.min(count, Math.ceil((view.top + view.height) / view.row) + OVERSCAN);
-  return { ref, virtual, start, end, before: start * view.row, after: (count - end) * view.row };
-}
 
 interface TableOptions {
   columns?: string[];
@@ -628,6 +593,37 @@ export const TableRenderer: WidgetRenderer = ({ widget, frame, theme, variables,
       </table>
       {frame.rowCount > shown && <p className="tauler-more">{frame.rowCount - shown} more rows</p>}
     </div>
+  );
+};
+
+/** One bar per row between two dates. The document's order is kept: sort the dataset to change it. */
+export const TimelineRenderer: WidgetRenderer = (props) => {
+  const { widget, frame, theme, variables, setVariable } = props;
+  // The start of today: everything left of it has ended.
+  const today = new Date().setHours(0, 0, 0, 0);
+  const timeline = useMemo(
+    () => frame && buildTimeline(widget, frame, theme, today),
+    [widget, frame, theme, today],
+  );
+  if (!frame || !timeline || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const click = widget.interactions?.click;
+  const column = click && frame.columns[widget.encoding?.[click.channel]?.field ?? ""];
+  const current = click ? variables?.[click.variable] : undefined;
+  return (
+    <TimelineView
+      widget={widget}
+      timeline={timeline}
+      isSelected={column && !isUnset(current) ? (r) => isSelected(current, column[r]) : undefined}
+      onSelect={
+        column && setVariable
+          ? (row) =>
+              setVariable(
+                click.variable,
+                toggledValue(current, column[row] as JsonValue, Array.isArray(current)),
+              )
+          : undefined
+      }
+    />
   );
 };
 
@@ -1129,6 +1125,7 @@ export const builtinRenderers: WidgetRenderers = {
   heatmap: HeatmapRenderer,
   "radar-chart": RadarChartRenderer,
   ...mapRenderers(),
+  timeline: TimelineRenderer,
   kpi: KpiRenderer,
   table: TableRenderer,
   matrix: MatrixRenderer,

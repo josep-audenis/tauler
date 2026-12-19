@@ -3,11 +3,11 @@
 ## Bundle
 
 The viewer loads the chart library (ECharts) on demand, with the first chart, so pages that show
-only KPIs, tables or text never download it. For the basic example (Vite production build):
+only KPIs, tables, timelines or text never download it. For the basic example (Vite production build):
 
 | Chunk                                 | Minified | Gzip   |
 | ------------------------------------- | -------- | ------ |
-| App, React and Tauler (loaded first)  | 435 kB   | 134 kB |
+| App, React and Tauler (loaded first)  | 443 kB   | 137 kB |
 | ECharts (loaded with the first chart) | 676 kB   | 231 kB |
 | Maps (loaded with the first map)      | 47 kB    | 16 kB  |
 | World borders (same)                  | 161 kB   | 53 kB  |

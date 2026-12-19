@@ -134,7 +134,7 @@ function axisOption(
   };
 }
 
-function seriesColor(
+export function seriesColor(
   name: string,
   index: number,
   options: Pick<CartesianOptions, "seriesColors">,

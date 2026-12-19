@@ -38,6 +38,7 @@ const CLICKABLE = new Set([
   "radar-chart",
   "region-map",
   "pin-map",
+  "timeline",
   "table",
   "matrix",
 ]);

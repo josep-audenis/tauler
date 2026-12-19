@@ -26,7 +26,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 19    | Maps: region map, pin map, zoom and pan                                        | **Done**             |
 | 20    | Histogram, waterfall and box plot                                              | Planned              |
 | 21    | Sankey and sunburst                                                            | Planned              |
-| 22    | Timeline (Gantt) and candlestick                                               | Planned              |
+| 22    | Timeline (Gantt) and candlestick                                               | In progress          |
 
 ## Done
 

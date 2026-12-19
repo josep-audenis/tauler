@@ -548,6 +548,50 @@ export const pinMapWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 5 },
 };
 
+export const timelineWidget: WidgetDefinition = {
+  type: "timeline",
+  displayName: "Timeline",
+  description:
+    "One bar per row from a start date to an end date (Gantt), to see what runs when and what ends soon.",
+  requiresDataset: true,
+  channels: {
+    label: {
+      label: "Items",
+      required: true,
+      description: "Names each bar. Every row gets its own bar, in the order of the data.",
+      accepts: ["nominal", "ordinal", "quantitative"],
+    },
+    start: {
+      label: "Start date",
+      required: true,
+      description: "When the item starts.",
+      accepts: ["temporal"],
+    },
+    end: {
+      label: "End date",
+      required: true,
+      description: "When the item ends; a date without a time is included. Empty: no end date.",
+      accepts: ["temporal"],
+    },
+    series: {
+      label: "Legend",
+      required: false,
+      description: "Field that gives bars one colour per distinct value.",
+      accepts: ["nominal", "ordinal"],
+    },
+  },
+  options: z.strictObject({
+    today: z
+      .boolean()
+      .optional()
+      .meta({ title: "Today line", description: "Default on; the dates shown then reach today." }),
+    legend: LegendSchema.optional(),
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 5 },
+};
+
 export const kpiWidget: WidgetDefinition = {
   type: "kpi",
   displayName: "KPI card",
@@ -858,6 +902,9 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "pin-map":
       title = by(name("size"), name("label") ?? name("series")) ?? name("label") ?? name("size");
       break;
+    case "timeline":
+      title = by(name("label"), name("series")) ?? name("label");
+      break;
     case "radar-chart": {
       const measures = Object.keys(radarMeasures).flatMap((c) => name(c) ?? []);
       if (measures.length < 3) break;
@@ -896,6 +943,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   radarChartWidget,
   regionMapWidget,
   pinMapWidget,
+  timelineWidget,
   kpiWidget,
   tableWidget,
   matrixWidget,
