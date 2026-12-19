@@ -4,6 +4,7 @@ import {
   type EncodingType,
   matchColorRule,
   type NumberFormat,
+  radarChartWidget,
   scaleColor,
   type Widget,
 } from "@tauler/core";
@@ -801,6 +802,129 @@ export function heatmapOption(
           formatter: (p: { value: unknown[] }) =>
             formatNumber(p.value[2], options.dataLabels?.format ?? options.format),
         },
+      },
+    ],
+  };
+}
+
+interface RadarOptions {
+  aggregate?: Parameters<typeof aggregateValues>[1];
+  max?: number;
+  fill?: boolean;
+  format?: NumberFormat;
+  legend?: CartesianOptions["legend"];
+  seriesColors?: Record<string, string>;
+  tooltip?: boolean;
+}
+
+/** Radar: one axis per measure, each with its own range unless `max` is set; a shape per series. */
+export function radarOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  selection?: ChartSelection,
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as RadarOptions;
+  const enc = widget.encoding ?? {};
+  const measures = Object.keys(radarChartWidget.channels).flatMap((channel) => {
+    const spec = channel === "series" ? undefined : enc[channel];
+    return spec
+      ? [{ name: spec.title ?? spec.field, column: frame.columns[spec.field] ?? [] }]
+      : [];
+  });
+  const seriesColumn = enc.series ? (frame.columns[enc.series.field] ?? []) : undefined;
+  const rowsOf = new Map<string, number[]>();
+  for (let i = 0; i < frame.rowCount; i++) {
+    const name = seriesColumn ? valueText(seriesColumn[i], theme.labels) : (widget.title ?? "All");
+    const rows = rowsOf.get(name);
+    if (rows) rows.push(i);
+    else rowsOf.set(name, [i]);
+  }
+  const shapes = [...rowsOf].map(([name, rows]) => ({
+    name,
+    values: measures.map(({ column }) => {
+      const value = aggregateValues(
+        rows.map((i) => column[i]),
+        options.aggregate ?? "sum",
+      );
+      return typeof value === "number" ? value : null;
+    }),
+  }));
+  // ECharts draws values past the end of an axis outside the chart.
+  const highest = shapes.flatMap((s) => s.values).reduce<number>((a, b) => Math.max(a, b ?? 0), 0);
+  const shared =
+    options.max !== undefined && highest > options.max ? niceMax(highest) : options.max;
+  const indicator = measures.map(({ name }, axis) => {
+    const values = shapes.map((s) => s.values[axis] ?? 0);
+    const low = values.reduce((a, b) => Math.min(a, b), 0);
+    const high = values.reduce((a, b) => Math.max(a, b), 0);
+    return {
+      name,
+      min: low < 0 ? -niceMax(-low) : 0,
+      max: shared ?? (low < 0 && high === 0 ? 0 : niceMax(high)),
+      nameTruncate: { maxWidth: 96 },
+    };
+  });
+  const size = (values: (number | null)[]) =>
+    values.reduce<number>((sum, v, axis) => sum + (v ?? 0) / (indicator[axis]?.max || 1), 0);
+  const position = options.legend?.position ?? "top";
+  const legend = {
+    ...legendOption(options.legend, shapes.length, theme),
+    data: shapes.map((s) => s.name),
+    // A side legend starts at the top: axis names sit at mid-height.
+    ...(position === "left" || position === "right" ? { top: 0 } : {}),
+  };
+  const shift = {
+    top: ["50%", "57%"],
+    bottom: ["50%", "45%"],
+    left: ["60%", "52%"],
+    right: ["40%", "52%"],
+  };
+  const line = { lineStyle: { color: theme.gridline } };
+  return {
+    ...base(theme),
+    legend,
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "item",
+      confine: true,
+      // ECharts passes a missing value as NaN.
+      valueFormatter: (value: unknown) =>
+        formatNumber(Number.isNaN(value) ? null : value, options.format),
+    },
+    radar: {
+      indicator,
+      center: legend.show ? shift[position] : ["50%", "52%"],
+      radius: "58%",
+      axisNameGap: 8,
+      axisName: {
+        color: theme.mutedText,
+        // ECharts cannot wrap axis names itself.
+        formatter: (name: string) => name.replace(/(.{6,}?)\s+/g, "$1\n"),
+      },
+      axisLine: line,
+      splitLine: line,
+      splitArea: { show: false },
+    },
+    series: [
+      {
+        type: "radar",
+        symbolSize: 5,
+        // Larger shapes first, so they do not cover smaller ones from the pointer.
+        data: shapes
+          .map((s, index) => ({ ...s, color: seriesColor(s.name, index, options, theme) }))
+          .sort((a, b) => size(b.values) - size(a.values))
+          .map(({ name, values, color }) => {
+            const opacity = dimmed(selection, "series", name) ?? 1;
+            return {
+              name,
+              value: values,
+              channels: { series: name },
+              itemStyle: { color, opacity },
+              lineStyle: { color, width: 2, opacity },
+              ...(options.fill === false ? {} : { areaStyle: { color, opacity: 0.15 * opacity } }),
+            };
+          }),
       },
     ],
   };

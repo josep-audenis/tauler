@@ -398,6 +398,54 @@ export const heatmapWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+/** The measures of a radar chart, one axis each. A shape needs at least three. */
+const radarMeasures = Object.fromEntries(
+  ["value", "value2", "value3", "value4", "value5", "value6", "value7", "value8"].map(
+    (channel, i): [string, ChannelDefinition] => [
+      channel,
+      {
+        label: `Measure ${i + 1}`,
+        required: i < 3,
+        description: "Measure aggregated per series, drawn on its own axis.",
+        accepts: ["quantitative"],
+      },
+    ],
+  ),
+);
+
+export const radarChartWidget: WidgetDefinition = {
+  type: "radar-chart",
+  displayName: "Radar chart",
+  description: "Compare series across three to eight measures, one closed shape per series.",
+  requiresDataset: true,
+  channels: {
+    series: {
+      label: "Legend",
+      required: false,
+      description: "Field that draws one shape per distinct value. Without it, a single shape.",
+      accepts: ["nominal", "ordinal"],
+    },
+    ...radarMeasures,
+  },
+  options: z.strictObject({
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Defaults to sum.",
+    }),
+    max: z.number().positive().optional().meta({
+      title: "Maximum",
+      description:
+        "One maximum for every axis, for measures on the same scale; a higher value extends it. Default: a round number at or above the highest value of each measure.",
+    }),
+    fill: z.boolean().optional().meta({ title: "Fill shapes", description: "Default on." }),
+    format: numberFormat,
+    legend: LegendSchema.optional(),
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 5, h: 4 },
+};
+
 export const kpiWidget: WidgetDefinition = {
   type: "kpi",
   displayName: "KPI card",
@@ -702,6 +750,13 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "treemap":
       title = by(name("value"), name("category"), name("detail"));
       break;
+    case "radar-chart": {
+      const measures = Object.keys(radarMeasures).flatMap((c) => name(c) ?? []);
+      if (measures.length < 3) break;
+      const list = `${measures.slice(0, -1).join(", ")} and ${measures.at(-1)}`;
+      title = name("series") ? `${list} by ${name("series")}` : list;
+      break;
+    }
     case "matrix":
     case "heatmap":
       title = by(name("values"), name("rows"), name("columns"));
@@ -730,6 +785,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   funnelChartWidget,
   treemapWidget,
   heatmapWidget,
+  radarChartWidget,
   kpiWidget,
   tableWidget,
   matrixWidget,

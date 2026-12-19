@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, KPI, gauge,
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -140,6 +140,26 @@ can set a variable from the row or the column:
     "values": { "field": "visits" }
   },
   "options": { "aggregate": "avg", "colorScale": { "min": "#eef3fc", "max": "#3b6fd8" } }
+}
+```
+
+A **radar chart** (`radar-chart`) compares series across three to eight measures. Each measure is a
+channel with its own axis: `value`, `value2` and `value3` are required, `value4` to `value8`
+optional. `series` draws one shape per value; a click on a shape can set a variable from it. Every
+axis runs to a round number at or above its highest value, so measures in different units can share the
+chart. When all measures use one scale, such as ratings, set `max` to give every axis the same end
+(a higher value extends them all):
+
+```json
+{
+  "type": "radar-chart",
+  "encoding": {
+    "series": { "field": "supplier" },
+    "value": { "field": "quality", "title": "Quality" },
+    "value2": { "field": "price", "title": "Price" },
+    "value3": { "field": "delivery", "title": "Delivery" }
+  },
+  "options": { "aggregate": "avg", "max": 5 }
 }
 ```
 

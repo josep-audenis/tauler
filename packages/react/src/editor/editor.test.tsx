@@ -7,6 +7,7 @@ import {
   kpiWidget,
   lineChartWidget,
   optionsJsonSchema,
+  radarChartWidget,
   treemapWidget,
 } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
@@ -85,6 +86,14 @@ describe("suggestEncoding", () => {
       rows: { field: "region" },
       columns: { field: "day" },
       values: { field: "visits" },
+    });
+  });
+  it("binds three different measures for radar charts", () => {
+    const scores = fromRows([{ name: "a", quality: 3, price: 4, delivery: 5, support: 2 }]);
+    expect(suggestEncoding(radarChartWidget, scores)).toEqual({
+      value: { field: "quality" },
+      value2: { field: "price" },
+      value3: { field: "delivery" },
     });
   });
   it("puts time on x for lines and a category on x for bars", () => {

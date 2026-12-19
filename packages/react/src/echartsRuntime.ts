@@ -5,6 +5,7 @@ import {
   HeatmapChart,
   LineChart,
   PieChart,
+  RadarChart,
   ScatterChart,
   TreemapChart,
 } from "echarts/charts";
@@ -35,6 +36,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       FunnelChart,
       TreemapChart,
       HeatmapChart,
+      RadarChart,
       GridComponent,
       TooltipComponent,
       LegendComponent,

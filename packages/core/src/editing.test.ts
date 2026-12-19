@@ -39,6 +39,16 @@ describe("autoTitle", () => {
         encoding: enc({ rows: "weekday", columns: "hour", values: "visits" }),
       }),
     ).toBe("Visits by weekday and hour");
+    const measures = { value: "quality", value2: "price", value3: "delivery" };
+    expect(autoTitle({ type: "radar-chart", encoding: enc(measures) })).toBe(
+      "Quality, price and delivery",
+    );
+    expect(
+      autoTitle({ type: "radar-chart", encoding: enc({ series: "supplier", ...measures }) }),
+    ).toBe("Quality, price and delivery by supplier");
+    expect(
+      autoTitle({ type: "radar-chart", encoding: enc({ value: "quality", value2: "price" }) }),
+    ).toBeUndefined();
     expect(
       autoTitle({
         type: "kpi",
