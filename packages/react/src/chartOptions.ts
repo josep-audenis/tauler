@@ -887,7 +887,8 @@ export function regionMapOption(
         Number.isNaN(value) ? "No data" : formatNumber(value, options.format),
     },
     // Colours are set per region: the scale must not colour the ones without data.
-    visualMap: { ...visualMap, seriesIndex: [] },
+    // Zoomed in, the map runs under the scale.
+    visualMap: { ...visualMap, seriesIndex: [], backgroundColor: theme.surface },
     series: [
       {
         type: "map",
@@ -1016,7 +1017,8 @@ export function pinMapOption(
   const position = options.legend?.position ?? "top";
   return {
     ...base(theme),
-    legend,
+    // Zoomed in, the map runs under the legend.
+    legend: { ...legend, backgroundColor: theme.surface },
     tooltip: {
       show: options.tooltip ?? true,
       trigger: "item",

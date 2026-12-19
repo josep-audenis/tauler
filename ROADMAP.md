@@ -23,7 +23,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 16    | Slicers: value labels, counts, relative date presets, number ranges            | **Done**             |
 | 17    | KPI comparison, formats, automatic titles, field groups, cancel, palette drag  | **Done**             |
 | 18    | Everyday charts: funnel, treemap, heatmap, radar                               | **Done**             |
-| 19    | Maps: region map and pin map done; zoom and pan to come                        | In progress          |
+| 19    | Maps: region map, pin map, zoom and pan                                        | **Done**             |
 | 20    | Histogram, waterfall and box plot                                              | Planned              |
 | 21    | Sankey and sunburst                                                            | Planned              |
 | 22    | Timeline (Gantt) and candlestick                                               | Planned              |
@@ -137,6 +137,22 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   address over HTTP; no payloads or data.
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
+
+### Phase 19: maps
+
+- **Region map** (`region-map`): countries coloured by an aggregated measure, matched by ISO code,
+  English name or a short alias list. Values that match nothing are listed; countries without data
+  are hatched, so they never look like a zero.
+- **Pin map** (`pin-map`): one circle per row at its latitude and longitude, with optional label,
+  colour and size. Rows that cannot be placed are counted, never drawn at 0, 0.
+- Borders from Natural Earth, bundled and loaded with the first map. Apps add or replace maps in
+  code with `mapRenderers()`; documents name a map and never carry one.
+- Zoom and pan with buttons that work from the keyboard, or by dragging with a mouse. In the
+  viewer, the wheel and touch always scroll the page. Screen readers get a list of places and values.
+- Left out: provinces or states in the built-in map, country names in languages other than English,
+  address lookup, street or satellite tiles, grouping nearby pins, colouring pins by a measure,
+  pinch zoom, saving the zoom in the document, and clicking regions or pins from the keyboard
+  (slicers do that). Text alternatives for the other charts are still missing.
 
 ### Phase 18: everyday charts
 
@@ -296,7 +312,7 @@ execution in documents.
 - Studio keeps imported files in one browser (IndexedDB); a document exported from it needs the
   same files re-imported, or a host resolver for its `file:` refs, elsewhere.
 - Bundle sizes: viewer example ~890 kB, Studio ~960 kB minified; no code splitting yet.
-- E2E covers one Chromium workflow; no cross-browser or touch-drag runs.
+- E2E covers a few Chromium workflows; no cross-browser or touch-drag runs.
 - Markdown text boxes support CommonMark only (no tables or other GitHub extensions) and never
   show images.
 - The MCP server edits one file per process. Over HTTP all clients share one bearer token, one

@@ -240,6 +240,15 @@ circle. The map is drawn in the browser as SVG, which suits a few thousand rows;
 larger datasets. Addresses are not looked up, and there are no street or satellite backgrounds.
 `options.map` names a map the app adds, as above.
 
+**Zoom and pan.** Both maps have buttons to zoom in and out, up to 32 times, and to move the map once
+it is zoomed in. The buttons work with a mouse, touch or the keyboard. A zoomed map can also be
+dragged with a mouse. In the viewer, the wheel and touch gestures always scroll the page. The
+position stays when the data changes, but is not saved in the document.
+
+**Screen readers** get the number of places with data and a list of up to 50 of them,
+largest first and with any value, in place of the drawing. Add a table for the full list. Clicking a
+region or a pin needs a pointer: add a slicer on the same variable for keyboard users.
+
 **KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,
 quarter or year so far and the change from the same days of the previous one, e.g. "▲ 12.5% vs
 last quarter". A `target` adds a line comparing the value with it. `higherIsBetter` (default
