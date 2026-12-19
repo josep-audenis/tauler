@@ -5,6 +5,7 @@ import {
   LineChart,
   PieChart,
   ScatterChart,
+  TreemapChart,
 } from "echarts/charts";
 import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import { init, use } from "echarts/core";
@@ -26,6 +27,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       ScatterChart,
       GaugeChart,
       FunnelChart,
+      TreemapChart,
       GridComponent,
       TooltipComponent,
       LegendComponent,

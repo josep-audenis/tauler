@@ -165,7 +165,7 @@ export const SeriesColorsSchema = z
   .meta({
     title: "Series colours",
     description:
-      "Colour per series name (or category for pie and funnel charts). Others use the palette.",
+      "Colour per series name (or category for pie and funnel charts and treemaps). Others use the palette.",
   });
 
 /** Conditional formatting rule: first matching rule wins. */

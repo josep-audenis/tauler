@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, KPI, gauge,
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -105,6 +105,23 @@ percentage kept from the stage before it; the tooltip adds the percentage of the
   "type": "funnel-chart",
   "encoding": { "category": { "field": "stage" }, "value": { "field": "deals" } },
   "options": { "labels": { "content": "all" }, "format": { "style": "number" } }
+}
+```
+
+A **treemap** (`treemap`) shows parts of a total as rectangles. `category` splits the value once; an
+optional `detail` splits each category again, under a header with its name and in its colour. Rows
+are summed, and totals of zero or less are left out because they have no area. A click can set a
+variable from either channel:
+
+```json
+{
+  "type": "treemap",
+  "encoding": {
+    "category": { "field": "category" },
+    "detail": { "field": "product" },
+    "value": { "field": "revenue" }
+  },
+  "interactions": { "click": { "variable": "product", "channel": "detail" } }
 }
 ```
 

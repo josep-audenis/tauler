@@ -105,6 +105,7 @@ export {
   styleJsonSchema,
   tableWidget,
   textWidget,
+  treemapWidget,
   validateWidgetConfig,
   validateWidgetFields,
   type WidgetDefinition,

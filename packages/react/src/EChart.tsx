@@ -13,6 +13,8 @@ export interface ChartClick {
   name?: string;
   seriesName?: string;
   value?: unknown;
+  /** The data item as the option defines it; `channels` holds its category text per channel. */
+  data?: unknown;
 }
 
 /** Minimal ECharts host: one instance per element, resized with its container, disposed on unmount. */

@@ -9,6 +9,7 @@ export {
   niceMax,
   pieOption,
   scatterOption,
+  treemapOption,
 } from "./chartOptions.js";
 export {
   currentVariables,
@@ -26,6 +27,7 @@ export {
   formatNumber,
   type ResolvedTheme,
   resolveTheme,
+  textOn,
   themeVariables,
   type ValueLabels,
   valueText,
@@ -55,7 +57,7 @@ export {
   TABLE_VIRTUAL_FROM,
   TableRenderer,
   TextRenderer,
-  textOn,
+  TreemapRenderer,
   toggledValue,
   type WidgetRenderer,
   type WidgetRendererProps,

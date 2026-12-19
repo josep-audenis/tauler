@@ -29,6 +29,12 @@ describe("autoTitle", () => {
     ).toBe("Deals by stage");
     expect(
       autoTitle({
+        type: "treemap",
+        encoding: enc({ category: "family", detail: "product", value: "revenue" }),
+      }),
+    ).toBe("Revenue by family and product");
+    expect(
+      autoTitle({
         type: "kpi",
         encoding: enc({ value: "contracts" }),
         options: { aggregate: "countDistinct" },

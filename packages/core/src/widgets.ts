@@ -306,6 +306,50 @@ export const funnelChartWidget: WidgetDefinition = {
   defaultSize: { w: 4, h: 4 },
 };
 
+export const treemapWidget: WidgetDefinition = {
+  type: "treemap",
+  displayName: "Treemap",
+  description:
+    "Parts of a total as rectangles sized by a measure, split by one or two levels of categories.",
+  requiresDataset: true,
+  channels: {
+    category: {
+      label: "Categories",
+      required: true,
+      description: "One rectangle, or group of rectangles, per distinct value.",
+      accepts: ["nominal", "ordinal"],
+    },
+    detail: {
+      label: "Details",
+      required: false,
+      description: "Second level: splits each category into its own values.",
+      accepts: ["nominal", "ordinal"],
+    },
+    value: {
+      label: "Values",
+      required: true,
+      description: "Measure summed per rectangle. Only totals above zero have an area.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    labels: z
+      .strictObject({
+        show: z.boolean().optional().meta({ title: "Show labels" }),
+        content: z
+          .enum(["category", "value", "all"])
+          .optional()
+          .meta({ title: "Content", description: "Default: all." }),
+      })
+      .optional()
+      .meta({ title: "Detail labels" }),
+    format: numberFormat,
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
 export const kpiWidget: WidgetDefinition = {
   type: "kpi",
   displayName: "KPI card",
@@ -607,6 +651,9 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "funnel-chart":
       title = by(name("value"), name("category"));
       break;
+    case "treemap":
+      title = by(name("value"), name("category"), name("detail"));
+      break;
     case "matrix":
       title = by(name("values"), name("rows"), name("columns"));
       break;
@@ -632,6 +679,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   scatterChartWidget,
   pieChartWidget,
   funnelChartWidget,
+  treemapWidget,
   kpiWidget,
   tableWidget,
   matrixWidget,

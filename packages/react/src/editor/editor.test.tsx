@@ -6,6 +6,7 @@ import {
   kpiWidget,
   lineChartWidget,
   optionsJsonSchema,
+  treemapWidget,
 } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -70,11 +71,12 @@ describe("SchemaForm", () => {
 
 describe("suggestEncoding", () => {
   const frame = fromRows(rows);
-  it("binds a category and a measure for funnels", () => {
-    expect(suggestEncoding(funnelChartWidget, frame)).toEqual({
-      category: { field: "region" },
-      value: { field: "revenue" },
-    });
+  it("binds a category and a measure for funnels and treemaps", () => {
+    for (const def of [funnelChartWidget, treemapWidget])
+      expect(suggestEncoding(def, frame)).toEqual({
+        category: { field: "region" },
+        value: { field: "revenue" },
+      });
   });
   it("puts time on x for lines and a category on x for bars", () => {
     expect(suggestEncoding(lineChartWidget, frame)).toEqual({

@@ -39,6 +39,16 @@ export function formatNumber(
   return `${format.prefix ?? ""}${new Intl.NumberFormat(undefined, options).format(value)}${format.suffix ?? ""}`;
 }
 
+/** Text colour readable on a #rgb or #rrggbb background: whichever of white or dark text has more WCAG contrast (crossover near luminance 0.2). */
+export function textOn(background: string): string {
+  const hex = background.length === 4 ? background.replace(/[^#]/g, "$&$&") : background;
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) < 0.2 ? "#ffffff" : "#1d2026";
+}
+
 /** Categorical palette: distinct in hue and lightness, readable on light and dark surfaces. */
 export const CATEGORICAL = [
   "#3b6fd8",
