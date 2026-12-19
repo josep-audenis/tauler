@@ -49,9 +49,13 @@ test("timeline: moves through thousands of rows from the keyboard, under its axi
     expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 1);
     expect(await header.boundingBox()).toEqual(axis);
   };
-  // Rows grow after they were measured.
-  await grid.evaluate((el) => (el.style.fontSize = "18px"));
-  await page.keyboard.press("End");
+  // Rows grow after they were measured, and the key comes before anything can observe it.
+  await grid.evaluate((el) => {
+    el.style.fontSize = "18px";
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
+    );
+  });
   await expect(focused).toHaveText("Contract 4999");
   await expectInView();
   for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowUp");

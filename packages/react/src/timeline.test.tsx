@@ -377,6 +377,32 @@ describe("timeline", () => {
       expect(bars().length).toBeLessThan(TABLE_VIRTUAL_FROM);
     });
 
+    it("scrolls to a row by the height rows have now", async () => {
+      await view(many);
+      act(() => (tabStops()[0] as HTMLElement).focus());
+      let height = 35;
+      const now = vi
+        .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+        .mockImplementation(() => height);
+      // Where the space above the last rows ends when the row is scrolled to.
+      const above: number[] = [];
+      HTMLElement.prototype.scrollIntoView = () => {
+        const spaces = document.querySelectorAll<HTMLElement>("tbody tr[aria-hidden] td");
+        above.push([...spaces].reduce((sum, td) => sum + Number.parseFloat(td.style.height), 0));
+      };
+      try {
+        press("End");
+        const drawn = bars().length;
+        expect(above).toEqual([(5000 - drawn) * 35]);
+        height = 42;
+        press("End");
+        expect(above[1]).toBe((5000 - bars().length) * 42);
+      } finally {
+        now.mockRestore();
+        Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+      }
+    });
+
     it("is one Tab stop, which the arrow keys move", async () => {
       const picked = await view(many, click("label"));
       expect(tabStops()).toHaveLength(1);
