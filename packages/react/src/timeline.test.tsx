@@ -160,7 +160,6 @@ describe("timeline", () => {
       const [quarter, midnight, after] = t.items;
       if (!quarter || !midnight || !after) throw new Error("missing items");
       expect(t.dates(quarter)).toBe(`${day(2026, 1, 1)} – ${day(2026, 3, 31)}`);
-      expect(day(2026, 3, 31)).toContain("31");
       // A timestamp without a zone is local, so it falls inside the same day.
       expect(midnight.left).toBeLessThan(quarter.left + quarter.width);
       expect(after.left).toBeCloseTo(quarter.left + quarter.width);
@@ -179,6 +178,19 @@ describe("timeline", () => {
     // 20:00 to 24:00 on 30 March.
     expect((a?.left ?? 0) / (b?.width ?? 1)).toBeCloseTo(20 / 24);
     expect((a?.width ?? 0) / (b?.width ?? 1)).toBeCloseTo(4 / 24);
+  });
+
+  it.each([
+    ["America/Santiago", "2026-09-06", "2026-09-07"],
+    ["Africa/Cairo", "2026-04-24", "2026-04-25"],
+  ])("ends a day that starts at 01:00 in %s at midnight", (zone, short, next) => {
+    vi.stubEnv("TZ", zone);
+    const t = build([row("a", short, short), row("b", next, next), row("c", next, short)]);
+    const [a, b] = t.items;
+    expect(new Date(`${short}T00:00`).getHours()).toBe(1);
+    expect(a?.width).toBeCloseTo(b?.left ?? Number.NaN);
+    expect(a?.width).toBeCloseTo((23 / 47) * 100);
+    expect(problems(t)).toEqual(["1 row ends before it starts: c"]);
   });
 
   it("counts days across a clock change", () => {
@@ -218,6 +230,7 @@ describe("timeline", () => {
       row("x", null, null, "constructor"),
       row("constructor", "2026-01-01", null, "{b}"),
       row("{c}", "2026-01-01", null, null),
+      row("", "2026-01-01", null, ""),
     ];
     const t = build(rows, { ...plain, options: { seriesColors: { "(None)": "#123456" } } });
     expect(t.groups).toEqual([
@@ -228,6 +241,7 @@ describe("timeline", () => {
     expect(t.items.map((i) => [i.label, i.group, i.color])).toEqual([
       ["constructor", "{b}", theme.palette[1]],
       ["{c}", "(None)", "#123456"],
+      ["(None)", "(None)", "#123456"],
     ]);
   });
 
@@ -284,6 +298,18 @@ describe("timeline", () => {
     expect(picked.at(-1)).toBe(8);
     fireEvent.click(screen.getByRole("button", { name: "8" }));
     expect(picked.at(-1)).toBeNull();
+  });
+
+  it("shows the dates of the row with the keyboard focus until Escape", async () => {
+    await view([row("x", "2026-01-01", null)], click("label"));
+    const tip = () => document.querySelector(".tauler-timeline-tip");
+    const button = screen.getByRole("button", { name: "x" });
+    act(() => button.focus());
+    expect(tip()?.textContent).toContain(day(2026, 1, 1));
+    fireEvent.scroll(document.querySelector(".tauler-table-wrap") as Element);
+    expect(tip()).toBeTruthy();
+    fireEvent.keyDown(button, { key: "Escape" });
+    expect(tip()).toBeNull();
   });
 
   it("selects every row of a clicked group", async () => {

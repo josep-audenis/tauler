@@ -1,5 +1,5 @@
 import type { Widget } from "@tauler/core";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { DIMMED } from "./chartOptions.js";
 import { useRowWindow } from "./rowWindow.js";
 import type { Timeline, TimelineItem } from "./timeline.js";
@@ -9,6 +9,8 @@ const PROBLEMS_SHOWN = 50;
 
 interface Tip {
   item: TimelineItem;
+  /** Kept, because the next data may have other rows. */
+  dates: string;
   row: HTMLElement;
   style: CSSProperties;
 }
@@ -42,6 +44,7 @@ export function TimelineView({
     const below = at.bottom < box.top + box.height / 2;
     setTip({
       item,
+      dates: dates(item),
       row,
       style: {
         left: track.left - box.left,
@@ -58,10 +61,11 @@ export function TimelineView({
         <td colSpan={2} style={{ height, padding: 0, border: 0 }} />
       </tr>
     );
-  const legend = options.legend?.show ?? groups.length > 1;
-  return (
-    <div ref={root} className="tauler-timeline" data-legend={options.legend?.position ?? "top"}>
-      {legend && groups.length > 0 && (
+  const showLegend = groups.length > 0 && (options.legend?.show ?? groups.length > 1);
+  // Not drawn again on every scroll and hover: there may be many groups.
+  const legend = useMemo(
+    () =>
+      showLegend && (
         <ul className="tauler-timeline-legend">
           {groups.map(({ name, color }) => (
             <li key={name}>
@@ -70,7 +74,12 @@ export function TimelineView({
             </li>
           ))}
         </ul>
-      )}
+      ),
+    [showLegend, groups],
+  );
+  return (
+    <div ref={root} className="tauler-timeline" data-legend={options.legend?.position ?? "top"}>
+      {legend}
       <div className="tauler-timeline-main">
         {items.length === 0 ? (
           <p className="tauler-empty">No row has dates to show</p>
@@ -203,7 +212,7 @@ export function TimelineView({
               {tip.item.group}
             </span>
           )}
-          <span>{dates(tip.item)}</span>
+          <span>{tip.dates}</span>
         </div>
       )}
     </div>

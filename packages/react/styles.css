@@ -556,6 +556,7 @@
 }
 
 .tauler-timeline-main {
+  container-type: inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -598,6 +599,7 @@
   height: 10px;
   margin-right: 5px;
   border-radius: 2px;
+  forced-color-adjust: none;
 }
 
 .tauler-timeline-rows {
@@ -614,7 +616,8 @@
 }
 
 .tauler-timeline-head:first-child {
-  width: min(30%, 220px);
+  /* Not a percentage: fixed tables ignore one inside min(). */
+  width: min(30cqi, 220px);
 }
 
 .tauler-timeline-rows .tauler-timeline-head:last-child {
@@ -705,6 +708,7 @@
   height: 12px;
   min-width: 3px;
   border-radius: 2px;
+  forced-color-adjust: none;
 }
 
 /* No end date: the bar fades and points on. */

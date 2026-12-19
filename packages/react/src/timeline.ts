@@ -47,7 +47,11 @@ function readDate(value: unknown): { from: number; to: number } | undefined {
   const from = new Date(isDay(text) ? `${text}T00:00` : iso);
   if (Number.isNaN(from.getTime())) return undefined;
   const to = new Date(from);
-  if (isDay(text)) to.setDate(to.getDate() + 1);
+  if (isDay(text)) {
+    to.setDate(to.getDate() + 1);
+    // Where clocks change at midnight, the day started at 01:00.
+    to.setHours(0, 0, 0, 0);
+  }
   return { from: from.getTime(), to: to.getTime() };
 }
 
@@ -129,9 +133,10 @@ export function buildTimeline(
   const ends = column("end") ?? [];
   const series = column("series");
 
+  const text = (value: unknown) => valueText(value === "" ? null : value, theme.labels);
   const colors = new Map<string, string>();
   for (const value of series ?? []) {
-    const name = valueText(value, theme.labels);
+    const name = text(value);
     if (!colors.has(name)) colors.set(name, seriesColor(name, colors.size, options, theme));
   }
   const plain = seriesColor("", 0, options, theme);
@@ -145,7 +150,7 @@ export function buildTimeline(
   let last = showToday ? today : Number.NEGATIVE_INFINITY;
   const isEmpty = (value: unknown) => value === null || value === undefined || value === "";
   for (let row = 0; row < frame.rowCount; row++) {
-    const label = valueText(labels[row], theme.labels);
+    const label = text(labels[row]);
     const start = readDate(starts[row]);
     const end = readDate(ends[row]);
     if (isEmpty(starts[row])) missing.push(label);
@@ -172,7 +177,7 @@ export function buildTimeline(
 
   return {
     items: read.map(({ row, label, from, to }) => {
-      const group = series && valueText(series[row], theme.labels);
+      const group = series && text(series[row]);
       const left = position(from);
       return {
         row,
