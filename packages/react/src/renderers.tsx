@@ -289,6 +289,7 @@ function mapRenderer(build: MapBuilder, maps: MapSources): WidgetRenderer {
         // Another map starts unzoomed.
         key={map.id}
         {...built}
+        widget={widget}
         map={map}
         dark={theme.dark}
         // Regions without data have no value to set.

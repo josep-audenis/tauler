@@ -1,5 +1,6 @@
+import type { Widget } from "@tauler/core";
 import type { ECharts } from "echarts/core";
-import { type PointerEvent, type ReactNode, useMemo, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type ChartClick, EChart } from "./EChart.js";
 import type { LoadedMap } from "./maps.js";
 
@@ -42,17 +43,28 @@ function describePlaces(option: Record<string, unknown>): string[] {
     );
 }
 
+interface View {
+  zoom: number;
+  lon: number;
+  lat: number;
+}
+
+/** Where each map was left: a widget is unmounted while its dataset runs again. */
+const views = new WeakMap<Widget, View>();
+
 /**
  * A map with zoom and pan. The wheel and touch always scroll the page: the map zooms with buttons,
  * and moves with buttons or, once zoomed in, by dragging with a mouse.
  */
 export function MapView({
+  widget,
   option,
   map,
   dark,
   onClick,
   notes,
 }: {
+  widget: Widget;
   option: Record<string, unknown>;
   map: LoadedMap;
   dark: boolean;
@@ -60,17 +72,19 @@ export function MapView({
   notes: ReactNode;
 }) {
   const [west, south, east, north] = map.bounds;
-  const [view, setView] = useState({ zoom: 1, lon: (west + east) / 2, lat: (south + north) / 2 });
+  const whole: View = { zoom: 1, lon: (west + east) / 2, lat: (south + north) / 2 };
+  const [view, setView] = useState(() => views.get(widget) ?? whole);
+  useEffect(() => {
+    views.set(widget, view);
+  }, [widget, view]);
   const chart = useRef<ECharts | null>(null);
   // Where ECharts keeps the map: pins lie on a `geo` component, regions are a series.
   const host = option.geo ? "geo" : "series";
 
-  const shown = useMemo(() => {
-    if (view.zoom === 1) return option;
-    const at = { zoom: view.zoom, center: [view.lon, view.lat] };
-    if (host === "geo") return { ...option, geo: { ...(option.geo as object), ...at } };
-    return { ...option, series: (option.series as object[]).map((s) => ({ ...s, ...at })) };
-  }, [option, host, view]);
+  const shown = useMemo(
+    () => ({ [host]: [{ zoom: view.zoom, center: [view.lon, view.lat] }] }),
+    [host, view],
+  );
 
   const moveTo = (lon: number, lat: number) =>
     setView((v) => ({
@@ -82,9 +96,7 @@ export function MapView({
     setView((v) => {
       const zoom = Math.min(Math.max(v.zoom * factor, 1), MAX_ZOOM);
       // All of the map shows again: put it back in the middle.
-      return zoom === 1
-        ? { zoom, lon: (west + east) / 2, lat: (south + north) / 2 }
-        : { ...v, zoom };
+      return zoom === 1 ? whole : { ...v, zoom };
     });
 
   function drag(e: PointerEvent) {
@@ -94,6 +106,8 @@ export function MapView({
     let { clientX: x, clientY: y } = e;
     let moved = false;
     const onMove = (m: globalThis.PointerEvent) => {
+      // The browser took the pointer, to drag selected text for example, and sent no pointerup.
+      if ((m.buttons & 1) === 0) return end();
       const by = { dx: m.clientX - x, dy: m.clientY - y };
       chart.current?.dispatchAction({
         type: "geoRoam",
@@ -105,14 +119,15 @@ export function MapView({
       y = m.clientY;
       moved = true;
     };
-    const onUp = () => {
+    const end = () => {
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", end);
       if (!moved) return;
       const [at] = (chart.current?.getOption()[host] ?? []) as { center?: [number, number] }[];
       if (at?.center) moveTo(...at.center);
     };
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp, { once: true });
+    window.addEventListener("pointerup", end);
   }
 
   const places = useMemo(() => describePlaces(option), [option]);
@@ -121,7 +136,8 @@ export function MapView({
       {/* Mouse only: the buttons below do the same. */}
       <div className="tauler-map-drag" onPointerDown={drag}>
         <EChart
-          option={shown}
+          option={option}
+          view={shown}
           dark={dark}
           instance={chart}
           label={`Map, ${places.length} ${places.length === 1 ? "place" : "places"} with data`}

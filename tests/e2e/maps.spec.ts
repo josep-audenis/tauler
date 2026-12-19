@@ -42,14 +42,39 @@ test("region map: loads its borders from this site, zooms by keyboard, lets the 
   const before = await widget.boundingBox();
   const box = await map.boundingBox();
   if (!box) throw new Error("no map");
-  const drawn = await map.innerHTML();
+  // France has the largest value, so the end colour of the scale.
+  const france = map.locator('svg path[fill="#3b6fd8"]').first();
+  const left = async () => (await france.boundingBox())?.x ?? 0;
+  const start = await left();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 4 });
   await page.mouse.up();
-  await expect.poll(() => map.innerHTML()).not.toBe(drawn);
+  await expect.poll(async () => Math.round((await left()) - start)).toBe(60);
   expect(await widget.boundingBox()).toEqual(before);
 
   expect(elsewhere).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("pin map: zooming keeps a legend group hidden", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("import-data").setInputFiles({
+    name: "shops.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("lat,lon,kind\n40.4,-3.7,Shop\n48.9,2.3,Depot"),
+  });
+  await page.getByRole("button", { name: "Pin map", exact: true }).click();
+  await page.getByLabel("Legend (optional)").selectOption("kind");
+  const widget = page.locator('[data-widget-id="pin-map-1"]');
+  const shops = widget.locator('svg path[fill="#3b6fd8"]');
+  const depots = widget.locator('svg path[fill="#e07b39"]');
+  // One in the legend, one on the map.
+  await expect(shops).toHaveCount(2);
+  await widget.locator("svg text", { hasText: "Shop" }).click();
+  await expect(shops).toHaveCount(0);
+  await widget.getByRole("button", { name: "Zoom in" }).click();
+  await expect(widget.getByRole("button", { name: "Move left" })).toBeVisible();
+  await expect(depots).toHaveCount(2);
+  await expect(shops).toHaveCount(0);
 });

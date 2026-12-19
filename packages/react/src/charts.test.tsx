@@ -2,6 +2,7 @@
 import { builtinWidgets, createDashboard, validateWidgetConfig, type Widget } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentType } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChartClick } from "./EChart.js";
 import { createChart } from "./echartsRuntime.js";
@@ -23,6 +24,7 @@ import {
   regionMapOption,
   resolveTheme,
   treemapOption,
+  type WidgetRendererProps,
 } from "./index.js";
 
 /** Props of the last chart rendered: jsdom has no layout, so tests call its click handler. */
@@ -30,6 +32,7 @@ const chart: {
   option?: Record<string, unknown>;
   onClick?: ((p: ChartClick) => void) | undefined;
   label?: string;
+  view?: Record<string, unknown>;
   instance?: { current: unknown };
 } = {};
 vi.mock("./EChart.js", () => ({
@@ -1106,7 +1109,7 @@ describe("map zoom", () => {
     type: "pin-map",
     encoding: { ...at, label: { field: "shop" }, series: { field: "kind" } },
   };
-  const geo = () => (chart.option as { geo: { zoom?: number; center?: number[] } }).geo;
+  const geo = () => (chart.view as { geo: [{ zoom: number; center: number[] }] }).geo[0];
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const places = () =>
     [...document.querySelectorAll(".tauler-hidden li")].map((li) => li.textContent);
@@ -1117,7 +1120,7 @@ describe("map zoom", () => {
     expect(out.getAttribute("aria-disabled")).toBe("true");
     expect(screen.queryByRole("button", { name: "Move left" })).toBeNull();
     press("Zoom out");
-    expect(geo().zoom).toBeUndefined();
+    expect(geo().zoom).toBe(1);
 
     press("Zoom in");
     expect(geo().zoom).toBe(2);
@@ -1135,7 +1138,7 @@ describe("map zoom", () => {
       "true",
     );
     for (let i = 0; i < 5; i++) press("Zoom out");
-    expect(geo().zoom).toBeUndefined();
+    expect(geo().zoom).toBe(1);
     press("Zoom in");
     expect(geo().center).toEqual([lon, lat]);
   });
@@ -1151,13 +1154,13 @@ describe("map zoom", () => {
     );
     await screen.findByText("chart");
     press("Zoom in");
-    const series = () =>
-      (chart.option as { series: [{ data: { name: string }[]; zoom: number }] }).series[0];
-    expect(series().zoom).toBe(2);
+    const zoom = () => (chart.view as { series: [{ zoom: number }] }).series[0].zoom;
+    const { series } = chart.option as { series: [{ data: { name: string }[] }] };
+    expect(zoom()).toBe(2);
     expect(draw(chart.option ?? {})).not.toMatch(/NaN|Infinity/);
-    const data = series().data.find((r) => r.name === "Spain");
+    const data = series[0].data.find((r) => r.name === "Spain");
     act(() => chart.onClick?.({ name: "Spain", data }));
-    expect(series().zoom).toBe(2);
+    expect(zoom()).toBe(2);
   });
 
   it("follows a mouse once zoomed in, and leaves touch to the page", async () => {
@@ -1166,20 +1169,21 @@ describe("map zoom", () => {
     const dispatchAction = vi.fn();
     const getOption = () => ({ geo: [{ center: [10, 999] }] });
     if (chart.instance) chart.instance.current = { dispatchAction, getOption };
-    const drag = (pointerType: string) => {
+    const drag = (pointerType: string, release = true) => {
       // jsdom has no PointerEvent.
-      const send = (target: Element | Window, type: string, clientX: number) =>
+      const send = (target: Element | Window, type: string, clientX: number, buttons = 1) =>
         fireEvent(
           target,
           Object.assign(
-            new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 5 }),
+            new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 5, buttons }),
             { pointerType },
           ),
         );
       send(map, "pointerdown", 100);
       send(window, "pointermove", 130);
-      send(window, "pointerup", 130);
-      send(window, "pointermove", 160);
+      if (release) send(window, "pointerup", 130);
+      send(window, "pointermove", 160, 0);
+      send(window, "pointermove", 190);
     };
     drag("mouse");
     press("Zoom in");
@@ -1191,6 +1195,26 @@ describe("map zoom", () => {
     ]);
     expect(geo().center?.[0]).toBe(10);
     expect(geo().center?.[1]).toBeLessThan(90);
+    // The browser may take the pointer without a pointerup.
+    drag("mouse", false);
+    expect(dispatchAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays where it is when its dataset runs again", async () => {
+    const Renderer = mapRenderers()["pin-map"] as ComponentType<WidgetRendererProps>;
+    const show = (widget: Widget) =>
+      render(<Renderer id="w" widget={widget} frame={fromRows(rows)} theme={light} />);
+    show(pin);
+    await screen.findByText("chart");
+    press("Zoom in");
+    cleanup();
+    show(pin);
+    await screen.findByText("chart");
+    expect(geo().zoom).toBe(2);
+    cleanup();
+    show({ ...pin });
+    await screen.findByText("chart");
+    expect(geo().zoom).toBe(1);
   });
 
   it("describes the map in text, largest first", async () => {

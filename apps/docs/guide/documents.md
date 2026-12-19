@@ -242,11 +242,11 @@ larger datasets. Addresses are not looked up, and there are no street or satelli
 
 **Zoom and pan.** Both maps have buttons to zoom in and out, up to 32 times, and to move the map once
 it is zoomed in. The buttons work with a mouse, touch or the keyboard. A zoomed map can also be
-dragged with a mouse. The wheel and touch gestures always scroll the page. The position is not saved
-in the document.
+dragged with a mouse. In the viewer, the wheel and touch gestures always scroll the page. The
+position stays when the data changes, but is not saved in the document.
 
-**Screen readers** get the number of places with data and a list of the 50 largest with their values
-in place of the drawing. Add a table for the full list. Clicking a region or a pin needs a pointer:
+**Screen readers** get the number of places with data and a list of 50 of them, largest first
+and with their values, in place of the drawing. Add a table for the full list. Clicking a region or a pin needs a pointer:
 add a slicer on the same variable for keyboard users.
 
 **KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,

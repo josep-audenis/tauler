@@ -147,8 +147,8 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   colour and size. Rows that cannot be placed are counted, never drawn at 0, 0.
 - Borders from Natural Earth, bundled and loaded with the first map. Apps add or replace maps in
   code with `mapRenderers()`; documents name a map and never carry one.
-- Zoom and pan with buttons that work from the keyboard, or by dragging with a mouse. The wheel and
-  touch always scroll the page. Screen readers get a list of places and values.
+- Zoom and pan with buttons that work from the keyboard, or by dragging with a mouse. In the
+  viewer, the wheel and touch always scroll the page. Screen readers get a list of places and values.
 - Left out: provinces or states in the built-in map, country names in languages other than English,
   address lookup, street or satellite tiles, grouping nearby pins, colouring pins by a measure,
   pinch zoom, saving the zoom in the document, and clicking regions or pins from the keyboard

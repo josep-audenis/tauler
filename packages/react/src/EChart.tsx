@@ -17,12 +17,24 @@ export interface ChartClick {
   data?: unknown;
 }
 
+interface Drawing {
+  option: Record<string, unknown>;
+  view: Record<string, unknown> | undefined;
+}
+
+function draw(chart: ECharts, { option, view }: Drawing) {
+  // Lazy with a view, so that both are drawn at once.
+  chart.setOption(option, { notMerge: true, lazyUpdate: view !== undefined });
+  if (view) chart.setOption(view);
+}
+
 /** Minimal ECharts host: one instance per element, resized with its container, disposed on unmount. */
 export function EChart({
   option,
   dark,
   onClick,
   label,
+  view,
   instance,
 }: {
   option: Record<string, unknown>;
@@ -30,14 +42,16 @@ export function EChart({
   onClick?: ((point: ChartClick) => void) | undefined;
   /** Text alternative. Screen readers then skip the text inside the drawing. */
   label?: string;
+  /** Option parts merged over `option`, so that changing them keeps what was hidden in the legend. */
+  view?: Record<string, unknown>;
   /** Receives the ECharts instance while it exists. */
   instance?: RefObject<ECharts | null>;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const own = useRef<ECharts | null>(null);
   const chart = instance ?? own;
-  const latest = useRef(option);
-  latest.current = option;
+  const latest = useRef({ option, view });
+  latest.current = { option, view };
   const click = useRef(onClick);
   click.current = onClick;
 
@@ -50,7 +64,7 @@ export function EChart({
       if (cancelled) return;
       const created = createChart(el, dark ? "dark" : undefined, { renderer: "svg" });
       chart.current = created;
-      created.setOption(latest.current);
+      draw(created, latest.current);
       created.on("click", (params) => click.current?.(params as ChartClick));
       const observer = new ResizeObserver(() => created.resize());
       observer.observe(el);
@@ -67,8 +81,12 @@ export function EChart({
   }, [dark, chart]);
 
   useEffect(() => {
-    chart.current?.setOption(option, { notMerge: true });
+    if (chart.current) draw(chart.current, { option, view: latest.current.view });
   }, [option, chart]);
+
+  useEffect(() => {
+    if (view) chart.current?.setOption(view);
+  }, [view, chart]);
 
   return (
     <div
