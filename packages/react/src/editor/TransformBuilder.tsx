@@ -134,8 +134,10 @@ export function TransformBuilder({
 }) {
   const uid = useId();
   const listId = `${uid}-fields`;
-  const set = (index: number, step: Step) =>
+  // Returns nothing: the editor's false for a refused command must not clear what was typed.
+  const set = (index: number, step: Step) => {
     onChange(transforms.map((s, i) => (i === index ? step : s)));
+  };
   const move = (index: number, by: number) => {
     const next = [...transforms];
     const [step] = next.splice(index, 1);

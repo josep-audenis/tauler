@@ -86,6 +86,16 @@ describe("TransformBuilder", () => {
     });
   });
 
+  it("keeps the text of an edit the editor refuses, to correct it", () => {
+    const onChange = builder([{ type: "calculate", as: "m", expression: "1" }]);
+    onChange.mockReturnValue(false);
+    const input = screen.getByLabelText(/^Expression/) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "round(revenue / 3" } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(input.value).toBe("round(revenue / 3");
+  });
+
   it("edits ranges: how many, how wide and what to measure", () => {
     const onChange = builder([{ type: "bin", field: "revenue", bins: 10 }]);
     const type = (label: string, value: string) => {
