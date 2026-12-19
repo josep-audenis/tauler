@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, KPI, gauge,
+Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -95,6 +95,18 @@ empty table cells, `(Blank)` elsewhere, and `true` / `false`:
 ```
 
 Labels change only the text: clicks and slicers still set the raw value (`true`, not `"Yes"`).
+
+A **funnel** (`funnel-chart`) shows the stages of a process in the order the data lists them; sort
+the dataset to change it. Rows of one stage are summed. Labels show each stage's value and the
+percentage kept from the stage before it; the tooltip adds the percentage of the first stage:
+
+```json
+{
+  "type": "funnel-chart",
+  "encoding": { "category": { "field": "stage" }, "value": { "field": "deals" } },
+  "options": { "labels": { "content": "all" }, "format": { "style": "number" } }
+}
+```
 
 **KPI comparison.** Give a KPI a `date` field and a comparison period. It then shows this month,
 quarter or year so far and the change from the same days of the previous one, e.g. "▲ 12.5% vs

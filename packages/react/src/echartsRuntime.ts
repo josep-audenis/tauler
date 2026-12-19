@@ -1,4 +1,11 @@
-import { BarChart, GaugeChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
+import {
+  BarChart,
+  FunnelChart,
+  GaugeChart,
+  LineChart,
+  PieChart,
+  ScatterChart,
+} from "echarts/charts";
 import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import { init, use } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
@@ -18,6 +25,7 @@ export function createChart(...args: Parameters<typeof init>): ReturnType<typeof
       PieChart,
       ScatterChart,
       GaugeChart,
+      FunnelChart,
       GridComponent,
       TooltipComponent,
       LegendComponent,

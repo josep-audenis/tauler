@@ -92,6 +92,7 @@ export {
   comboChartWidget,
   createWidgetRegistry,
   describeWidget,
+  funnelChartWidget,
   gaugeWidget,
   kpiWidget,
   lineChartWidget,

@@ -24,6 +24,7 @@ import {
   type ChartSelection,
   cartesianOption,
   comboOption,
+  funnelOption,
   gaugeOption,
   pieOption,
   scatterOption,
@@ -143,6 +144,7 @@ export const BarChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("b
 export const ComboChartRenderer = chartRenderer(comboOption);
 export const ScatterChartRenderer = chartRenderer(scatterOption);
 export const PieChartRenderer = chartRenderer(pieOption);
+export const FunnelChartRenderer = chartRenderer(funnelOption);
 export const GaugeRenderer = chartRenderer(gaugeOption);
 
 interface KpiOptions {
@@ -971,6 +973,7 @@ export const builtinRenderers: WidgetRenderers = {
   "combo-chart": ComboChartRenderer,
   "scatter-chart": ScatterChartRenderer,
   "pie-chart": PieChartRenderer,
+  "funnel-chart": FunnelChartRenderer,
   kpi: KpiRenderer,
   table: TableRenderer,
   matrix: MatrixRenderer,
