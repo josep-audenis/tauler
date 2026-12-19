@@ -3,13 +3,14 @@ import {
   type ColorScale,
   isUnset,
   type JsonValue,
+  MAX_BINS,
   matchColorRule,
   type NumberFormat,
   scaleColor,
   type VariableValues,
   type Widget,
 } from "@tauler/core";
-import { aggregateValues, type DataFrame } from "@tauler/data";
+import { aggregateValues, BinWidthError, type DataFrame } from "@tauler/data";
 import {
   type ComponentType,
   type CSSProperties,
@@ -32,6 +33,8 @@ import {
   funnelOption,
   gaugeOption,
   heatmapOption,
+  histogramOption,
+  histogramRanges,
   locatePins,
   matchRegions,
   pieOption,
@@ -176,6 +179,59 @@ export const HeatmapRenderer = chartRenderer(heatmapOption);
 export const RadarChartRenderer = chartRenderer(radarOption);
 export const GaugeRenderer = chartRenderer(gaugeOption);
 
+const rowsText = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
+
+/** Under charts of a distribution, which a row limit would change without a trace. */
+function TruncatedNote({ frame }: { frame: DataFrame }) {
+  return frame.metadata?.truncated ? (
+    <span>The row limit was reached: this shows only part of the data</span>
+  ) : null;
+}
+
+/** Bars over the number of rows in no range. Clicks do nothing: a range is two values, not one. */
+export const HistogramRenderer: WidgetRenderer = ({ id, widget, frame, theme }) => {
+  const built = useMemo(() => {
+    if (!frame || frame.rowCount === 0) return undefined;
+    try {
+      const read = histogramRanges(widget, frame);
+      return { ...read, option: histogramOption(widget, frame, theme, read) };
+    } catch (error) {
+      if (error instanceof BinWidthError) return error;
+      throw error;
+    }
+  }, [widget, frame, theme]);
+  if (!frame || !built) return <p className="tauler-empty">No data</p>;
+  if (built instanceof BinWidthError)
+    return (
+      <Problem
+        title="Ranges too narrow"
+        issues={[
+          {
+            code: "BIN_WIDTH_TOO_SMALL",
+            message: `Ranges of width ${built.width} are too narrow for these values (at most ${MAX_BINS} ranges). Use a larger width.`,
+            path: `/widgets/${id}/options/width`,
+            severity: "error",
+          },
+        ]}
+      />
+    );
+  return (
+    <div className="tauler-noted">
+      <div className="tauler-noted-chart">
+        {built.ranges.length > 0 ? (
+          <EChart option={built.option} dark={theme.dark} />
+        ) : (
+          <p className="tauler-empty">No row has a number to show</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {built.outside > 0 && <span>{rowsText(built.outside)} without a number</span>}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
 const Candles = chartRenderer(candlestickOption);
 const ThinCandles = chartRenderer((w, f, t, s) => candlestickOption(w, f, t, s, true));
 
@@ -200,10 +256,9 @@ export const CandlestickChartRenderer: WidgetRenderer = (props) => {
   const { rise, fall } = candleColors(widget);
   const thin = candlesAreThin(read.candles.length, width);
   const Chart = thin ? ThinCandles : Candles;
-  const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
   return (
-    <div ref={element} className="tauler-candles">
-      <div className="tauler-candles-chart">
+    <div ref={element} className="tauler-noted">
+      <div className="tauler-noted-chart">
         {read.candles.length > 0 ? (
           <Chart {...props} />
         ) : (
@@ -222,10 +277,10 @@ export const CandlestickChartRenderer: WidgetRenderer = (props) => {
             </span>
           </>
         )}
-        {read.undated > 0 && <span>{rows(read.undated)} without a date that can be read</span>}
-        {read.incomplete > 0 && <span>{rows(read.incomplete)} without all four prices</span>}
+        {read.undated > 0 && <span>{rowsText(read.undated)} without a date that can be read</span>}
+        {read.incomplete > 0 && <span>{rowsText(read.incomplete)} without all four prices</span>}
         {read.inconsistent > 0 && (
-          <span>{rows(read.inconsistent)} with prices outside the lowest and highest</span>
+          <span>{rowsText(read.inconsistent)} with prices outside the lowest and highest</span>
         )}
       </div>
     </div>
@@ -298,13 +353,12 @@ const regionMap: MapBuilder = (widget, frame, theme, map, selection) => {
 
 const pinMap: MapBuilder = (widget, frame, theme, map, selection) => {
   const { invalid, outside } = locatePins(widget, frame, map);
-  const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
   return {
     option: pinMapOption(widget, frame, theme, map, selection),
     notes: (
       <>
-        {invalid > 0 && <span>{rows(invalid)} without valid coordinates</span>}
-        {outside > 0 && <span>{rows(outside)} outside the map</span>}
+        {invalid > 0 && <span>{rowsText(invalid)} without valid coordinates</span>}
+        {outside > 0 && <span>{rowsText(outside)} outside the map</span>}
       </>
     ),
   };
@@ -1179,6 +1233,7 @@ export const builtinRenderers: WidgetRenderers = {
   "line-chart": LineChartRenderer,
   "area-chart": AreaChartRenderer,
   "bar-chart": BarChartRenderer,
+  histogram: HistogramRenderer,
   "combo-chart": ComboChartRenderer,
   "scatter-chart": ScatterChartRenderer,
   "pie-chart": PieChartRenderer,

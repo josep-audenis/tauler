@@ -102,7 +102,14 @@ export function useDatasets(
           setStates((s) => ({
             ...s,
             [id]: result.ok
-              ? { status: "ready", frame: result.frame, truncated: result.truncated }
+              ? {
+                  status: "ready",
+                  // Widgets get the frame alone, and not every provider marks it.
+                  frame: result.truncated
+                    ? { ...result.frame, metadata: { ...result.frame.metadata, truncated: true } }
+                    : result.frame,
+                  truncated: result.truncated,
+                }
               : { status: "error", errors: result.errors },
           }));
         });

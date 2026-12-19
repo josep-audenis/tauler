@@ -45,7 +45,7 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 - **Reports:** optional `pages`, `variables` (`{ "$var": "id" }` placeholders, bound as typed
   values, never as query text) and click interactions for cross-filtering.
 
-Widget types: line, area, bar, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
+Widget types: line, area, bar, histogram, line-and-column (combo), scatter, pie/doughnut, funnel, treemap, heatmap, radar, region map, pin map, timeline, candlestick, KPI, gauge,
 table, matrix (pivot), text and slicer. Each has a JSON Schema for its options;
 `describeWidget()` returns it for editors and agents.
 
@@ -95,6 +95,33 @@ empty table cells, `(Blank)` elsewhere, and `true` / `false`:
 ```
 
 Labels change only the text: clicks and slicers still set the raw value (`true`, not `"Yes"`).
+
+A **histogram** (`histogram`) shows how the values of a number are distributed: it groups the rows into equal
+ranges and draws one bar per range, touching the next. Give it the rows themselves, not totals:
+
+```json
+{
+  "type": "histogram",
+  "encoding": { "value": { "field": "age" } },
+  "options": { "width": 10 }
+}
+```
+
+`bins` sets the most ranges to make (default 10) and `width` their exact width; both follow the rules of the
+[`bin` transform](./data#transforms), so a value on a limit belongs to the range that starts there and ranges
+without rows stay, as a gap. Bars count rows; with a `measure` field they show its sum, or another `aggregate`.
+Limits are written in the reader's number format with the decimals they need; `xAxis.format` changes it. Rows
+without a number are counted under the chart, and so is a dataset cut at the engine's row limit: a note says
+that only part of the data is shown.
+
+For more rows than that limit, group them in SQL or a pipeline into narrow ranges, and let the histogram add
+them up: with `value` on the lower limit, `measure` on the count and a `width` that is a multiple of the narrow
+one, the counts are the same as from the rows, except that a range without rows is empty instead of 0. Compute
+the limits as exact decimals (`numeric` in SQL): a floating-point limit such as `3 * 0.7` can fall just below
+its range. A `bar-chart` can also show the output of a `bin` transform.
+
+Clicking a bar does nothing: a click sets one variable and a range needs two. To filter by a range, use a
+`number-range` slicer.
 
 A **funnel** (`funnel-chart`) shows the stages of a process in the order the data lists them; sort
 the dataset to change it. Rows of one stage are summed. Labels show each stage's value and the

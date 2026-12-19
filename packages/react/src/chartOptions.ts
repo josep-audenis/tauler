@@ -8,7 +8,7 @@ import {
   scaleColor,
   type Widget,
 } from "@tauler/core";
-import { aggregateValues, type DataFrame, type LogicalType } from "@tauler/data";
+import { aggregateValues, applyTransforms, type DataFrame, type LogicalType } from "@tauler/data";
 import { dateFormatter, readDate } from "./dates.js";
 import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
 import type { LoadedMap } from "./maps.js";
@@ -292,6 +292,122 @@ export function cartesianOption(
     xAxis: horizontal ? valueAxis : categoryAxis,
     yAxis: horizontal ? categoryAxis : valueAxis,
     series,
+  };
+}
+
+interface HistogramOptions {
+  bins?: number;
+  width?: number;
+  aggregate?: Parameters<typeof aggregateValues>[1];
+  color?: string;
+  xAxis?: Axis;
+  yAxis?: Axis;
+  dataLabels?: CartesianOptions["dataLabels"];
+  tooltip?: boolean;
+}
+
+/**
+ * Ranges of a histogram from the `bin` transform, and the number of rows that are in none.
+ * Throws a BinWidthError when the width of the ranges is too small for the values.
+ */
+export function histogramRanges(widget: Widget, frame: DataFrame) {
+  const { bins, width, aggregate } = (widget.options ?? {}) as HistogramOptions;
+  const field = widget.encoding?.value?.field ?? "";
+  const measure = widget.encoding?.measure?.field;
+  const { columns, rowCount } = applyTransforms(frame, [
+    {
+      type: "bin",
+      field,
+      ...(bins ? { bins } : {}),
+      ...(width ? { width } : {}),
+      measures: [
+        { operation: "count", as: "rows" },
+        measure
+          ? { field: measure, operation: aggregate ?? "sum", as: "value" }
+          : { operation: "count", as: "value" },
+      ],
+    },
+  ]);
+  const ranges: { from: number; to: number; value: unknown }[] = [];
+  let outside = 0;
+  for (let i = 0; i < rowCount; i++) {
+    const from = columns[`${field}_from`]?.[i];
+    const to = columns[`${field}_to`]?.[i];
+    if (typeof from === "number" && typeof to === "number")
+      ranges.push({ from, to, value: columns.value?.[i] });
+    else outside = columns.rows?.[i] as number;
+  }
+  return { ranges, outside };
+}
+
+/** Decimals it takes to write a number in full, up to the 20 that every browser can show. */
+function decimalsOf(value: number): number {
+  const [mantissa = "", exponent] = value.toExponential().split("e");
+  const digits = mantissa.replace(/^-?\d\.?/, "").length;
+  return Math.min(20, Math.max(0, digits - Number(exponent)));
+}
+
+/** Histogram: one bar per range, touching, because the ranges follow each other without a gap. */
+export function histogramOption(
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  { ranges } = histogramRanges(widget, frame),
+): Record<string, unknown> {
+  const options = (widget.options ?? {}) as HistogramOptions;
+  const { measure } = widget.encoding ?? {};
+  // Enough decimals to tell one limit from the next, unless the document chooses.
+  const decimals = ranges.reduce(
+    (most, r) => Math.max(most, decimalsOf(r.from), decimalsOf(r.to)),
+    0,
+  );
+  const chosen = options.xAxis?.format;
+  const format: NumberFormat =
+    chosen?.style === "compact" || chosen?.compact
+      ? chosen
+      : { decimals: chosen?.style === "percent" ? Math.max(0, decimals - 2) : decimals, ...chosen };
+  const names = ranges.map((r) => [r.from, r.to].map((v) => formatNumber(v, format)).join(" – "));
+  // ECharts cuts off a label wider than its bar at the edge: leave room for half of it.
+  const half = names.reduce((most, name) => Math.max(most, name.length * 3.5), 16);
+  const counts = !measure || /^count/.test(options.aggregate ?? "");
+  return {
+    ...base(theme),
+    grid: { ...gridOption(false, "top"), right: Math.min(half, 60) },
+    tooltip: {
+      show: options.tooltip ?? true,
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      confine: true,
+      valueFormatter: (v: unknown) => formatNumber(v, options.yAxis?.format),
+    },
+    xAxis: axisOption({ type: "category", data: names }, options.xAxis, false, theme),
+    yAxis: axisOption(
+      { type: "value", ...(counts ? { minInterval: 1 } : {}) },
+      options.yAxis,
+      true,
+      theme,
+    ),
+    series: [
+      {
+        name: measure ? (measure.title ?? measure.field) : "Count",
+        type: "bar",
+        barCategoryGap: 0,
+        data: ranges.map((r) => r.value),
+        itemStyle: {
+          color: options.color ?? theme.palette[0] ?? "#3b6fd8",
+          // A hairline keeps neighbours of the same height apart; on very thin bars it would hide them.
+          borderColor: theme.surface,
+          borderWidth: ranges.length > 100 ? 0 : 0.5,
+        },
+        label: {
+          show: options.dataLabels?.show ?? false,
+          position: "top",
+          color: theme.text,
+          formatter: (p: { value: unknown }) =>
+            formatNumber(p.value, options.dataLabels?.format ?? { style: "compact" }),
+        },
+      },
+    ],
   };
 }
 

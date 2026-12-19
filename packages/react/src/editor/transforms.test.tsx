@@ -86,6 +86,64 @@ describe("TransformBuilder", () => {
     });
   });
 
+  it("keeps the text of an edit the editor refuses, to correct it", () => {
+    const onChange = builder([{ type: "calculate", as: "m", expression: "1" }]);
+    onChange.mockReturnValue(false);
+    const input = screen.getByLabelText(/^Expression/) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "round(revenue / 3" } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(input.value).toBe("round(revenue / 3");
+  });
+
+  it("edits ranges: how many, how wide and what to measure", () => {
+    const onChange = builder([{ type: "bin", field: "revenue", bins: 10 }]);
+    const type = (label: string, value: string) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.blur(screen.getByLabelText(label));
+      return onChange.mock.lastCall?.[0][0];
+    };
+    expect(type("Most ranges", "20")).toEqual({ type: "bin", field: "revenue", bins: 20 });
+    expect(type("Most ranges", "99999")).toMatchObject({ bins: 1000 });
+    expect(type("Most ranges", "1")).toMatchObject({ bins: 2 });
+    expect(type("As 1", "orders")).toMatchObject({
+      measures: [{ operation: "count", as: "orders" }],
+    });
+    fireEvent.change(screen.getByLabelText("Ranges by"), { target: { value: "width" } });
+    expect(onChange.mock.lastCall?.[0][0]).toEqual({ type: "bin", field: "revenue", width: 10 });
+    cleanup();
+
+    const onWidth = builder([{ type: "bin", field: "revenue", width: 10 }]);
+    const width = screen.getByLabelText("Range width");
+    fireEvent.change(width, { target: { value: "0.5" } });
+    fireEvent.blur(width);
+    expect(onWidth.mock.lastCall?.[0][0]).toEqual({ type: "bin", field: "revenue", width: 0.5 });
+    cleanup();
+
+    // What cannot be used is not left in the box as if it were in force.
+    const rejected = (step: Transform, label: string, text: string) => {
+      const onReject = builder([step]);
+      const input = screen.getByLabelText(label) as HTMLInputElement;
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.blur(input);
+      expect(onReject).not.toHaveBeenCalled();
+      const shown = input.value;
+      cleanup();
+      return shown;
+    };
+    for (const text of ["0,5", "0", "-1", "abc", "1e999"])
+      expect(rejected({ type: "bin", field: "revenue", width: 10 }, "Range width", text)).toBe(
+        "10",
+      );
+    expect(rejected({ type: "bin", field: "revenue", bins: 1000 }, "Most ranges", "99999")).toBe(
+      "1000",
+    );
+
+    const onAdd = builder([]);
+    fireEvent.change(screen.getByLabelText("Add a step"), { target: { value: "bin" } });
+    expect(onAdd).toHaveBeenLastCalledWith([{ type: "bin", field: "region", bins: 10 }]);
+  });
+
   it("parses typed values as JSON where they parse", () => {
     expect(parseValue("12", "eq")).toBe(12);
     expect(parseValue("north", "eq")).toBe("north");

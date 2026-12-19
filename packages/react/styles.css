@@ -738,20 +738,20 @@
   pointer-events: none;
 }
 
-/* Candlestick chart */
-.tauler-candles {
+/* A chart over its notes */
+.tauler-noted {
   display: flex;
   flex-direction: column;
   gap: 4px;
   height: 100%;
 }
 
-.tauler-candles-chart {
+.tauler-noted-chart {
   flex: 1;
   min-height: 0;
 }
 
-.tauler-candles .tauler-map-notes {
+.tauler-noted .tauler-map-notes {
   flex: none;
   max-height: 40%;
 }

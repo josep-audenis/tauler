@@ -32,7 +32,7 @@ Timelines work the same way, without a limit on rows.
 ## Transforms
 
 Transforms that are not pushed down to the database run in memory. Filter, sort, limit, keep
-fields and calculated fields work on the columns directly; rename, aggregate and join go through
+fields, calculated fields and ranges work on the columns directly; rename, aggregate and join go through
 row objects. `pnpm bench` measures them on 100,000 rows, the engine's default row limit. Median of
 15 runs on one development machine (Windows 11, Node 25.3), before and after the column-based
 rewrite (v0.6); compare runs on the same machine, not these numbers:

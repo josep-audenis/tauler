@@ -52,6 +52,18 @@ describe("autoTitle", () => {
     ).toBe("Revenue by shop");
     expect(autoTitle({ type: "pin-map", encoding: enc({ ...place, label: "shop" }) })).toBe("Shop");
     expect(autoTitle({ type: "pin-map", encoding: enc(place) })).toBeUndefined();
+    const ages = { value: "customer_age" };
+    expect(autoTitle({ type: "histogram", encoding: enc(ages) })).toBe(
+      "Distribution of customer age",
+    );
+    expect(
+      autoTitle({
+        type: "histogram",
+        encoding: enc({ ...ages, measure: "revenue" }),
+        options: { aggregate: "avg" },
+      }),
+    ).toBe("Average revenue by customer age");
+    expect(autoTitle({ type: "histogram", encoding: {} })).toBeUndefined();
     const contract = { label: "contract", start: "starts", end: "ends" };
     expect(autoTitle({ type: "timeline", encoding: enc({ ...contract, series: "status" }) })).toBe(
       "Contract by status",
