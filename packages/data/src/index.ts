@@ -45,6 +45,7 @@ export { routeProviders } from "./route.js";
 export {
   aggregateValues,
   applyTransforms,
+  BinWidthError,
   JoinTooLargeError,
   type TransformContext,
   TransformError,

@@ -16,6 +16,7 @@ import {
   formatNumber,
   funnelOption,
   heatmapOption,
+  histogramOption,
   loadMap,
   locatePins,
   type MapData,
@@ -1101,6 +1102,142 @@ describe("candlestick chart", () => {
     view({ ...candles, options: { legend: { show: false } } }, [candle(null, 1, 2, 1, 2)]);
     expect(await screen.findByText("No row has a date and four prices to show")).toBeTruthy();
     expect(screen.queryByText("Rise")).toBeNull();
+  });
+});
+
+describe("histogram", () => {
+  const ages: Widget = { type: "histogram", encoding: { value: { field: "age" } } };
+  const people = [
+    { age: 21, paid: 10 },
+    { age: 25, paid: -4 },
+    { age: 30, paid: 1 },
+    { age: 58, paid: null },
+  ];
+  const read = (option: Record<string, unknown>) =>
+    option as unknown as {
+      xAxis: { data: string[] };
+      yAxis: { minInterval?: number };
+      tooltip: { valueFormatter: (v: unknown) => string };
+      series: [{ name: string; data: unknown[]; barCategoryGap: number }];
+    };
+  const build = (
+    rows: Record<string, unknown>[],
+    options: Widget["options"] = {},
+    encoding: Widget["encoding"] = {},
+  ) =>
+    read(
+      histogramOption(
+        { ...ages, options, encoding: { ...ages.encoding, ...encoding } },
+        fromRows(rows),
+        light,
+      ),
+    );
+  const limits = (pairs: [number, number][], text = num) =>
+    pairs.map(([from, to]) => `${text(from)} – ${text(to)}`);
+
+  it("validates its channels and options", () => {
+    const check = (w: Partial<Widget>) =>
+      validateWidgetConfig("w", { ...ages, dataset: "d", ...w }, builtinWidgets).map((i) => i.code);
+    expect(check({ options: { bins: 20, color: "#123456" } })).toEqual([]);
+    expect(check({ encoding: {} })).toEqual(["MISSING_CHANNEL"]);
+    expect(check({ options: { width: 0 } })).toEqual(["INVALID_OPTION"]);
+    expect(check({ options: { bins: 1 } })).toEqual(["INVALID_OPTION"]);
+  });
+
+  it("counts rows per range, with touching bars and a zero for each empty range", () => {
+    const option = build(people, { width: 10 });
+    expect(option.xAxis.data).toEqual(
+      limits([
+        [20, 30],
+        [30, 40],
+        [40, 50],
+        [50, 60],
+      ]),
+    );
+    expect(option.series[0].data).toEqual([2, 1, 0, 1]);
+    expect(option.series[0].barCategoryGap).toBe(0);
+    expect(option.yAxis.minInterval).toBe(1);
+    expect(build(people, { bins: 2 }).series[0].data).toEqual([3, 1]);
+  });
+
+  it("aggregates a measure per range", () => {
+    const paid = { measure: { field: "paid", title: "{c}" } };
+    const sums = build(people, { width: 10 }, paid).series[0];
+    expect([sums.name, sums.data]).toEqual(["{c}", [6, 1, null, null]]);
+    expect(build(people, { width: 10, aggregate: "avg" }, paid).series[0].data[0]).toBe(3);
+  });
+
+  it("writes limits with the decimals they need, or in the format chosen", () => {
+    const small = [{ age: 0.001 }, { age: 0.0035 }];
+    const three = (v: number) => formatNumber(v, { decimals: 3 });
+    expect(build(small, { width: 0.002 }).xAxis.data).toEqual(
+      limits(
+        [
+          [0, 0.002],
+          [0.002, 0.004],
+        ],
+        three,
+      ),
+    );
+    const percent = build(small, { width: 0.002, xAxis: { format: { style: "percent" } } });
+    expect(percent.xAxis.data[0]).toBe(
+      limits([[0, 0.002]], (v) => formatNumber(v, { style: "percent", decimals: 1 }))[0],
+    );
+    const compact = build([{ age: 1_200_000 }], {
+      width: 1e6,
+      xAxis: { format: { style: "compact" } },
+    });
+    expect(compact.xAxis.data).toEqual(
+      limits([[1e6, 2e6]], (v) => formatNumber(v, { style: "compact" })),
+    );
+  });
+
+  it("draws negative numbers and a field called constructor", () => {
+    const rows = [{ constructor: -15 }, { constructor: -1 }, { constructor: 3 }];
+    const widget = { ...ages, encoding: { value: { field: "constructor" } } };
+    const option = histogramOption({ ...widget, options: { width: 10 } }, fromRows(rows), light);
+    expect(read(option).series[0].data).toEqual([1, 1, 1]);
+    const svg = draw(option);
+    const bars = [...svg.matchAll(/<path d="M([\d.]+) [\d.]+l([\d.]+) [^"]*Z" fill="#3b6fd8"/g)];
+    expect(bars).toHaveLength(3);
+    // Each bar starts where the last one ends, give or take the hairline.
+    for (const [i, bar] of bars.slice(1).entries())
+      expect(Number(bar[1]) - Number(bars[i]?.[1]) - Number(bars[i]?.[2])).toBeLessThan(1.5);
+    expect(svg).toContain(`${num(-20)} – ${num(-10)}`);
+  });
+
+  it("counts rows without a number under the chart and leaves clicks out", async () => {
+    const click = { click: { variable: "picked", channel: "value" } };
+    view({ ...ages, interactions: click }, [...people, { age: null }, { age: "old" }]);
+    await screen.findByText("chart");
+    expect(screen.getByText("2 rows without a number")).toBeTruthy();
+    expect(screen.queryByText(/row limit/)).toBeNull();
+    expect(chart.onClick).toBeUndefined();
+  });
+
+  it("says so when there is no data, no number or too narrow a width", async () => {
+    view(ages, people, true);
+    expect(await screen.findByText("No data")).toBeTruthy();
+    cleanup();
+    view(ages, [{ age: null }]);
+    expect(await screen.findByText("No row has a number to show")).toBeTruthy();
+    cleanup();
+    view({ ...ages, options: { width: 0.0001 } }, people);
+    expect(await screen.findByText(/Ranges of width 0.0001 are too narrow/)).toBeTruthy();
+  });
+
+  it("says so when the row limit cut the data, even if the provider only reports it", async () => {
+    const dash = createDashboard();
+    dash.transaction([
+      { type: "source.add", payload: { id: "mem", adapter: "memory" } },
+      { type: "dataset.add", payload: { id: "d", source: "mem" } },
+      { type: "widget.add", payload: { id: "w", ...ages, dataset: "d" } },
+    ]);
+    const provider = {
+      runDataset: async () => ({ ok: true as const, frame: fromRows(people), truncated: true }),
+    };
+    render(<DashboardViewer document={dash.document} provider={provider} />);
+    expect(await screen.findByText(/^The row limit was reached/)).toBeTruthy();
   });
 });
 

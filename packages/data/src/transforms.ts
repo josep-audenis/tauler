@@ -3,6 +3,7 @@ import {
   type ComparisonOperator,
   evaluateExpression,
   expressionFields,
+  MAX_BINS,
   parseExpression,
   type Transform,
 } from "@tauler/core";
@@ -30,6 +31,19 @@ export class JoinTooLargeError extends Error {
       `Transform ${index}: the join produces more than ${maxRows} rows. Filter or aggregate first.`,
     );
     this.name = "JoinTooLargeError";
+  }
+}
+
+/** A `bin` whose width is too small for its values: too many ranges, or limits that would coincide. */
+export class BinWidthError extends Error {
+  constructor(
+    readonly index: number,
+    readonly width: number,
+  ) {
+    super(
+      `Transform ${index}: ranges of width ${width} are too narrow for these values (at most ${MAX_BINS} ranges). Use a larger width.`,
+    );
+    this.name = "BinWidthError";
   }
 }
 
@@ -104,6 +118,113 @@ function aggregate(values: unknown[], operation: AggregateOperation): unknown {
 /** Public so the KPI widget and others aggregate exactly like the `aggregate` transform. */
 export { aggregate as aggregateValues };
 
+/** A positive number as `digits` × 10^`power`, exactly as it is written. */
+function decimal(value: number): { digits: bigint; power: number } {
+  const [mantissa = "", exponent] = value.toExponential().split("e");
+  const digits = mantissa.replace(".", "");
+  return { digits: BigInt(digits), power: Number(exponent) - digits.length + 1 };
+}
+
+/**
+ * Limits of the ranges of this width that hold `min` to `max`, or undefined when they would be
+ * more than `most` or too narrow to tell apart. Limits are multiples of the width in decimal, so
+ * the third multiple of 0.1 is 0.3 and not 0.30000000000000004.
+ */
+function rangeLimits(min: number, max: number, width: number, most: number) {
+  const { digits, power } = decimal(width);
+  const limit = (i: number) => Number(`${BigInt(i) * digits}e${power}`);
+  /** Which range holds the value: the division may be off by one next to a limit. */
+  const rangeOf = (value: number) => {
+    const i = Math.floor(value / width);
+    return limit(i + 1) <= value ? i + 1 : limit(i) > value ? i - 1 : i;
+  };
+  if (!(Math.max(Math.abs(min), Math.abs(max)) / width < 2 ** 51)) return undefined;
+  const first = rangeOf(min);
+  const count = rangeOf(max) - first + 1;
+  if (count > most) return undefined;
+  const limits = Array.from({ length: count + 1 }, (_, i) => limit(first + i));
+  return limits.every(Number.isFinite) ? limits : undefined;
+}
+
+/** Limits of at most `bins` ranges whose width is 1, 2 or 5 times a power of ten. */
+function roundLimits(min: number, max: number, bins: number) {
+  const span = max / bins - min / bins;
+  // One single value has no spread to divide: its range is 1 wide.
+  const start = span === 0 ? 0 : Math.max(-300, Math.floor(Math.log10(span)));
+  for (let power = start; power <= 307; power++)
+    for (const digit of [1, 2, 5]) {
+      const limits = rangeLimits(min, max, Number(`${digit}e${power}`), bins);
+      if (limits) return limits;
+    }
+  return undefined;
+}
+
+/** One row per range of `field`, then one without limits for the values that are no number. */
+function bin(frame: DataFrame, t: Extract<Transform, { type: "bin" }>, index: number): DataFrame {
+  const values = frame.columns[t.field] ?? [];
+  const usable = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const v of values)
+    if (usable(v)) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+  let limits: number[] = [];
+  if (min <= max) {
+    const found =
+      t.width === undefined
+        ? roundLimits(min, max, t.bins ?? 10)
+        : rangeLimits(min, max, t.width, MAX_BINS);
+    if (!found) throw new BinWidthError(index, t.width ?? max - min);
+    limits = found;
+  }
+  const ranges: number[][] = limits.slice(1).map(() => []);
+  const rest: number[] = [];
+  for (let i = 0; i < frame.rowCount; i++) {
+    const v = values[i];
+    if (!usable(v)) {
+      rest.push(i);
+      continue;
+    }
+    // The last limit at or below the value.
+    let low = 0;
+    let high = limits.length - 1;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if ((limits[middle] as number) <= v) low = middle;
+      else high = middle;
+    }
+    ranges[low]?.push(i);
+  }
+  const measures = t.measures ?? [{ operation: "count" as const, as: "count" }];
+  const row = (rows: number[], from: number | null, to: number | null): Row => ({
+    [`${t.field}_from`]: from,
+    [`${t.field}_to`]: to,
+    ...Object.fromEntries(measures.map((m) => [m.as, measure(frame, rows, m)])),
+  });
+  const rows = ranges.map((r, i) => row(r, limits[i] ?? null, limits[i + 1] ?? null));
+  if (rest.length) rows.push(row(rest, null, null));
+  return fromRows(
+    rows,
+    ["from", "to"].map((end) => ({ name: `${t.field}_${end}`, type: "number", nullable: false })),
+  );
+}
+
+/** One measure of an aggregation over the rows at `index`. Without a field, it counts them. */
+function measure(
+  frame: DataFrame,
+  index: readonly number[],
+  m: { field?: string | undefined; operation: AggregateOperation },
+): unknown {
+  if (!m.field) return index.length;
+  const column = frame.columns[m.field] ?? [];
+  return aggregate(
+    index.map((i) => column[i] ?? null),
+    m.operation,
+  );
+}
+
 /** The rows at `index`, in that order, as a frame with the same fields. */
 function take(frame: DataFrame, index: readonly number[]): DataFrame {
   const columns: Record<string, unknown[]> = {};
@@ -114,7 +235,7 @@ function take(frame: DataFrame, index: readonly number[]): DataFrame {
   return { fields: frame.fields, columns, rowCount: index.length };
 }
 
-// Filter, sort, limit, select and calculate work on the columns directly; the other transforms go
+// Filter, sort, limit, select, calculate and bin work on the columns directly; the other transforms go
 // through row objects.
 // shortcut: row-based, in memory, single-threaded. Adapters with `pushDown` take the leading
 // transforms to the database; the rest run here. A columnar engine (DuckDB) is the upgrade path
@@ -211,6 +332,11 @@ export function applyTransforms(
         };
         return;
       }
+      case "bin":
+        need(t.field);
+        for (const m of t.measures ?? []) if (m.field) need(m.field);
+        current = bin(current, t, index);
+        return;
       case "calculate": {
         const expression = parseExpression(t.expression);
         const inputs = [...expressionFields(expression)].map((f) => {

@@ -5,6 +5,7 @@ import {
   createDashboard,
   funnelChartWidget,
   heatmapWidget,
+  histogramWidget,
   kpiWidget,
   lineChartWidget,
   optionsJsonSchema,
@@ -83,6 +84,9 @@ describe("suggestEncoding", () => {
         category: { field: "region" },
         value: { field: "revenue" },
       });
+  });
+  it("binds only a number for histograms", () => {
+    expect(suggestEncoding(histogramWidget, frame)).toEqual({ value: { field: "revenue" } });
   });
   it("binds text and dates before numbers for heatmaps", () => {
     const days = fromRows([{ visits: 3, hour: 9, day: "2026-01-01", region: "north" }]);

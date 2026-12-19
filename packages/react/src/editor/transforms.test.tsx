@@ -86,6 +86,35 @@ describe("TransformBuilder", () => {
     });
   });
 
+  it("edits ranges: how many, how wide and what to measure", () => {
+    const onChange = builder([{ type: "bin", field: "revenue", bins: 10 }]);
+    const type = (label: string, value: string) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.blur(screen.getByLabelText(label));
+      return onChange.mock.lastCall?.[0][0];
+    };
+    expect(type("Most ranges", "20")).toEqual({ type: "bin", field: "revenue", bins: 20 });
+    expect(type("Most ranges", "99999")).toMatchObject({ bins: 1000 });
+    expect(type("Most ranges", "1")).toMatchObject({ bins: 2 });
+    expect(type("As 1", "orders")).toMatchObject({
+      measures: [{ operation: "count", as: "orders" }],
+    });
+    fireEvent.change(screen.getByLabelText("Ranges by"), { target: { value: "width" } });
+    expect(onChange.mock.lastCall?.[0][0]).toEqual({ type: "bin", field: "revenue", width: 10 });
+    cleanup();
+
+    const onWidth = builder([{ type: "bin", field: "revenue", width: 10 }]);
+    const width = screen.getByLabelText("Range width");
+    fireEvent.change(width, { target: { value: "0.5" } });
+    fireEvent.blur(width);
+    expect(onWidth.mock.lastCall?.[0][0]).toEqual({ type: "bin", field: "revenue", width: 0.5 });
+    cleanup();
+
+    const onAdd = builder([]);
+    fireEvent.change(screen.getByLabelText("Add a step"), { target: { value: "bin" } });
+    expect(onAdd).toHaveBeenLastCalledWith([{ type: "bin", field: "region", bins: 10 }]);
+  });
+
   it("parses typed values as JSON where they parse", () => {
     expect(parseValue("12", "eq")).toBe(12);
     expect(parseValue("north", "eq")).toBe("north");

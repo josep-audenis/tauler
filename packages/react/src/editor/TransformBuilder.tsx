@@ -1,4 +1,4 @@
-import type { Transform } from "@tauler/core";
+import { MAX_BINS, type Transform } from "@tauler/core";
 import { useId } from "react";
 
 type Step = Transform;
@@ -31,6 +31,7 @@ const NEW_STEP: Record<Step["type"], (field: string) => Step> = {
     groupBy: [field],
     measures: [{ operation: "count", as: "count" }],
   }),
+  bin: (field) => ({ type: "bin", field, bins: 10 }),
   select: (field) => ({ type: "select", fields: [field] }),
   rename: (field) => ({ type: "rename", fields: { [field]: `${field}_renamed` } }),
   join: (field) => ({ type: "join", dataset: "", on: [{ left: field, right: field }] }),
@@ -42,6 +43,7 @@ const STEP_LABELS: Record<Step["type"], string> = {
   top: "Top N + Other",
   calculate: "Calculated field",
   aggregate: "Group and summarise",
+  bin: "Group into ranges",
   select: "Keep fields",
   rename: "Rename fields",
   join: "Join a dataset",
@@ -136,6 +138,60 @@ export function TransformBuilder({
     if (step) next.splice(index + by, 0, step);
     onChange(next);
   };
+
+  type Measures = StepOf<"aggregate">["measures"];
+  const measuresEditor = (measures: Measures, onMeasures: (next: Measures) => void) => (
+    <>
+      {measures.map((m, k) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: measures are positional.
+        <span key={k} className="tauler-step-pair">
+          <select
+            aria-label={`Operation ${k + 1}`}
+            value={m.operation}
+            onChange={(e) =>
+              onMeasures(
+                measures.map((x, j) =>
+                  j === k ? { ...x, operation: e.target.value as (typeof OPERATIONS)[number] } : x,
+                ),
+              )
+            }
+          >
+            {OPERATIONS.map((op) => (
+              <option key={op}>{op}</option>
+            ))}
+          </select>
+          <Text
+            label={`Of field ${k + 1}`}
+            value={m.field ?? ""}
+            listId={listId}
+            onCommit={(field) =>
+              onMeasures(
+                measures.map((x, j) => {
+                  if (j !== k) return x;
+                  const { field: _, ...rest } = x;
+                  return field ? { ...rest, field } : rest;
+                }),
+              )
+            }
+          />
+          <Text
+            label={`As ${k + 1}`}
+            value={m.as}
+            onCommit={(as) => onMeasures(measures.map((x, j) => (j === k ? { ...x, as } : x)))}
+          />
+        </span>
+      ))}
+      <button
+        type="button"
+        className="tauler-link"
+        onClick={() =>
+          onMeasures([...measures, { operation: "sum", field: fields[0] ?? "", as: "total" }])
+        }
+      >
+        + measure
+      </button>
+    </>
+  );
 
   function body(step: Step, index: number) {
     const update = <T extends Step["type"]>(changes: Partial<StepOf<T>>) =>
@@ -295,65 +351,50 @@ export function TransformBuilder({
               value={step.groupBy.join(", ")}
               onCommit={(text) => update({ groupBy: list(text) })}
             />
-            {step.measures.map((m, k) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: measures are positional.
-              <span key={k} className="tauler-step-pair">
-                <select
-                  aria-label={`Operation ${k + 1}`}
-                  value={m.operation}
-                  onChange={(e) =>
-                    update({
-                      measures: step.measures.map((x, j) =>
-                        j === k
-                          ? { ...x, operation: e.target.value as (typeof OPERATIONS)[number] }
-                          : x,
-                      ),
-                    })
-                  }
-                >
-                  {OPERATIONS.map((op) => (
-                    <option key={op}>{op}</option>
-                  ))}
-                </select>
-                <Text
-                  label={`Of field ${k + 1}`}
-                  value={m.field ?? ""}
-                  listId={listId}
-                  onCommit={(field) =>
-                    update({
-                      measures: step.measures.map((x, j) => {
-                        if (j !== k) return x;
-                        const { field: _, ...rest } = x;
-                        return field ? { ...rest, field } : rest;
-                      }),
-                    })
-                  }
-                />
-                <Text
-                  label={`As ${k + 1}`}
-                  value={m.as}
-                  onCommit={(as) =>
-                    update({ measures: step.measures.map((x, j) => (j === k ? { ...x, as } : x)) })
-                  }
-                />
-              </span>
-            ))}
-            <button
-              type="button"
-              className="tauler-link"
-              onClick={() =>
-                update({
-                  measures: [
-                    ...step.measures,
-                    { operation: "sum", field: fields[0] ?? "", as: "total" },
-                  ],
-                })
-              }
-            >
-              + measure
-            </button>
+            {measuresEditor(step.measures, (measures) => update({ measures }))}
           </>
         );
+      case "bin": {
+        const { bins, width, ...rest } = step;
+        return (
+          <>
+            <Text
+              label="Number to group"
+              value={step.field}
+              listId={listId}
+              onCommit={(field) => update({ field })}
+            />
+            <select
+              aria-label="Ranges by"
+              value={width === undefined ? "bins" : "width"}
+              onChange={(e) =>
+                set(
+                  index,
+                  e.target.value === "width" ? { ...rest, width: 10 } : { ...rest, bins: 10 },
+                )
+              }
+            >
+              <option value="bins">at most this many ranges</option>
+              <option value="width">ranges of this width</option>
+            </select>
+            <Text
+              label={width === undefined ? "Most ranges" : "Range width"}
+              value={String(width ?? bins ?? 10)}
+              width="6em"
+              onCommit={(text) =>
+                width === undefined
+                  ? update({
+                      bins: Math.min(MAX_BINS, Math.max(2, Number.parseInt(text, 10) || 10)),
+                    })
+                  : update({ width: Number(text) > 0 ? Number(text) : width })
+              }
+            />
+            {measuresEditor(step.measures ?? [{ operation: "count", as: "count" }], (measures) =>
+              update({ measures }),
+            )}
+          </>
+        );
+      }
       case "select":
         return (
           <Text

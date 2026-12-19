@@ -64,11 +64,11 @@ and with AI bolted on. Tauler starts from the document instead.
   no React.
 - [`@tauler/data`](packages/data): `DataFrame` with type inference; adapter protocol; `memory`,
   `json`, `csv` and `rest` adapters; `createHttpProvider` (gateway client); adapter contract
-  checks; declarative transforms (select, rename, filter, sort, limit, aggregate, calculate with a
+  checks; declarative transforms (select, rename, filter, sort, limit, aggregate, bin, calculate with a
   safe expression language, join across sources) with adapter push-down; a data engine with
   timeouts, cancellation, row limits and connection reuse.
 - [`@tauler/react`](packages/react): `<DashboardViewer>` with CSS-grid layout, report pages,
-  line/area/bar/combo/scatter/pie/funnel/radar/candlestick charts, treemaps, heatmaps, country maps and pin maps (ECharts), timelines, KPI, gauge, table, matrix (pivot), text and
+  line/area/bar/histogram/combo/scatter/pie/funnel/radar/candlestick charts, treemaps, heatmaps, country maps and pin maps (ECharts), timelines, KPI, gauge, table, matrix (pivot), text and
   slicers (including date ranges); variables with cross-filtering on click and highlight of the
   selection; Power BI-style formatting, colour scales and report themes;
   per-widget loading and error states. `@tauler/react/editor`: `<DashboardEditor>` with a

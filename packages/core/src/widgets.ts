@@ -11,7 +11,7 @@ import {
   WidgetStyleSchema,
 } from "./format.js";
 import { fromZodError, issue, pointer, type TaulerIssue } from "./issues.js";
-import { AggregateOperationSchema, type EncodingType, type Widget } from "./schema.js";
+import { AggregateOperationSchema, type EncodingType, MAX_BINS, type Widget } from "./schema.js";
 
 export interface ChannelDefinition {
   /** Field-well label in editors, e.g. "X-axis". */
@@ -141,6 +141,49 @@ export const barChartWidget: WidgetDefinition = {
       .optional()
       .meta({ title: "Bars" }),
     ...cartesianFormat,
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+export const histogramWidget: WidgetDefinition = {
+  type: "histogram",
+  displayName: "Histogram",
+  description:
+    "How the values of a number are distributed: rows grouped into equal ranges, one bar per range.",
+  requiresDataset: true,
+  channels: {
+    value: {
+      label: "Values",
+      required: true,
+      description: "Number to group into ranges, one value per row.",
+      accepts: ["quantitative"],
+    },
+    measure: {
+      label: "Measure",
+      required: false,
+      description: "Field aggregated per range. Without it, bars count the rows.",
+    },
+  },
+  options: z.strictObject({
+    bins: z
+      .int()
+      .min(2)
+      .max(MAX_BINS)
+      .optional()
+      .meta({ title: "Ranges", description: "At most this many, with round limits. Default 10." }),
+    width: z.number().positive().optional().meta({
+      title: "Range width",
+      description: "Exact width of each range, used instead of their number.",
+    }),
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Of the measure, when there is one. Defaults to sum.",
+    }),
+    color: color("Bar colour"),
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    dataLabels: DataLabelsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 4 },
 };
@@ -927,6 +970,11 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "bar-chart":
       title = by(name("y"), name("x"), name("series"));
       break;
+    case "histogram":
+      title = name("measure")
+        ? by(aggregated(name("measure")), name("value"))
+        : name("value") && `Distribution of ${name("value")}`;
+      break;
     case "combo-chart":
       title = by(join(name("y"), name("y2")) || undefined, name("x"));
       break;
@@ -981,6 +1029,7 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   lineChartWidget,
   areaChartWidget,
   barChartWidget,
+  histogramWidget,
   comboChartWidget,
   scatterChartWidget,
   pieChartWidget,

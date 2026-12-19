@@ -35,6 +35,19 @@ const CASES: Transform[][] = [
     { type: "calculate", as: "double", expression: "qty * 2" },
     { type: "sort", by: [{ field: "id" }] },
   ],
+  // Not pushed: ranges are made in memory, and a sort or filter after them must stay after them.
+  [
+    { type: "filter", field: "region", operator: "notNull" },
+    {
+      type: "bin",
+      field: "qty",
+      width: 2,
+      measures: [{ field: "id", operation: "countDistinct", as: "ids" }],
+    },
+    { type: "filter", field: "ids", operator: "gt", value: 0 },
+    { type: "sort", by: [{ field: "qty_from", order: "desc" }] },
+    { type: "limit", count: 2 },
+  ],
 ];
 const ROWS = [
   { id: 1, region: "north", qty: 5 },
