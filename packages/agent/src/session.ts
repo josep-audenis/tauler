@@ -1,5 +1,4 @@
 import {
-  builtinWidgets,
   type Command,
   type Dashboard,
   type DashboardDocument,
@@ -7,13 +6,19 @@ import {
   describeWidget,
   HISTORY_LIMIT,
   issue,
+  optionsJsonSchema,
   type TaulerIssue,
+  type WidgetDefinition,
 } from "@tauler/core";
-import type { DatasetProvider } from "@tauler/data";
+import type { ConnectionList, DatasetProvider } from "@tauler/data";
 import { z } from "zod";
+import { changedEntries } from "./changed.js";
+import { checkDashboard } from "./check.js";
 import { inspectDashboard } from "./inspect.js";
+import { instructions } from "./instructions.js";
 import { type AgentPolicy, permits } from "./policy.js";
 import { MAX_PREVIEW_ROWS, previewDataset } from "./preview.js";
+import { optionsShape, shape, sharedShapes } from "./shape.js";
 
 export type AuditEntry = Record<string, unknown>;
 /** Who is calling, added to audit entries (e.g. a transport and a client address). */
@@ -53,6 +58,8 @@ export interface AgentSessionOptions {
   policy?: AgentPolicy | undefined;
   /** Dataset access for previews and source discovery; without it those tools are not offered. */
   provider?: Required<DatasetProvider> | undefined;
+  /** The connections a new source may name; without it `list_connections` is not offered. */
+  connections?: ((options: { signal: AbortSignal }) => Promise<ConnectionList>) | undefined;
   /** Receives one entry per change attempt, refusal and dry run. */
   audit?: (entry: AuditEntry) => void;
   /**
@@ -68,6 +75,8 @@ export interface AgentSession {
   readonly dashboard: Dashboard;
   /** The tools this session offers: those the policy permits, data tools only with a provider. */
   readonly tools: readonly AgentTool[];
+  /** How to work with these tools, for the model's system prompt. Names only tools offered. */
+  readonly instructions: string;
   /** Authoring workflows; they mention only tools the session offers. */
   readonly prompts: readonly AgentPrompt[];
   /** Run `fn` in the call queue after `beforeCall`; rejects with the issues' messages. */
@@ -139,8 +148,11 @@ export function openAgentSession(
   function tool<S extends z.ZodRawShape>(
     spec: Omit<AgentTool, "call" | "inputSchema"> & { input: S },
     run: (args: z.infer<z.ZodObject<S>>, audit: (entry: AuditEntry) => void) => Promise<ToolAnswer>,
+    /** A tool this one can stand in for: denying that one denies this one too. */
+    standsInFor?: string,
   ) {
     if (!permits(policy.tools, spec.name)) return;
+    if (standsInFor && !permits({ deny: policy.tools?.deny }, standsInFor)) return;
     const schema = z.strictObject(spec.input);
     const { input: _input, ...rest } = spec;
     tools.push({
@@ -190,7 +202,7 @@ export function openAgentSession(
       name: "inspect_document",
       title: "Inspect dashboard",
       description:
-        "Overview of the dashboard: pages, variables, sources, datasets (with the variables they use and the widgets using them), widgets with positions, warnings, and the current revision.",
+        "Overview of the dashboard: grid, pages, variables, sources, datasets (with the variables they use and the widgets using them), widgets with their fields and positions, warnings, and the current revision.",
       annotations: READ,
       input: {},
     },
@@ -209,16 +221,40 @@ export function openAgentSession(
     async () => answer({ revision: dashboard.revision, document: dashboard.document }),
   );
 
+  /** Entries of a registry by name, or the issue naming those there are. */
+  function pick<T>(registry: Map<string, T>, types: string[], code: string, what: string) {
+    const unknown = types.filter((t) => !registry.has(t));
+    return unknown.length > 0
+      ? failure([
+          issue(code, `No ${what} "${unknown.join('", "')}".`, "/types", {
+            available: [...registry.keys()],
+          }),
+        ])
+      : answer(types.map((t) => registry.get(t)));
+  }
+
   tool(
     {
       name: "list_widget_types",
       title: "List widget types",
       description:
-        "Every widget type: encoding channels, whether it needs a dataset, options as JSON Schema, default size.",
+        "Every widget type with its encoding channels (* is required), options (as a TypeScript type), default size and whether clicking it can set a variable. With types, those types' options as JSON Schema: limits, defaults and what each option does.",
       annotations: READ,
-      input: {},
+      input: { types: z.array(z.string()).min(1).max(5).optional() },
     },
-    async () => answer([...builtinWidgets.values()].map(describeWidget)),
+    async ({ types }) => {
+      if (types)
+        return pick(
+          new Map([...dashboard.widgets].map(([type, def]) => [type, describeWidget(def)])),
+          types,
+          "UNKNOWN_WIDGET_TYPE",
+          "widget type",
+        );
+      return answer({
+        shared: sharedShapes(),
+        widgets: [...dashboard.widgets.values()].map(widgetSummary),
+      });
+    },
   );
 
   tool(
@@ -226,24 +262,26 @@ export function openAgentSession(
       name: "list_commands",
       title: "List commands",
       description:
-        "Every command `execute` accepts: type, description and payload JSON Schema. Updates take JSON Merge Patches (null removes a key).",
+        'Every command `execute` accepts, with its payload as a TypeScript type ("patch of T": a JSON Merge Patch, any key left out or null to remove it). With types, those commands\' payloads as JSON Schema: limits, expression syntax and descriptions.',
       annotations: READ,
-      input: {},
+      input: { types: z.array(z.string()).min(1).max(5).optional() },
     },
-    async () =>
-      answer(
-        describeCommands(
-          [...dashboard.commands.values()].filter((c) => permits(policy.commands, c.type)),
-        ),
-      ),
+    async ({ types }) => {
+      const commands = describeCommands(
+        [...dashboard.commands.values()].filter((c) => permits(policy.commands, c.type)),
+      );
+      return types
+        ? pick(new Map(commands.map((c) => [c.type, c])), types, "UNKNOWN_COMMAND", "command")
+        : answer(commands.map((c) => ({ ...c, payload: shape(c.payload) })));
+    },
   );
 
   tool(
     {
       name: "execute",
       title: "Change the dashboard",
-      description:
-        "Apply commands as one atomic, undoable transaction and save. All-or-nothing: on any error nothing changes and structured errors (code, message, JSON Pointer path) explain why. Use dryRun to validate first, and expectedRevision to avoid overwriting someone else's change.",
+      description: `Apply commands as one atomic, undoable transaction and save. All or nothing: on any error nothing changes and the errors (code, message, JSON Pointer path) say why. Send related commands together; a later one can use an id an earlier one adds. Returns what changed, so there is no need to read again. dryRun validates without changing; expectedRevision refuses when someone else changed the dashboard.
+Example: {"commands":[{"type":"widget.add","payload":{"id":"by_region","type":"bar-chart","title":"Revenue by region","dataset":"sales","encoding":{"x":{"field":"region"},"y":{"field":"revenue"}},"position":{"x":0,"y":0,"w":6,"h":4}}}]}`,
       annotations: WRITE,
       input: {
         commands: z
@@ -273,6 +311,7 @@ export function openAgentSession(
         return refuse(audit, details, [
           issue("READ_ONLY", "This session is read-only: only dryRun is allowed.", ""),
         ]);
+      const start = dashboard.document;
       const result = dashboard.transaction(commands as Command[], {
         ...(dryRun ? { dryRun } : {}),
         ...(expectedRevision !== undefined ? { expectedRevision } : {}),
@@ -285,7 +324,7 @@ export function openAgentSession(
               dryRun: true,
               results: result.results,
               warnings: result.warnings,
-              document: result.document,
+              changed: changedEntries(start, result.document),
             })
           : failure(result.errors);
       }
@@ -296,10 +335,49 @@ export function openAgentSession(
             revision: result.revision,
             results: result.results,
             warnings: result.warnings,
+            changed: changedEntries(start, result.document),
           })
         : failure(result.errors);
     },
   );
+
+  // A whole document may hold anything: not offered under a command policy, which could not check it.
+  if (!policy.commands)
+    tool(
+      {
+        name: "replace_document",
+        title: "Replace the dashboard",
+        description:
+          'Swap in a whole dashboard document (an import, or a fresh start: {"schemaVersion":1,"id":"sales","metadata":{"title":"Sales"}}) as one undoable change, and save. For anything smaller use execute.',
+        annotations: WRITE,
+        input: {
+          document: z.record(z.string(), z.json()),
+          dryRun: z.boolean().optional(),
+          expectedRevision: z.int().min(0).optional(),
+        },
+      },
+      async ({ document, dryRun, expectedRevision }, audit) => {
+        const details = dryRun ? { dryRun: true } : {};
+        if (readOnly && !dryRun)
+          return refuse(audit, details, [
+            issue("READ_ONLY", "This session is read-only: only dryRun is allowed.", ""),
+          ]);
+        const result = dashboard.replace(document, {
+          ...(dryRun ? { dryRun } : {}),
+          ...(expectedRevision !== undefined ? { expectedRevision } : {}),
+        });
+        if (!result.ok) return refuse(audit, details, result.errors);
+        if (dryRun) audit({ ...details, ok: true });
+        else await commit(audit, details, true);
+        return answer({
+          ok: true,
+          ...details,
+          revision: dashboard.revision,
+          warnings: result.warnings,
+        });
+      },
+      "execute",
+    );
 
   for (const [name, label] of [
     ["undo", "Undo the last change"],
@@ -324,12 +402,41 @@ export function openAgentSession(
               "",
             ),
           ]);
+        const start = dashboard.document;
         const ok = name === "undo" ? dashboard.undo() : dashboard.redo();
         await commit(audit, {}, ok);
-        return answer({ ok, revision: dashboard.revision });
+        return answer({
+          ok,
+          revision: dashboard.revision,
+          changed: changedEntries(start, dashboard.document),
+        });
       },
     );
 
+  const listConnections = options.connections;
+  if (listConnections)
+    tool(
+      {
+        name: "list_connections",
+        title: "List connections",
+        description:
+          "The connections a source can use, with their adapter, the query its datasets take and the sources that use them. Add one with source.add {id, adapter, connectionRef: ref}, then describe_source.",
+        annotations: DATA,
+        input: {},
+      },
+      async () => {
+        const result = await listConnections({ signal: AbortSignal.timeout(30_000) });
+        if (!result.ok) return failure(result.errors);
+        const sources = Object.entries(dashboard.document.sources);
+        return answer(
+          result.connections.map(({ querySchema, ...c }) => ({
+            ...c,
+            ...(querySchema ? { query: shape(querySchema) } : {}),
+            sources: sources.filter(([, s]) => s.connectionRef === c.ref).map(([id]) => id),
+          })),
+        );
+      },
+    );
   if (provider) {
     tool(
       {
@@ -367,18 +474,34 @@ export function openAgentSession(
         return result.ok ? answer(result.description) : failure(result.errors);
       },
     );
+    tool(
+      {
+        name: "check_dashboard",
+        title: "Check the dashboard's data",
+        description:
+          "Run every dataset and report what a viewer would see go wrong: failing queries, fields a dataset does not have, text where a chart needs numbers or dates, empty results, incomplete widgets. Returns each dataset's fields and row count, no rows. Pass variables to check it filtered.",
+        annotations: DATA,
+        input: { variables: z.record(z.string(), z.json()).optional() },
+      },
+      async ({ variables }) =>
+        answer(await checkDashboard(provider, dashboard, variables ? { variables } : {})),
+      "preview_dataset",
+    );
   }
 
   const offered = new Set(tools.map((t) => t.name));
   return {
     dashboard,
     tools,
+    instructions: instructions(offered, readOnly),
     prompts: authoringPrompts({
       inspect: offered.has("inspect_document"),
       change: offered.has("execute") && !readOnly,
       dryRun: offered.has("execute"),
       preview: offered.has("preview_dataset"),
       describe: offered.has("describe_source"),
+      connections: offered.has("list_connections"),
+      check: offered.has("check_dashboard"),
     }),
     read: (fn) =>
       enqueue(async () => {
@@ -389,6 +512,23 @@ export function openAgentSession(
   };
 }
 
+function widgetSummary(def: WidgetDefinition) {
+  return {
+    type: def.type,
+    description: def.description,
+    channels: Object.fromEntries(
+      Object.entries(def.channels).map(([name, c]) => [
+        `${name}${c.required ? "*" : ""}`,
+        `${c.accepts ? `${c.accepts.join("|")}: ` : ""}${c.description}`,
+      ]),
+    ),
+    options: optionsShape(optionsJsonSchema(def)),
+    size: `${def.defaultSize.w}x${def.defaultSize.h}`,
+    ...(def.requiresDataset ? {} : { requiresDataset: false }),
+    ...(def.clickable ? { clickable: true } : {}),
+  };
+}
+
 /** Step-by-step workflows that name only the tools offered. */
 function authoringPrompts(can: {
   inspect: boolean;
@@ -396,6 +536,8 @@ function authoringPrompts(can: {
   dryRun: boolean;
   preview: boolean;
   describe: boolean;
+  connections: boolean;
+  check: boolean;
 }): AgentPrompt[] {
   const steps = (lines: (string | false)[]) =>
     lines
@@ -407,23 +549,26 @@ function authoringPrompts(can: {
     prompts.push({
       name: "build_dashboard",
       title: "Build a dashboard",
-      description: "Build or extend the dashboard towards a goal, in small validated steps.",
+      description: "Build or extend the dashboard towards a goal, in few validated steps.",
       arguments: [
         { name: "goal", description: "What the dashboard should show or answer.", required: true },
       ],
       text: ({ goal }) =>
-        `Build or extend the Tauler dashboard so that it meets this goal:\n\n${goal}\n\nWork in small, checked steps:\n${steps(
+        `Build or extend the Tauler dashboard so that it meets this goal:\n\n${goal}\n\nWork in few, checked steps:\n${steps(
           [
             can.inspect &&
               "Call inspect_document to see pages, variables, sources, datasets and widgets, and note the revision.",
+            can.connections &&
+              "Call list_connections when the data needed has no source yet, and add one with source.add.",
             can.describe &&
               "Call describe_source on the sources you need to learn their tables or collections and fields.",
             can.preview &&
               "Call preview_dataset to confirm the fields and values a widget will use before adding it.",
             "Read list_commands and list_widget_types for exact payloads.",
-            "Send each change to execute with dryRun: true first, and fix any errors it reports (code and JSON Pointer path).",
-            "Apply it with execute and expectedRevision set to the last revision you saw. On REVISION_CONFLICT, inspect again: someone else changed the dashboard.",
-            can.inspect && "Finish with inspect_document and resolve its warnings.",
+            "Send related changes together in one execute. On an error nothing changed: fix what it reports (code and JSON Pointer path) and send it again. On REVISION_CONFLICT, inspect again: someone else changed the dashboard.",
+            can.check
+              ? "Finish with check_dashboard and fix the problems it reports."
+              : can.inspect && "Finish with inspect_document and resolve its warnings.",
           ],
         )}\n\nNever put credentials, hosts or connection strings in the document: sources name a connectionRef that the gateway resolves.`,
     });
@@ -437,8 +582,10 @@ function authoringPrompts(can: {
         `Review the Tauler dashboard and report problems, most important first:\n${steps([
           "Call inspect_document and explain each warning: which widget, dataset or variable it concerns and why it matters.",
           "Check that every dataset is used, every widget has the data its encoding needs, and no widget is too small to read.",
+          can.check &&
+            "Call check_dashboard: failing queries, missing fields and empty results come first.",
           can.preview &&
-            "Call preview_dataset for the datasets widgets use; flag errors, empty results and fields with unexpected types.",
+            "Call preview_dataset for the datasets widgets use; flag values that look wrong.",
           "Check titles, number formats and colours for clarity and consistency.",
           can.dryRun
             ? "For each problem, propose the commands that fix it and validate them with execute and dryRun: true. Do not apply them unless asked."

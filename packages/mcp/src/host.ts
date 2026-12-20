@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import {
   type AgentPolicy,
   type AgentSession,
+  type AgentSessionOptions,
   type AuditEntry,
   openAgentSession,
   parsePolicy,
@@ -19,6 +20,8 @@ export interface DocumentSessionOptions {
   policy?: AgentPolicy | undefined;
   /** Dataset access for previews and source discovery (a gateway). */
   provider?: Required<DatasetProvider> | undefined;
+  /** The connections a new source may name (`provider.listConnections` of `connectData`). */
+  connections?: AgentSessionOptions["connections"];
   /** Receives one entry per change attempt. Default: a JSON line on stderr. */
   audit?: (entry: AuditEntry) => void;
 }
@@ -59,6 +62,7 @@ export async function openDocumentSession(options: DocumentSessionOptions): Prom
     ...(options.readOnly ? { readOnly: true } : {}),
     policy: options.policy,
     provider: options.provider,
+    connections: options.connections,
     audit: options.audit ?? ((entry) => process.stderr.write(`${JSON.stringify(entry)}\n`)),
     beforeCall: sync,
     save: async (document) => {

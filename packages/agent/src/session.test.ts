@@ -1,8 +1,17 @@
-import { createDashboard, type DashboardDocument, type TaulerIssue } from "@tauler/core";
+import {
+  builtinCommands,
+  builtinWidgets,
+  createDashboard,
+  type DashboardDocument,
+  issue,
+  type TaulerIssue,
+} from "@tauler/core";
+import { createDataEngine, type DatasetProvider, memoryAdapter } from "@tauler/data";
 import { describe, expect, it } from "vitest";
 import {
   type AgentSessionOptions,
   type AuditEntry,
+  checkDashboard,
   openAgentSession,
   parsePolicy,
 } from "./index.js";
@@ -41,6 +50,24 @@ function open(options: AgentSessionOptions = {}) {
   return { session, dashboard, audit, saved, call };
 }
 
+const engine = () =>
+  createDataEngine({
+    adapters: [memoryAdapter],
+    connections: () => ({
+      tables: {
+        sales: [
+          { region: "North", revenue: 1 },
+          { region: "South", revenue: 2 },
+        ],
+        empty: [],
+        mixed: [
+          { name: "Done", n: 1, lat: "41.3", due: "2026-01-05", none: null },
+          { name: "Late", n: 2, lat: "40.4", due: "TBD", none: null },
+        ],
+      },
+    }),
+  });
+
 describe("agent session", () => {
   it("offers tools with JSON Schemas that reject unknown and invalid arguments", async () => {
     const { session, call } = open();
@@ -50,6 +77,7 @@ describe("agent session", () => {
       "list_widget_types",
       "list_commands",
       "execute",
+      "replace_document",
       "undo",
       "redo",
     ]);
@@ -68,7 +96,7 @@ describe("agent session", () => {
   it("executes, saves and undoes; dry runs save nothing", async () => {
     const { call, saved, audit } = open();
     const dry = await call("execute", { commands: [addKpi], dryRun: true });
-    expect(dry.value.document.widgets.total.type).toBe("kpi");
+    expect(dry.value.changed.widgets.total.type).toBe("kpi");
     expect(saved).toHaveLength(0);
     expect((await call("execute", { commands: [addKpi], expectedRevision: 1 })).ok).toBe(true);
     expect(saved.at(-1)?.widgets.total?.type).toBe("kpi");
@@ -143,7 +171,7 @@ describe("agent session", () => {
     const build = session.prompts.find((p) => p.name === "build_dashboard");
     const text = build?.text({ goal: "Revenue by month" }) ?? "";
     expect(text).toContain("Revenue by month");
-    expect(text).toContain("dryRun: true");
+    expect(text).toContain("execute");
     expect(text).not.toContain("preview_dataset");
   });
 
@@ -154,5 +182,219 @@ describe("agent session", () => {
     );
     expect(() => parsePolicy({ readonly: true })).toThrow(/Invalid agent policy/);
     expect(parsePolicy({ commands: { deny: ["source.*", "*"] } })).toBeTruthy();
+  });
+
+  it("describes every widget type and command within what clients pass on to a model", async () => {
+    const { session, call } = open();
+    const widgets = (await call("list_widget_types")).value;
+    expect(widgets.widgets).toHaveLength(builtinWidgets.size);
+    const bar = widgets.widgets.find((w: { type: string }) => w.type === "bar-chart");
+    expect(bar.channels["x*"]).toContain("nominal");
+    expect(bar.options).toContain("yAxis?: Axis");
+    expect(bar.clickable).toBe(true);
+    expect(widgets.shared.Axis).toContain("format?: Format");
+    const commands = (await call("list_commands")).value;
+    expect(commands).toHaveLength(Object.keys(builtinCommands).length);
+    const payloadOf = (type: string) =>
+      commands.find((c: { type: string }) => c.type === type).payload as string;
+    // A union in a list is bracketed, and a patch says what it patches.
+    expect(payloadOf("dataset.add")).toContain('transforms?: ({type: "select"');
+    expect(payloadOf("theme.update")).toContain("patch of {mode: ");
+    const [only, ...others] = (await call("list_commands", { types: ["theme.update"] })).value;
+    expect([only.type, typeof only.payload, others]).toEqual(["theme.update", "object", []]);
+
+    // Claude Code drops tool answers over 25,000 tokens and cuts instructions at 2 KB.
+    for (const answer of [widgets, commands])
+      expect(JSON.stringify(answer).length).toBeLessThan(25_000);
+    for (const [type] of builtinWidgets) {
+      const detail = await call("list_widget_types", { types: [type] });
+      expect(detail.value[0].options.type).toBe("object");
+      expect(JSON.stringify(detail.value).length).toBeLessThan(10_000);
+    }
+    expect(session.instructions.length).toBeLessThan(2000);
+    const unknown = await call("list_widget_types", { types: ["pie"] });
+    expect(unknown.value.errors[0]).toMatchObject({ code: "UNKNOWN_WIDGET_TYPE", path: "/types" });
+  });
+
+  it("answers a change with what it changed, pushed widgets included", async () => {
+    const { call } = open();
+    await call("execute", { commands: [addKpi] });
+    const pushed = await call("execute", {
+      commands: [
+        { type: "widget.add", payload: { id: "note", type: "text", options: { content: "Hi" } } },
+        { type: "layout.move", payload: { widgetId: "note", x: 0, y: 0, collision: "push" } },
+      ],
+    });
+    expect(pushed.value.changed).toMatchObject({
+      widgets: { note: { type: "text" } },
+      layout: { note: { y: 0 }, total: { y: 2 } },
+    });
+    expect(pushed.value.changed.widgets.total).toBeUndefined();
+    expect((await call("undo")).value.changed).toMatchObject({ widgets: { note: null } });
+  });
+
+  it("replaces the whole document as one undoable change", async () => {
+    const { call, saved, audit } = open();
+    const fresh = { schemaVersion: 1, id: "new", metadata: { title: "New" } };
+    expect((await call("replace_document", { document: fresh, dryRun: true })).ok).toBe(true);
+    expect(saved).toHaveLength(0);
+    expect((await call("replace_document", { document: { id: "x" } })).ok).toBe(false);
+    const stale = await call("replace_document", { document: fresh, expectedRevision: 7 });
+    expect(stale.value.errors[0].code).toBe("REVISION_CONFLICT");
+    expect((await call("replace_document", { document: fresh })).ok).toBe(true);
+    expect(saved.at(-1)?.sources).toEqual({});
+    expect(audit.at(-1)).toMatchObject({ tool: "replace_document", ok: true });
+    expect((await call("undo")).value.changed).toMatchObject({ id: "sales" });
+    expect(saved.at(-1)?.id).toBe("sales");
+  });
+
+  it("replaces nothing in a read-only session", async () => {
+    const { call, saved, dashboard } = open({ readOnly: true });
+    const document = { schemaVersion: 1, id: "new", metadata: { title: "New" } };
+    const refused = await call("replace_document", { document });
+    expect(refused.value.errors[0].code).toBe("READ_ONLY");
+    expect([saved.length, dashboard.document.id]).toEqual([0, "sales"]);
+  });
+
+  it("does not offer a way around a policy written before the tool existed", () => {
+    const names = (options: AgentSessionOptions) =>
+      open({ provider: engine(), ...options }).session.tools.map((t) => t.name);
+    expect(names({})).toEqual(expect.arrayContaining(["replace_document", "check_dashboard"]));
+    expect(names({ policy: { commands: { allow: ["*"] } } })).not.toContain("replace_document");
+    const denied = names({ policy: { tools: { deny: ["execute", "preview_dataset"] } } });
+    expect(denied).not.toContain("replace_document");
+    expect(denied).not.toContain("check_dashboard");
+  });
+
+  it("checks what a viewer would see: missing fields, wrong types, failing and empty data", async () => {
+    const { call } = open({ provider: engine() });
+    const chart = (id: string, dataset: string, x: string, y: string) => ({
+      type: "widget.add",
+      payload: { id, type: "bar-chart", dataset, encoding: { x: { field: x }, y: { field: y } } },
+    });
+    const dataset = (id: string, table: string) => ({
+      type: "dataset.add",
+      payload: { id, source: "mem", query: { table } },
+    });
+    await call("execute", { commands: [chart("good", "rows", "region", "revenue")] });
+    expect((await call("check_dashboard")).value).toEqual({
+      ok: true,
+      datasets: {
+        rows: { rowCount: 2, truncated: false, fields: { region: "string", revenue: "integer" } },
+      },
+      problems: [],
+    });
+    const broken = await call("execute", {
+      commands: [
+        dataset("none", "empty"),
+        dataset("gone", "missing"),
+        chart("typo", "rows", "regoin", "revenue"),
+        chart("text", "rows", "revenue", "region"),
+        chart("blank", "none", "a", "b"),
+        chart("failing", "gone", "a", "b"),
+      ],
+    });
+    expect(broken.ok).toBe(true);
+    const check = (await call("check_dashboard")).value;
+    expect(check.ok).toBe(false);
+    expect(check.problems.map((p: TaulerIssue) => [p.code, p.path])).toEqual([
+      ["INVALID_FIELD_REFERENCE", "/widgets/typo/encoding/x/field"],
+      ["FIELD_TYPE_MISMATCH", "/widgets/text/encoding/y/field"],
+      ["EMPTY_DATASET", "/widgets/blank/dataset"],
+      ["DATASET_FAILED", "/widgets/failing/dataset"],
+    ]);
+    expect(check.problems[1].details.fieldsThatFit).toEqual(["revenue"]);
+  });
+
+  it("checks values, not only types: what draws is fine, what cannot draw is not", async () => {
+    const { call } = open({ provider: engine() });
+    const add = (id: string, type: string, fields: Record<string, string>, options = {}) => ({
+      type: "widget.add",
+      payload: {
+        id,
+        type,
+        dataset: "mixed",
+        encoding: Object.fromEntries(Object.entries(fields).map(([c, field]) => [c, { field }])),
+        options,
+      },
+    });
+    const problems = async (...commands: unknown[]) => {
+      const done = await call("execute", { commands });
+      expect(done.value.errors).toBeUndefined();
+      const { value } = await call("check_dashboard");
+      await call("undo");
+      return value.problems.map((p: TaulerIssue) => p.path);
+    };
+    await call("execute", {
+      commands: [
+        { type: "dataset.add", payload: { id: "mixed", source: "mem", query: { table: "mixed" } } },
+      ],
+    });
+    expect(
+      await problems(
+        add("last", "kpi", { value: "name" }, { aggregate: "last" }),
+        add("count", "kpi", { value: "name" }, { aggregate: "count" }),
+        add("pins", "pin-map", { latitude: "lat", longitude: "lat" }),
+        add("plan", "timeline", { label: "name", start: "due", end: "none" }),
+      ),
+    ).toEqual([]);
+    expect(
+      await problems(
+        add("ranges", "histogram", { value: "name" }, { aggregate: "count" }),
+        add("trend", "kpi", { value: "n", date: "name" }, { aggregate: "count" }),
+        add("dots", "scatter-chart", { x: "name", y: "n" }),
+        add("blank", "kpi", { value: "none" }),
+        add("list", "table", {}, { columns: ["name", "nope"] }),
+      ),
+    ).toEqual([
+      "/widgets/ranges/encoding/value/field",
+      "/widgets/trend/encoding/date/field",
+      "/widgets/dots/encoding/x/field",
+      "/widgets/blank/encoding/value/field",
+      "/widgets/list/options/columns/1",
+    ]);
+  });
+
+  it("checks with the variables given, and says when it ran out of time", async () => {
+    const seen: unknown[] = [];
+    const dashboard = sample();
+    const provider: Required<DatasetProvider> = {
+      ...engine(),
+      runDataset: (_doc, _id, options) => {
+        seen.push(options?.variables);
+        return new Promise((resolve) =>
+          options?.signal?.addEventListener("abort", () =>
+            resolve({ ok: false, errors: [issue("X", "Cancelled.", "")] }),
+          ),
+        );
+      },
+    };
+    const check = await checkDashboard(provider, dashboard, {
+      variables: { region: "North" },
+      timeoutMs: 10,
+    });
+    expect(seen).toEqual([{ region: "North" }]);
+    expect(check.datasets.rows).toMatchObject({ errors: [{ code: "TIMEOUT" }] });
+    const { call } = open({ provider });
+    void call("check_dashboard", { variables: { region: "South" } });
+    await expect.poll(() => seen[1]).toEqual({ region: "South" });
+  });
+
+  it("lists connections with the query they take and the sources using them", async () => {
+    const { call } = open({
+      connections: async () => ({
+        ok: true,
+        connections: [
+          {
+            ref: "main",
+            adapter: "memory",
+            querySchema: { type: "object", properties: { table: { type: "string" } } },
+          },
+        ],
+      }),
+    });
+    expect((await call("list_connections")).value).toEqual([
+      { ref: "main", adapter: "memory", query: "{table?: string}", sources: ["mem"] },
+    ]);
   });
 });

@@ -1,11 +1,13 @@
 export { connectData, type DataAccess, type DataOptions } from "./data.js";
 export {
+  createDocument,
   documentText,
   hashText,
   type LoadedDocument,
   loadDocument,
   saveDocument,
 } from "./document.js";
+export { fileProvider } from "./files.js";
 export {
   auditToFile,
   type DocumentSessionOptions,

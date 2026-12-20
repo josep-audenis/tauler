@@ -3,8 +3,8 @@
 Three packages, from the inside out: `@tauler/agent` holds the agent tools (platform-free: use
 them from your own assistant), `@tauler/mcp` serves them over the Model Context Protocol, and
 `@tauler/cli` provides the `tauler` command. It changes dashboards only through the same validated
-commands as the editor, and reads data only through a gateway, so agents inherit its read-only,
-credential-free guarantees.
+commands as the editor, and reaches databases and APIs only through a gateway, so agents inherit
+its read-only, credential-free guarantees.
 
 ```sh
 tauler validate dashboard.json
@@ -26,21 +26,33 @@ tauler schema commands                      # every command payload as JSON Sche
 ## MCP server
 
 Register `tauler-mcp <dashboard.json>` (package `@tauler/mcp`; `tauler mcp` is the same) as a
-stdio MCP server, adding `--gateway` or `--config` for data:
+stdio MCP server. With a folder of CSV and JSON files there is nothing else to set up:
 
 ```sh
-claude mcp add tauler -- npx -y @tauler/mcp dashboard.json --gateway http://127.0.0.1:4280
+claude mcp add tauler -- npx -y @tauler/mcp dashboard.json --create --data ./data
 ```
+
+- `--create` starts with an empty dashboard when the file does not exist.
+- `--data <folder>` offers the folder's `.csv` and `.json` files as connections named
+  `file:<name>`, the name Studio gives a file it imports. Every such file directly in the folder
+  can be read by the agent: keep configs and secrets out of it.
+- `--gateway <url>` or `--config <gateway.json>` adds databases and APIs.
 
 Tools:
 
 | Tool                                 | Purpose                                             |
 | ------------------------------------ | --------------------------------------------------- |
 | `inspect_document`, `get_document`   | Read the dashboard.                                 |
-| `list_widget_types`, `list_commands` | Discover what can be built, with JSON Schemas.      |
-| `execute`                            | Run commands, with `dryRun` and `expectedRevision`. |
+| `list_widget_types`, `list_commands` | Every type, option and payload, as TypeScript types; with `types`, as JSON Schema. |
+| `execute`                            | Run commands, with `dryRun` and `expectedRevision`; answers with what changed. |
+| `replace_document`                   | Swap in a whole document, or start afresh. |
 | `undo`, `redo`                       | Step through history.                               |
-| `preview_dataset`, `describe_source` | Look at data through the gateway.                   |
+| `list_connections`, `describe_source` | Find data: connections, then their tables, fields and starter queries. |
+| `preview_dataset`                    | A dataset's first rows, filtered by variables if given. |
+| `check_dashboard`                    | Run the data as a viewer would and report what would not show. |
+
+The server tells the model how to work with them when it connects; `session.instructions` in
+`@tauler/agent` has the same text for your own assistant's system prompt.
 
 `--read-only` allows dry runs only. Edits made to the file by someone else are picked up as
 undoable changes.
@@ -48,6 +60,28 @@ undoable changes.
 Resources: `tauler://document` and `tauler://schema/{document,commands,widgets,theme}`. Prompts:
 `build_dashboard` (takes a `goal`) and `review_dashboard`, step-by-step authoring workflows for
 clients that show MCP prompts.
+
+### What a person does, and how an agent does it
+
+| In the editor or Studio                                     | Agent                                                           |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| Add, drop, duplicate or delete a visual; change its type    | `execute`: `widget.add`, `.duplicate`, `.remove`, `.changeType` |
+| Bind fields, title, description, format pane                | `widget.setEncoding`, `widget.update`                           |
+| Filter other visuals on click                               | `widget.update` with `interactions`                             |
+| Move and resize, push others aside, move to another page    | `layout.move`, `layout.resize` with `collision: "push"`         |
+| Grid columns and row height, theme, dashboard title         | `layout.update`, `theme.update`, `dashboard.updateMetadata`     |
+| Add, rename and delete pages                                | `page.add`, `.update`, `.remove` (and `.move`, to reorder)      |
+| Add and remove variables                                    | `variable.add`, `.remove` (and `.update`)                       |
+| Browse a source, add a dataset, edit its query and steps    | `describe_source`, `dataset.add`, `.update`, `.remove`          |
+| Import a CSV or JSON file                                   | `--data`: `list_connections`, `source.add`                      |
+| Add a gateway connection as a source                        | `list_connections`, `source.add`                                |
+| See rows and fields, try a slicer                           | `preview_dataset` with `variables`                              |
+| See failing datasets and "Invalid field" on a visual        | `check_dashboard`                                               |
+| Undo, redo                                                  | `undo`, `redo`                                                  |
+| New, open a document                                        | `--create`, `replace_document`                                  |
+| Export                                                      | Not needed: the file is saved after every change                |
+| Connect to a gateway                                        | The operator's: `--gateway`, `--config`                         |
+| See how the dashboard looks                                 | Not yet: no tool returns a picture                              |
 
 ### Over HTTP
 
@@ -78,7 +112,10 @@ Tools that are not permitted are not offered at all. Command types that are not 
 refused in `execute`, dry runs included (`COMMAND_NOT_ALLOWED`), and undo/redo will not revert or
 replay a step that contains one, or an edit made outside the server. Patterns are names,
 `prefix.*` or `*`; `deny` wins over `allow`; `"readOnly": true` is the same as `--read-only`.
-Names that match no tool or command type are rejected at startup.
+Names that match no tool or command type are rejected at startup. Under a `commands` rule
+`replace_document` is not offered, as a whole document cannot be held to it; denying `execute`
+denies it too, and denying `preview_dataset` denies `check_dashboard`. `list_connections` gives names
+and adapters, never data; deny it to hide those too.
 
 ### Audit log
 

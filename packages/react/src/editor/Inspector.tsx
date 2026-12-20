@@ -24,30 +24,6 @@ export interface InspectorProps {
   canAdd: boolean;
 }
 
-/** Built-in visuals whose renderers handle `interactions.click`. */
-const CLICKABLE = new Set([
-  "line-chart",
-  "area-chart",
-  "bar-chart",
-  "box-plot",
-  "combo-chart",
-  "scatter-chart",
-  "pie-chart",
-  "funnel-chart",
-  "waterfall-chart",
-  "treemap",
-  "sunburst",
-  "sankey",
-  "heatmap",
-  "radar-chart",
-  "region-map",
-  "pin-map",
-  "timeline",
-  "candlestick-chart",
-  "table",
-  "matrix",
-]);
-
 export function Inspector(props: InspectorProps) {
   const widget = props.selected ? props.doc.widgets[props.selected] : undefined;
   return (
@@ -262,7 +238,7 @@ function WidgetInspector({
             {state?.status === "error" && (
               <p className="tauler-error">{state.errors[0]?.message}</p>
             )}
-            {CLICKABLE.has(widget.type) && (
+            {def?.clickable && (
               <ClickInteraction
                 doc={doc}
                 id={id}

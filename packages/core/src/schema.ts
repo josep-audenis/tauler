@@ -205,8 +205,12 @@ export const InteractionsSchema = z.strictObject({
     .strictObject({
       /** Variable to set; clicking the selected value again clears it. */
       variable: IdSchema,
-      /** Encoding channel whose field value is taken (x, category, series, …; any column for tables). */
-      channel: z.string().min(1),
+      channel: z
+        .string()
+        .min(1)
+        .describe(
+          "Encoding channel whose field value is taken (x, category, series…). For a table, a column name; for a matrix, rows.",
+        ),
     })
     .optional(),
 });

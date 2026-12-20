@@ -34,6 +34,8 @@ export interface WidgetDefinition {
   channels: Record<string, ChannelDefinition>;
   options: z.ZodType<Record<string, unknown>>;
   defaultSize: { w: number; h: number };
+  /** Clicking a data point can set a report variable (`interactions.click`). */
+  clickable?: boolean;
 }
 
 export type WidgetRegistry = ReadonlyMap<string, WidgetDefinition>;
@@ -100,6 +102,7 @@ export const lineChartWidget: WidgetDefinition = {
     ...cartesianFormat,
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const areaChartWidget: WidgetDefinition = {
@@ -122,6 +125,7 @@ export const areaChartWidget: WidgetDefinition = {
     ...cartesianFormat,
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const barChartWidget: WidgetDefinition = {
@@ -143,6 +147,7 @@ export const barChartWidget: WidgetDefinition = {
     ...cartesianFormat,
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const histogramWidget: WidgetDefinition = {
@@ -215,6 +220,7 @@ export const boxPlotWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const comboChartWidget: WidgetDefinition = {
@@ -253,6 +259,7 @@ export const comboChartWidget: WidgetDefinition = {
     y2Axis: AxisSchema("Line axis").optional(),
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 const pointsFormat = z
@@ -294,6 +301,7 @@ export const scatterChartWidget: WidgetDefinition = {
     ...cartesianFormat,
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const pieChartWidget: WidgetDefinition = {
@@ -340,6 +348,7 @@ export const pieChartWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 4, h: 4 },
+  clickable: true,
 };
 
 export const funnelChartWidget: WidgetDefinition = {
@@ -378,6 +387,7 @@ export const funnelChartWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 4, h: 4 },
+  clickable: true,
 };
 
 export const waterfallChartWidget: WidgetDefinition = {
@@ -430,6 +440,7 @@ export const waterfallChartWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 /** Levels that split a total, outermost first, for the visuals that draw parts within parts. */
@@ -492,6 +503,7 @@ export const treemapWidget: WidgetDefinition = {
   channels: levelChannels,
   options: z.strictObject(partsFormat("all")),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const sunburstWidget: WidgetDefinition = {
@@ -503,6 +515,7 @@ export const sunburstWidget: WidgetDefinition = {
   channels: levelChannels,
   options: z.strictObject(partsFormat("category")),
   defaultSize: { w: 5, h: 5 },
+  clickable: true,
 };
 
 export const sankeyWidget: WidgetDefinition = {
@@ -533,6 +546,7 @@ export const sankeyWidget: WidgetDefinition = {
   },
   options: z.strictObject(partsFormat("category")),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 /** Formatting shared by the visuals that colour a measure. */
@@ -586,6 +600,7 @@ export const heatmapWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 /** The measures of a radar chart, one axis each. A shape needs at least three. */
@@ -634,6 +649,7 @@ export const radarChartWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 5, h: 4 },
+  clickable: true,
 };
 
 const mapName = z.string().min(1).max(100).optional().meta({
@@ -672,6 +688,7 @@ export const regionMapWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 5 },
+  clickable: true,
 };
 
 export const pinMapWidget: WidgetDefinition = {
@@ -729,6 +746,7 @@ export const pinMapWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 5 },
+  clickable: true,
 };
 
 export const timelineWidget: WidgetDefinition = {
@@ -773,6 +791,7 @@ export const timelineWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 5 },
+  clickable: true,
 };
 
 const priceChannel = (label: string): ChannelDefinition => ({
@@ -817,6 +836,7 @@ export const candlestickChartWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const kpiWidget: WidgetDefinition = {
@@ -932,6 +952,7 @@ export const tableWidget: WidgetDefinition = {
     }),
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const matrixWidget: WidgetDefinition = {
@@ -976,6 +997,7 @@ export const matrixWidget: WidgetDefinition = {
     }),
   }),
   defaultSize: { w: 6, h: 4 },
+  clickable: true,
 };
 
 export const gaugeWidget: WidgetDefinition = {
@@ -1323,6 +1345,7 @@ export function describeWidget(def: WidgetDefinition): Record<string, unknown> {
     options: optionsJsonSchema(def),
     style: styleJsonSchema(),
     defaultSize: def.defaultSize,
+    ...(def.clickable ? { clickable: true } : {}),
   };
 }
 

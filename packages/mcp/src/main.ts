@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { parseArgs } from "node:util";
 import { connectData } from "./data.js";
+import { createDocument } from "./document.js";
 import { auditToFile, loadPolicy, openDocumentSession } from "./host.js";
 import { serveHttp } from "./http.js";
 import { createMcpHandler } from "./protocol.js";
@@ -11,6 +12,8 @@ export const MCP_USAGE = `Usage: tauler-mcp <dashboard.json> [options]   (also: 
 
 Serves a dashboard document to an AI agent over the Model Context Protocol (stdio by default).
 
+  --create                       Start with an empty dashboard if the file does not exist.
+  --data <folder>                The folder's CSV and JSON files as data (nothing else to set up).
   --read-only                    Refuse changes (dry runs only).
   --policy <policy.json>         Limit the tools offered and the command types accepted.
   --audit-log <file.jsonl>       Append one JSON line per change attempt (default: stderr).
@@ -40,9 +43,6 @@ const VERSION = (
     version: string;
   }
 ).version;
-
-const INSTRUCTIONS =
-  "These tools read and change one Tauler dashboard (a JSON document). Changes are validated commands: atomic, undoable, revision-checked. Inspect first, validate changes with execute and dryRun: true, then apply them with expectedRevision.";
 
 /** Run the MCP server; resolves to an exit code when stdio input ends or startup fails. */
 export async function runMcp(argv: readonly string[], io: McpIo = defaultIo): Promise<number> {
@@ -84,18 +84,21 @@ export async function runMcp(argv: readonly string[], io: McpIo = defaultIo): Pr
       gateway: o.gateway,
       token: io.env.TAULER_GATEWAY_TOKEN,
       config: o.config,
+      folder: o.data,
     });
+    if (o.create) await createDocument(file);
     const session = await openDocumentSession({
       path: file,
       readOnly: o["read-only"] === true,
       policy,
       provider: data?.provider,
+      connections: data?.provider.listConnections,
       ...(audit ? { audit } : {}),
     });
     const handle = createMcpHandler(session, {
       name: "tauler",
       version: VERSION,
-      instructions: INSTRUCTIONS,
+      instructions: session.instructions,
     });
     if (o.http) {
       const http = await serveHttp(handle, {
@@ -121,6 +124,8 @@ function parse(argv: readonly string[]) {
     allowPositionals: true,
     options: {
       help: { type: "boolean", short: "h" },
+      create: { type: "boolean" },
+      data: { type: "string" },
       "read-only": { type: "boolean" },
       policy: { type: "string" },
       "audit-log": { type: "string" },

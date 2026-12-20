@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
+  createDashboard,
   type Dashboard,
   type DashboardDocument,
   type DashboardOptions,
@@ -45,6 +46,17 @@ export async function loadDocument(
     value: { dashboard: opened.value, hash: hashText(text) },
     warnings: opened.warnings,
   };
+}
+
+/** Write an empty dashboard titled after the file, unless the file exists. */
+export async function createDocument(path: string): Promise<void> {
+  const title = basename(path).replace(/\.json$/i, "") || "Dashboard";
+  const { document } = createDashboard({ title: title.slice(0, 200) });
+  await writeFile(path, documentText(document), { encoding: "utf8", flag: "wx" }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") throw error;
+    },
+  );
 }
 
 /** Write atomically (temp file + rename), so a crash never leaves a half-written document. */

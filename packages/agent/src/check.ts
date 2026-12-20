@@ -1,0 +1,174 @@
+import {
+  type Dashboard,
+  issue,
+  pointer,
+  type TaulerIssue,
+  validateReferences,
+  validateWidgetFields,
+  type Widget,
+  type WidgetDefinition,
+} from "@tauler/core";
+import type { DataFrame, DatasetProvider } from "@tauler/data";
+
+export interface DashboardCheck {
+  /** True when nothing would keep a widget from showing its data. */
+  ok: boolean;
+  datasets: Record<
+    string,
+    | { rowCount: number; truncated: boolean; fields: Record<string, string> }
+    | { errors: TaulerIssue[] }
+  >;
+  /** What a viewer would see go wrong, as issues whose path names the widget. */
+  problems: TaulerIssue[];
+}
+
+/**
+ * Run every dataset as a viewer would and report what would not show: failing queries, fields a
+ * dataset does not have or of a type their channel cannot draw, empty results, incomplete widgets.
+ */
+export async function checkDashboard(
+  provider: DatasetProvider,
+  dashboard: Dashboard,
+  options: { variables?: Record<string, unknown>; timeoutMs?: number } = {},
+): Promise<DashboardCheck> {
+  const doc = dashboard.document;
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  const signal = AbortSignal.timeout(timeoutMs);
+  const results = new Map(
+    await Promise.all(
+      Object.keys(doc.datasets).map(async (id) => {
+        const result = await provider
+          .runDataset(doc, id, {
+            signal,
+            ...(options.variables ? { variables: options.variables } : {}),
+          })
+          .catch((e: unknown) => ({
+            ok: false as const,
+            errors: [issue("PROVIDER_ERROR", e instanceof Error ? e.message : String(e), "")],
+          }));
+        // One limit for every dataset, where a viewer runs a page at a time: not the query's fault.
+        if (!result.ok && signal.aborted)
+          result.errors = [
+            issue("TIMEOUT", `The check stopped after ${timeoutMs / 1000} s, before it ended.`, ""),
+          ];
+        return [id, result] as const;
+      }),
+    ),
+  );
+
+  const problems = validateReferences(doc, dashboard.widgets);
+  for (const [id, widget] of Object.entries(doc.widgets)) {
+    const result = widget.dataset ? results.get(widget.dataset) : undefined;
+    if (!result) continue; // no data to show, or already reported as missing
+    const path = `${pointer("widgets", id)}/dataset`;
+    if (!result.ok) {
+      const why = result.errors.map((e) => e.message).join(" ");
+      problems.push(
+        issue("DATASET_FAILED", `Widget "${id}": "${widget.dataset}" failed. ${why}`, path),
+      );
+    } else if (result.frame.rowCount === 0) {
+      problems.push(
+        issue(
+          "EMPTY_DATASET",
+          `Widget "${id}": "${widget.dataset}" has no rows.`,
+          path,
+          undefined,
+          "warning",
+        ),
+      );
+    } else {
+      const names = result.frame.fields.map((f) => f.name);
+      problems.push(
+        ...validateWidgetFields(id, widget, names),
+        ...columnProblems(id, widget, names),
+        ...typeProblems(id, widget, dashboard.widgets.get(widget.type), result.frame),
+      );
+    }
+  }
+  return {
+    ok: problems.length === 0 && [...results.values()].every((r) => r.ok),
+    datasets: Object.fromEntries(
+      [...results].map(([id, r]) => [
+        id,
+        r.ok
+          ? {
+              rowCount: r.frame.rowCount,
+              truncated: r.truncated,
+              fields: Object.fromEntries(r.frame.fields.map((f) => [f.name, f.type])),
+            }
+          : { errors: r.errors },
+      ]),
+    ),
+    problems,
+  };
+}
+
+const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v);
+
+/**
+ * Channels that only draw numbers or dates, on a field without a single one: valid to store, but
+ * nothing shows. A few bad values are left to the widget, which draws the rest.
+ */
+function typeProblems(
+  id: string,
+  widget: Widget,
+  def: WidgetDefinition | undefined,
+  { fields, columns }: DataFrame,
+): TaulerIssue[] {
+  // These work on any field. Ranges of a histogram are made of numbers whatever is counted in them.
+  const anyField = /^(count|countDistinct|first|last)$/.test(String(widget.options?.aggregate));
+  return Object.entries(widget.encoding ?? {}).flatMap(([channel, { field }]) => {
+    const accepts = def?.channels[channel]?.accepts ?? [];
+    const numbers = accepts.includes("quantitative");
+    const dates = accepts.includes("temporal");
+    const type = fields.find((f) => f.name === field)?.type;
+    if (!type || accepts.length === 0 || accepts.some((a) => a === "nominal" || a === "ordinal"))
+      return [];
+    if (numbers && anyField && !(widget.type === "histogram" && channel === "value")) return [];
+    // Dates may be left out, such as the end of what still runs.
+    if (type === "null" && !numbers) return [];
+    const fits = (v: unknown) =>
+      (numbers && isNumber(v)) ||
+      (dates && isDate(v)) ||
+      // Pin maps read numeric text.
+      (widget.type === "pin-map" &&
+        typeof v === "string" &&
+        v.trim() !== "" &&
+        isNumber(Number(v)));
+    if (columns[field]?.some(fits)) return [];
+    const types = [
+      ...(numbers ? ["integer", "number"] : []),
+      ...(dates ? ["date", "timestamp"] : []),
+    ];
+    if (types.includes(type)) return [];
+    const wanted = [...(numbers ? ["numbers"] : []), ...(dates ? ["dates"] : [])].join(" or ");
+    return [
+      issue(
+        "FIELD_TYPE_MISMATCH",
+        `Widget "${id}": ${channel} draws ${wanted}, but "${field}" is ${type === "null" ? "empty in every row" : type}.`,
+        `${pointer("widgets", id, "encoding", channel)}/field`,
+        { fieldsThatFit: fields.filter((f) => types.includes(f.type)).map((f) => f.name) },
+        "warning",
+      ),
+    ];
+  });
+}
+
+/** Columns a table is told to show that the dataset does not have: they show as dashes. */
+function columnProblems(id: string, widget: Widget, names: string[]): TaulerIssue[] {
+  const columns = widget.type === "table" ? widget.options?.columns : undefined;
+  if (!Array.isArray(columns)) return [];
+  return columns.flatMap((name, i) =>
+    names.includes(String(name))
+      ? []
+      : [
+          issue(
+            "INVALID_FIELD_REFERENCE",
+            `Field "${name}" does not exist.`,
+            pointer("widgets", id, "options", "columns", String(i)),
+            { availableFields: names },
+          ),
+        ],
+  );
+}
