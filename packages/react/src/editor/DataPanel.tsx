@@ -38,7 +38,7 @@ export type AddVisualContext = Pick<
 > & { page?: string | undefined };
 
 /**
- * Add a visual of `type`: on the dataset of the selected visual, else the open or first dataset,
+ * Add a visual of `type`: on the open dataset, else that of the selected visual, else the first,
  * with suggested fields and an automatic title, at `position` or below the others.
  */
 export function addVisual(
@@ -52,7 +52,7 @@ export function addVisual(
   const selectedDataset = selected ? doc.widgets[selected]?.dataset : undefined;
   const usesData = def.requiresDataset || Object.keys(def.channels).length > 0;
   const dataset = usesData
-    ? (selectedDataset ?? ctx.activeDataset ?? Object.keys(doc.datasets)[0])
+    ? (ctx.activeDataset ?? selectedDataset ?? Object.keys(doc.datasets)[0])
     : undefined;
   const state = dataset ? datasets[dataset] : undefined;
   const encoding = suggestEncoding(def, state?.status === "ready" ? state.frame : undefined);

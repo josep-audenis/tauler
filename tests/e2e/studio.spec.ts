@@ -148,7 +148,7 @@ test("quick start, mobile panels, preview and local persistence work together", 
   await page.keyboard.press("Escape");
   await expect(gateway).toBeHidden();
   await button("Use sample").click();
-  await expect(page.getByText(/Imported sales.csv/)).toBeVisible();
+  await expect(page.getByText("Imported samples.json: 9 tables")).toBeVisible();
   await button("Add Line to page").click();
   const visual = page.locator('[data-widget-id="line-chart-1"] svg');
   await expect(visual).toBeVisible();
@@ -180,10 +180,13 @@ test("studio preserves custom themes and lets users dismiss import errors", asyn
   await expect.poll(async () => (await storedDocument(page))?.theme.mode).toBe("dark");
   await page.reload();
   await expect(page.locator(".tauler-editor")).toHaveAttribute("data-theme", "dark");
-  await page.route("**/samples/sales.csv", (route) => route.fulfill({ status: 404 }));
-  await page.getByRole("button", { name: "Use sample" }).click();
-  await expect(page.getByText(/Could not load sample/)).toBeVisible();
+  await page.getByTestId("import-data").setInputFiles({
+    name: "broken.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{"),
+  });
+  await expect(page.getByText(/Could not read broken.json/)).toBeVisible();
   await page.getByRole("button", { name: "Dismiss message" }).click();
-  await expect(page.getByText(/Could not load sample/)).toBeHidden();
+  await expect(page.getByText(/Could not read broken.json/)).toBeHidden();
   expect((await storedDocument(page)).datasets).toEqual({});
 });

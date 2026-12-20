@@ -10,10 +10,11 @@ import { docs } from "../../../docs/brand/navigation.js";
 import logo from "../../../docs/brand/tauler-lockup.svg";
 import logoDark from "../../../docs/brand/tauler-lockup-reversed.svg";
 import { Demo } from "./DemoPage.js";
-import { DEMO_CONNECTION, DEMO_CSV } from "./demo.js";
+import { demoConnection } from "./demo.js";
 import { files, resolveFile } from "./files.js";
 import { disconnected, type GatewayConnection, GatewayControl, isFileRef } from "./gateway.js";
 import { CanvasStart, EditorPanels, Icon, visualLabel } from "./StudioControls.js";
+import { samples } from "./samples.js";
 import "./studio.css";
 
 const STORAGE_KEY = "tauler-studio:document";
@@ -25,7 +26,7 @@ if (isDemo) document.title = "Interactive demo | Tauler";
 /** Studio can reopen exported demo documents alongside files from IndexedDB. */
 const local = createDataEngine({
   adapters: [csvAdapter, jsonAdapter],
-  connections: (ref) => (ref === DEMO_CONNECTION ? { text: DEMO_CSV } : resolveFile(ref)),
+  connections: (ref) => demoConnection(ref) ?? resolveFile(ref),
 });
 
 function blankDashboard(): Dashboard {
@@ -75,7 +76,7 @@ function Studio() {
   const provider = useMemo(
     () =>
       routeProviders((source) =>
-        !source || isFileRef(source.connectionRef) || source.connectionRef === DEMO_CONNECTION
+        !source || isFileRef(source.connectionRef) || demoConnection(source.connectionRef)
           ? local
           : (gateway?.provider ?? disconnected),
       ),
@@ -118,8 +119,11 @@ function Studio() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  /** Store the file, then add source + dataset in one undoable transaction. */
-  async function importData(name: string, text: string) {
+  /**
+   * Store the file, then add source + dataset in one undoable transaction. `all` adds a dataset for
+   * every table in the file instead of only the first.
+   */
+  async function importData(name: string, text: string, all = false) {
     const kind = name.toLowerCase().endsWith(".json") ? "json" : "csv";
     const taken = new Set((await files.keys()).map(String));
     let ref = `file:${name}`;
@@ -138,18 +142,24 @@ function Studio() {
     if (!described.ok) return setNotice(`Could not read ${name}: ${described.errors[0]?.message}`);
     const first = described.description.collections[0];
     if (!first) return setNotice(`${name} contains no table.`);
-    const datasetId = friendlyId(sourceId, Object.keys(doc.datasets));
+    const { collections } = described.description;
+    const datasetIds = Object.keys(doc.datasets);
     const result = dashboard.transaction([
       addSource,
-      {
-        type: "dataset.add",
-        payload: { id: datasetId, source: sourceId, query: first.query as never },
-      },
+      ...(all ? collections : [first]).map((table) => {
+        const id = friendlyId(all ? table.name : sourceId, datasetIds);
+        datasetIds.push(id);
+        return {
+          type: "dataset.add",
+          payload: { id, source: sourceId, query: table.query as never },
+        } as const;
+      }),
     ]);
+    const size = all
+      ? `${collections.length} tables`
+      : `${first.rowCount ?? "?"} rows, ${first.fields.length} fields`;
     setNotice(
-      result.ok
-        ? `Imported ${name}: ${first.rowCount ?? "?"} rows, ${first.fields.length} fields`
-        : (result.errors[0]?.message ?? "Import failed"),
+      result.ok ? `Imported ${name}: ${size}` : (result.errors[0]?.message ?? "Import failed"),
     );
   }
 
@@ -167,16 +177,10 @@ function Studio() {
     );
   }
 
-  async function loadSample() {
-    try {
-      const response = await fetch(`${import.meta.env.BASE_URL}samples/sales.csv`);
-      if (!response.ok) throw new Error("Sample unavailable");
-      await importData("sales.csv", await response.text());
-    } catch {
-      setNotice("Could not load sample sales. Try again or import a CSV file.");
-    }
-  }
-
+  const loadSample = () =>
+    importData("samples.json", JSON.stringify(samples), true).catch(() =>
+      setNotice("Could not save the sample data in this browser."),
+    );
   const pickData = () => dataInput.current?.click();
   const toolbar = (
     <>
