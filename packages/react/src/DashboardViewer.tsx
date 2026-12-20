@@ -201,8 +201,9 @@ export function DashboardViewer({
   const { values, setVariable } = useReportVariables(doc, variableProps);
   const datasets = useDatasets(doc, provider, "used", { variables: values, page });
   const theme = useResolvedTheme(doc, themeOverride);
+  const rootProps = dashboardRootProps(doc, theme, doc.pages ? undefined : className);
   const grid = (
-    <div {...dashboardRootProps(doc, theme, doc.pages ? undefined : className)}>
+    <div {...rootProps}>
       {doc.layout.items
         .filter((item) => pageOf(doc, item) === page)
         .map((item) => {
@@ -229,7 +230,7 @@ export function DashboardViewer({
   );
   if (!doc.pages) return grid;
   return (
-    <div className={`tauler-report${className ? ` ${className}` : ""}`}>
+    <div {...rootProps} className={`tauler-report${className ? ` ${className}` : ""}`}>
       <PageTabs doc={doc} page={page} onSelect={setPage} />
       {grid}
     </div>

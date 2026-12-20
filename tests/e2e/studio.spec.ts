@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 // Semicolon CSV with comma decimals, as exported by Catalan/Spanish-locale spreadsheets.
 const CSV = [
@@ -190,3 +190,99 @@ test("studio preserves custom themes and lets users dismiss import errors", asyn
   await expect(page.getByText(/Could not read broken.json/)).toBeHidden();
   expect((await storedDocument(page)).datasets).toEqual({});
 });
+
+/** WCAG contrast of an element's text against everything painted behind it. */
+function contrast(locator: Locator) {
+  return locator.evaluate((el) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("no 2d context");
+    const paint = (color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+    };
+    const luminance = () => {
+      const [r = 0, g = 0, b = 0] = [...ctx.getImageData(0, 0, 1, 1).data].map((v) =>
+        v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+      );
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    paint("white");
+    const layers: Element[] = [];
+    for (let node: Element | null = el; node; node = node.parentElement) layers.unshift(node);
+    for (const layer of layers) {
+      ctx.globalAlpha = Number(getComputedStyle(layer).opacity);
+      paint(getComputedStyle(layer).backgroundColor);
+    }
+    const behind = luminance();
+    paint(getComputedStyle(el).color);
+    const text = luminance();
+    return (Math.max(behind, text) + 0.05) / (Math.min(behind, text) + 0.05);
+  });
+}
+
+for (const mode of ["light", "dark"] as const) {
+  test(`page tabs and slicer buttons are readable in a ${mode} report`, async ({ page }) => {
+    await page.goto("/playground/");
+    await page
+      .getByTestId("import-data")
+      .setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+    await expect
+      .poll(async () => Object.keys((await storedDocument(page))?.datasets ?? {}).length)
+      .toBe(1);
+    const imported = await storedDocument(page);
+    const report = {
+      ...imported,
+      theme: { mode, radius: 12 },
+      variables: { region: { type: "string" } },
+      pages: [
+        { id: "overview", title: "Overview" },
+        { id: "detail", title: "Detail" },
+      ],
+      widgets: {
+        pick: {
+          type: "slicer",
+          dataset: Object.keys(imported.datasets)[0],
+          encoding: { field: { field: "region" } },
+          options: { variable: "region", style: "buttons" },
+        },
+      },
+      layout: {
+        ...imported.layout,
+        items: [{ widgetId: "pick", x: 0, y: 0, w: 4, h: 2, page: "overview" }],
+      },
+    };
+    await page.getByTestId("open-document").setInputFiles({
+      name: "report.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(report)),
+    });
+
+    const readable = async (where: string, root: Locator) => {
+      for (const [name, control] of Object.entries({
+        "selected tab": root.getByRole("tab", { name: "Overview", selected: true }),
+        "other tab": root.getByRole("tab", { name: "Detail" }),
+        "pressed slicer": root.getByRole("button", { name: "All", exact: true, pressed: true }),
+        "other slicer": root.getByRole("button", { name: "North", exact: true }),
+      }))
+        await expect
+          .soft(async () => expect(await contrast(control)).toBeGreaterThanOrEqual(4.5), {
+            message: `${where}: ${name}`,
+          })
+          .toPass({ timeout: 2000 });
+    };
+    const editor = page.locator(".tauler-editor");
+    await expect(editor).toHaveAttribute("data-theme", mode);
+    await readable("Edit", editor);
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await readable("Preview", editor);
+
+    // The same markup outside the editor is what a host page gets from a plain DashboardViewer.
+    await page.evaluate(() => {
+      const viewer = document.querySelector(".tauler-report")?.cloneNode(true);
+      if (viewer) document.body.replaceChildren(viewer);
+    });
+    await readable("Viewer", page.locator("body"));
+  });
+}
