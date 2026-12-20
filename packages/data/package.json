@@ -1,6 +1,6 @@
 {
   "name": "@tauler/data",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Data engine of Tauler: adapter protocol, DataFrame, transforms, memory/JSON/CSV/REST adapters and a gateway client.",
   "license": "MIT",
   "author": "Josep Audenis",
