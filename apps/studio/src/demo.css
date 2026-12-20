@@ -134,6 +134,12 @@
   padding: 0;
   --tauler-accent: var(--rust);
 }
+.demo-view .tauler-pages {
+  margin-bottom: 1rem;
+  padding-inline: 0;
+  font-family: inherit;
+  font-size: 0.9375rem;
+}
 .demo-view .tauler-slicer-buttons {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -241,7 +247,14 @@
     grid-column: span 6;
     grid-row: auto / span var(--h);
   }
-  .demo-view .tauler-widget:nth-child(n + 5) {
+  .demo-view
+    :is(
+      [data-widget-id="trend"],
+      [data-widget-id="regions"],
+      [data-widget-id="sales-text"],
+      [data-widget-id="sales-table"],
+      [data-widget-id="business-pin-map"]
+    ) {
     grid-column: 1 / -1;
   }
   .demo-heading {
@@ -296,6 +309,10 @@
   }
   .demo-editor .tauler-toolbar button {
     padding-inline: 0.45rem;
+  }
+  .demo-view .tauler-page-tab {
+    padding-inline: 0.5rem;
+    font-size: 0.875rem;
   }
   .demo-view [data-widget-id="region-filter"] {
     order: -1;

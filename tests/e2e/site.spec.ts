@@ -131,7 +131,7 @@ test("demo filters, edits and resets without replacing saved Studio work", async
   await page.goto("/playground/");
   await page.getByRole("button", { name: "Sample data" }).click();
   const saved = () => page.evaluate(() => localStorage.getItem("tauler-studio:document"));
-  await expect.poll(saved).toContain("sales.csv");
+  await expect.poll(saved).toContain("samples.json");
   const original = await saved();
   await openLanding(page);
   await page.getByRole("link", { name: "Try live demo" }).click();
@@ -216,4 +216,24 @@ test("narrow screens can reach the demo and use its filters", async ({ page }) =
   await page.getByRole("button", { name: "View dashboard" }).click();
   await expect(page.locator(".tauler-widget")).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("demo pages draw their visuals and share the region filter", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/playground/?demo");
+  for (const [name, count] of [
+    ["Sales", 8],
+    ["Business", 7],
+    ["Orders", 7],
+  ] as const) {
+    await page.getByRole("tab", { name }).click();
+    await expect(page.locator(".tauler-widget")).toHaveCount(count);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
+  const map = page.locator('[data-widget-id="orders-region-map"]');
+  await expect(map.getByRole("img", { name: "Map, 12 places with data" })).toBeVisible();
+  await page.getByRole("button", { name: "North" }).click();
+  await expect(map.getByRole("img", { name: "Map, 4 places with data" })).toBeVisible();
+  expect(errors).toEqual([]);
 });

@@ -280,6 +280,20 @@ describe("DashboardEditor", () => {
     });
   });
 
+  it("adds a visual on the open dataset, not that of the selected visual", async () => {
+    const dash = setup();
+    dash.execute({
+      type: "dataset.add",
+      payload: { id: "second", source: "mem", query: { table: "sales" } },
+    });
+    // The first visual is selected after it is added.
+    fireEvent.click(await screen.findByRole("button", { name: "Bar chart" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^second/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Bar chart" }));
+    expect(dash.document.widgets["bar-chart-1"]?.dataset).toBe("sales");
+    expect(dash.document.widgets["bar-chart-2"]?.dataset).toBe("second");
+  });
+
   it("changes a visual's type from the inspector, keeping compatible bindings", async () => {
     const dash = setup();
     fireEvent.focus(await screen.findByRole("region", { name: "Total" }));
