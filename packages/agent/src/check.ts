@@ -8,7 +8,7 @@ import {
   type Widget,
   type WidgetDefinition,
 } from "@tauler/core";
-import type { DataFrame, DatasetProvider } from "@tauler/data";
+import type { DataFrame, DatasetProvider, Field } from "@tauler/data";
 
 export interface DashboardCheck {
   /** True when nothing would keep a widget from showing its data. */
@@ -112,6 +112,21 @@ const isDate = (v: unknown) => {
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day);
 };
 
+/** Visuals that turn an aggregate into a size or a colour; a KPI or a matrix also shows text. */
+const NUMBERS_ONLY = new Set(["gauge", "heatmap", "region-map", "radar-chart", "histogram"]);
+
+/** Where the renderers read "10.5" as a number: pins, points, and values along a time axis. */
+function readsNumericText(widget: Widget, channel: string, fields: Field[]): boolean {
+  if (widget.type === "pin-map") return true;
+  if (widget.type === "scatter-chart") return channel === "x" || channel === "y";
+  if (channel !== "y" || !/^(line|area|bar)-chart$/.test(widget.type)) return false;
+  const x = widget.encoding?.x;
+  if (x?.type) return x.type === "temporal";
+  // Bars over dates are categories unless the document says otherwise.
+  const type = fields.find((f) => f.name === x?.field)?.type;
+  return widget.type !== "bar-chart" && (type === "date" || type === "timestamp");
+}
+
 /**
  * Channels that only draw numbers or dates, on a field without a single one: valid to store, but
  * nothing shows. A few bad values are left to the widget, which draws the rest.
@@ -122,8 +137,11 @@ function typeProblems(
   def: WidgetDefinition | undefined,
   { fields, columns }: DataFrame,
 ): TaulerIssue[] {
-  // These work on any field. Ranges of a histogram are made of numbers whatever is counted in them.
-  const anyField = /^(count|countDistinct|first|last)$/.test(String(widget.options?.aggregate));
+  const aggregate = String(widget.options?.aggregate);
+  // Counts work on any field, and so does one value of it where text can be shown.
+  const anyField =
+    /^count(Distinct)?$/.test(aggregate) ||
+    (/^(first|last)$/.test(aggregate) && !NUMBERS_ONLY.has(widget.type));
   return Object.entries(widget.encoding ?? {}).flatMap(([channel, { field }]) => {
     const accepts = def?.channels[channel]?.accepts ?? [];
     const numbers = accepts.includes("quantitative");
@@ -131,6 +149,7 @@ function typeProblems(
     const type = fields.find((f) => f.name === field)?.type;
     if (!type || accepts.length === 0 || accepts.some((a) => a === "nominal" || a === "ordinal"))
       return [];
+    // Ranges of a histogram are made of numbers whatever is counted in them.
     if (numbers && anyField && !(widget.type === "histogram" && channel === "value")) return [];
     const values = (columns[field] ?? []).filter(
       (v) => v !== null && v !== undefined && !Number.isNaN(v),
@@ -139,9 +158,7 @@ function typeProblems(
     const mayBeEmpty =
       !def?.channels[channel]?.required || (widget.type === "timeline" && channel === "end");
     if (values.length === 0 && mayBeEmpty) return [];
-    const readsText =
-      widget.type === "pin-map" ||
-      (widget.type === "scatter-chart" && (channel === "x" || channel === "y"));
+    const readsText = readsNumericText(widget, channel, fields);
     const fits = (v: unknown) =>
       (numbers && isNumber(v)) ||
       (dates && isDate(v)) ||
