@@ -4,7 +4,7 @@ test("timeline: leaves most of the width to the dates and keeps its colours in h
   page,
 }) => {
   await page.emulateMedia({ forcedColors: "active" });
-  await page.goto("/");
+  await page.goto("/playground/");
   await page.getByTestId("import-data").setInputFiles({
     name: "contracts.csv",
     mimeType: "text/csv",
@@ -14,7 +14,7 @@ test("timeline: leaves most of the width to the dates and keeps its colours in h
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
   const widget = page.locator('[data-widget-id="timeline-1"]');
   const bar = widget.locator("tbody .tauler-timeline-bar").first();
-  await expect(bar).toHaveCSS("background-color", "rgb(59, 111, 216)");
+  await expect(bar).toHaveCSS("background-color", "rgb(191, 69, 42)");
   const width = async (selector: string) =>
     (await widget.locator(selector).first().boundingBox())?.width ?? 0;
   const label = await width(".tauler-timeline-label");
@@ -24,8 +24,10 @@ test("timeline: leaves most of the width to the dates and keeps its colours in h
 test("timeline: moves through thousands of rows from the keyboard, under its axis", async ({
   page,
 }) => {
+  // The entrance animation would still be moving the axis while it is measured.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const rows = Array.from({ length: 5000 }, (_, i) => `Contract ${i},2026-01-01,2026-12-31`);
-  await page.goto("/");
+  await page.goto("/playground/");
   await page.getByTestId("import-data").setInputFiles({
     name: "contracts.csv",
     mimeType: "text/csv",

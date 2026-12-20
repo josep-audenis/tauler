@@ -1,7 +1,3 @@
-<script setup>
-import QuickStart from "../.vitepress/theme/QuickStart.vue";
-</script>
-
 # Getting *started*
 
 Tauler stores a dashboard as a JSON document. You can build it in Studio, render it in React,

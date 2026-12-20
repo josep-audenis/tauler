@@ -1,9 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+
+/** The landing arrives as HTML: a click before its script has loaded does nothing. */
+const openLanding = (page: Page) => page.goto("/", { waitUntil: "networkidle" });
 
 test("chart and JSON stay in sync, and docs link to the demo", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await openLanding(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Dashboards\s*as documents\./);
   for (const name of ["line", "area", "bar"]) {
     const button = page.getByRole("button", { name, exact: true });
@@ -31,7 +34,7 @@ test("chart and JSON stay in sync, and docs link to the demo", async ({ page }) 
 });
 
 test("gallery explains each visual and shows the corresponding fields", async ({ page }) => {
-  await page.goto("/");
+  await openLanding(page);
   await page.getByRole("navigation", { name: "Main" }).getByText("Charts").click();
   await expect(page).toHaveURL(/#charts$/);
   const gallery = page.locator("#charts");
@@ -43,9 +46,22 @@ test("gallery explains each visual and shows the corresponding fields", async ({
     ["gauge", "value"],
     ["kpi", "value"],
     ["table", ""],
+    ["histogram", "value"],
+    ["box-plot", "value"],
+    ["funnel-chart", "category"],
+    ["waterfall-chart", "category"],
+    ["treemap", "value"],
+    ["sunburst", "value"],
+    ["sankey", "value"],
+    ["heatmap", "values"],
+    ["radar-chart", "value5"],
+    ["candlestick-chart", "close"],
+    ["timeline", "start"],
+    ["region-map", "location"],
+    ["pin-map", "latitude"],
     ["matrix", "columns"],
   ] as const) {
-    const name = type.replace("-chart", "");
+    const name = type.replace("-chart", "").replace("-", " ");
     await gallery.getByRole("button", { name: new RegExp(`^${name}$`, "i") }).click();
     const json = await widget();
     expect(json.type).toBe(type);
@@ -63,7 +79,7 @@ test("gallery explains each visual and shows the corresponding fields", async ({
 test("linked report, data examples and undo work with reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.goto("/");
+  await openLanding(page);
   await expect(page.locator(".replay")).toBeHidden();
   const report = page.locator("#filters");
   await report.getByRole("button", { name: /North/ }).click();
@@ -117,7 +133,7 @@ test("demo filters, edits and resets without replacing saved Studio work", async
   const saved = () => page.evaluate(() => localStorage.getItem("tauler-studio:document"));
   await expect.poll(saved).toContain("sales.csv");
   const original = await saved();
-  await page.goto("/");
+  await openLanding(page);
   await page.getByRole("link", { name: "Try live demo" }).click();
   await expect(page.locator('[data-widget-id="trend"] .tauler-chart svg')).toBeVisible();
   await expect(page.locator('[data-widget-id="regions"] .tauler-chart svg')).toBeVisible();
@@ -182,7 +198,7 @@ test("inspect KPI dates and filter from an expanded chart with reduced motion", 
 
 test("narrow screens can reach the demo and use its filters", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.goto("/");
+  await openLanding(page);
   await page.getByRole("navigation", { name: "Main" }).getByText("Demo").click();
   await expect(page.getByRole("button", { name: "West" })).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "West" }).click();

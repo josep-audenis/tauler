@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from "vue";
+import AnalysisPlot from "./AnalysisPlot.vue";
 import { money, months, orders, regions, sales, sum, target } from "./sales.js";
 
 const props = defineProps({ name: String, donut: Boolean });
@@ -63,7 +64,7 @@ const rows = computed(() => months.map((month, i) => props.name === "table"
       </g>
     </svg>
 
-    <svg v-else viewBox="0 0 390 220" role="img" aria-labelledby="monthly-caption">
+    <svg v-else-if="['bar', 'line', 'area', 'combo', 'scatter'].includes(name)" viewBox="0 0 390 220" role="img" aria-labelledby="monthly-caption">
       <title id="monthly-caption">Monthly sales, {{ name }} chart. January to June, in dollars: {{ sales.join(', ') }}.
         {{ name === 'combo' ? `Targets: ${target.join(', ')}` : name === 'scatter' ? `Orders: ${orders.join(', ')}` : '' }}
       </title>
@@ -81,6 +82,8 @@ const rows = computed(() => months.map((month, i) => props.name === "table"
       </g>
       <polyline v-if="name === 'combo'" class="draw" pathLength="100" stroke-dasharray="100" :points="line(target)" stroke="var(--ink)" stroke-width="2.5" fill="none" />
     </svg>
+
+    <AnalysisPlot v-else :name="name" />
   </div>
 </template>
 

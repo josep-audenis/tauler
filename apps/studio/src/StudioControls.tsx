@@ -38,6 +38,10 @@ const shortNames: Record<string, string> = {
   "combo-chart": "Combo",
   "scatter-chart": "Scatter",
   "pie-chart": "Pie",
+  "funnel-chart": "Funnel",
+  "waterfall-chart": "Waterfall",
+  "radar-chart": "Radar",
+  "candlestick-chart": "Candles",
   kpi: "KPI",
   text: "Text",
 };

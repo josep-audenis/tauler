@@ -309,7 +309,7 @@ Done:
 
 - Release tooling: package metadata, Changesets versioning, a manual publish-only release
   workflow with npm trusted publishing (see CONTRIBUTING.md).
-- **Product site** (`apps/docs`, VitePress) with ten visual examples and their JSON, linked
+- **Product site** (`apps/docs`, VitePress) with an example and the JSON of every visual, linked
   filters, illustrated CSV, PostgreSQL and MongoDB examples, a local preview / apply / undo
   cycle, searchable guides and a sample dashboard with filterable monthly trends at
   `/playground/?demo` that runs independently of the Studio

@@ -878,7 +878,7 @@
   flex: 1;
   min-height: 0;
   /* Rows scrolled to from the keyboard stay clear of the axis. */
-  scroll-padding-top: 40px;
+  scroll-padding-top: 46px;
 }
 
 .tauler-timeline-main .tauler-map-notes {

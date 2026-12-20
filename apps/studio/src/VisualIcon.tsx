@@ -65,6 +65,127 @@ export function VisualIcon({ type }: { type: string }) {
         </>
       );
       break;
+    case "histogram":
+      drawing = (
+        <>
+          <path {...common} d="M3 19h24" />
+          <path d="M5 18v-4h4v4Zm5 0V9h4v9Zm5 0V5h4v13Zm5 0v-7h4v7Z" fill={accent} />
+        </>
+      );
+      break;
+    case "box-plot":
+      drawing = (
+        <>
+          <path {...common} d="M9 4v4m0 6v5M6 4h6M6 19h6M21 6v4m0 6v3M18 6h6M18 19h6" />
+          <path {...common} d="M5 8h8v6H5Zm12 2h8v6h-8Z" stroke={accent} strokeWidth={1.8} />
+          <path {...common} d="M5 11h8m4 2h8" stroke={accent} />
+        </>
+      );
+      break;
+    case "funnel-chart":
+      drawing = (
+        <>
+          <path d="M3 4h24l-4 5H7Z" fill={accent} />
+          <path d="M8 10.5h14L19.5 15h-9Z" fill={accent} opacity={0.55} />
+          <path d="M11 16.5h8L17.5 20h-5Z" fill="currentColor" opacity={0.3} />
+        </>
+      );
+      break;
+    case "waterfall-chart":
+      drawing = (
+        <>
+          <path {...common} d="M3 20h24" />
+          <path {...common} d="M5 19V6h4v13" stroke={accent} strokeWidth={1.6} />
+          <path d="M11 5h4v6h-4Zm6 6h4v4h-4Z" fill={accent} />
+          <path d="M23 15h4v4h-4Z" fill="currentColor" opacity={0.35} />
+        </>
+      );
+      break;
+    case "treemap":
+      drawing = (
+        <>
+          <path d="M4 4h12v16H4Z" fill={accent} />
+          <path d="M17.5 4H26v9h-8.5Z" fill={accent} opacity={0.5} />
+          <path d="M17.5 14.5H26V20h-8.5Z" fill="currentColor" opacity={0.28} />
+        </>
+      );
+      break;
+    case "sunburst":
+      drawing = (
+        <>
+          <circle cx="15" cy="12" r="4" fill="none" stroke={accent} strokeWidth={3} />
+          <path {...common} d="M15 3a9 9 0 0 1 8.5 12" stroke={accent} strokeWidth={2.4} />
+          <path {...common} d="M20.5 19A9 9 0 1 1 11 4" strokeWidth={2.4} opacity={0.3} />
+        </>
+      );
+      break;
+    case "sankey":
+      drawing = (
+        <>
+          <path {...common} d="M5 7c10 0 10 9 20 9" stroke={accent} strokeWidth={5} opacity={0.5} />
+          <path {...common} d="M5 17c10 0 10-10 20-10" strokeWidth={3} opacity={0.25} />
+          <path {...common} d="M4 4v6m0 4v6M26 4v6m0 3v7" strokeWidth={2} />
+        </>
+      );
+      break;
+    case "heatmap":
+      drawing = (
+        <>
+          <path d="M4 4h6v7H4Zm14 0h6v7h-6ZM11 13h6v7h-6Z" fill={accent} opacity={0.35} />
+          <path d="M11 4h6v7h-6Zm7 9h6v7h-6Z" fill={accent} />
+          <path d="M4 13h6v7H4Z" fill="currentColor" opacity={0.2} />
+        </>
+      );
+      break;
+    case "radar-chart":
+      drawing = (
+        <>
+          <path {...common} d="m15 2 10 7.5L21 21H9L5 9.5Z" />
+          <path d="m15 6 6 5-3 7h-6l-3.5-7Z" fill={accent} opacity={0.25} />
+          <path {...common} d="m15 6 6 5-3 7h-6l-3.5-7Z" stroke={accent} strokeWidth={1.7} />
+        </>
+      );
+      break;
+    case "candlestick-chart":
+      drawing = (
+        <>
+          <path {...common} d="M7 5v3m0 8v4M15 3v4m0 7v4M23 4v3m0 7v3" />
+          <path {...common} d="M5 8h4v8H5Zm16-1h4v7h-4Z" stroke={accent} strokeWidth={1.6} />
+          <path d="M13 7h4v7h-4Z" fill={accent} />
+        </>
+      );
+      break;
+    case "timeline":
+      drawing = (
+        <>
+          <path {...common} d="M20 3v18" />
+          <path d="M4 5h12v3.5H4Zm5 6h15v3.5H9Z" fill={accent} />
+          <path d="M6 17h10v3.5H6Z" fill="currentColor" opacity={0.28} />
+        </>
+      );
+      break;
+    case "region-map":
+      drawing = (
+        <>
+          <path d="m11 4 8 3v13l-8-3Z" fill={accent} opacity={0.35} />
+          <path {...common} d="m4 7 7-3 8 3 7-3v13l-7 3-8-3-7 3ZM11 4v13M19 7v13" />
+        </>
+      );
+      break;
+    case "pin-map":
+      drawing = (
+        <>
+          <path {...common} d="M9 16H6l-3 5h24l-3-5h-3" />
+          <path
+            {...common}
+            d="M15 18s5-5.5 5-10a5 5 0 0 0-10 0c0 4.5 5 10 5 10Z"
+            stroke={accent}
+            strokeWidth={1.8}
+          />
+          <circle cx="15" cy="8" r="1.8" fill={accent} />
+        </>
+      );
+      break;
     case "gauge":
       drawing = (
         <>

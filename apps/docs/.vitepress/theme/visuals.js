@@ -87,13 +87,151 @@ export const visuals = [
     description:
       "Pivot revenue by month and region. A color scale makes the strongest combinations easy to spot.",
   },
+  {
+    name: "histogram",
+    title: "Order value",
+    dataset: "orders",
+    fields: { value: "amount" },
+    options: { width: 20 },
+    icon: "M3 21h19M4 21v-4h4v4M8 17v-6h4v10M12 11V4h4v17M16 9h4v12",
+    description:
+      "See how a number spreads. Tauler groups the rows into equal ranges, so you can use the raw data.",
+  },
+  {
+    name: "box-plot",
+    title: "Delivery time",
+    dataset: "orders",
+    fields: { category: "region", value: "days" },
+    icon: "M3 3v18h19M9 5v3m0 6v4M6 8h6v6H6zm0 3h6M18 6v4m0 5v3M15 10h6v5h-6zm0 2h6",
+    description:
+      "Compare the spread of several groups. Each box holds the middle half of the rows, and dots mark outliers.",
+  },
+  {
+    name: "funnel",
+    title: "From visit to order",
+    dataset: "stages",
+    fields: { category: "stage", value: "visitors" },
+    icon: "M2 4h20l-3 5H5zm4 7h12l-2 4H8zm3 6h6v4H9z",
+    description:
+      "Find the step where people leave. Labels show how many continue from each stage to the next.",
+  },
+  {
+    name: "waterfall",
+    title: "Sales to profit",
+    dataset: "profit",
+    fields: { category: "step", value: "amount" },
+    options: { total: { label: "Profit" }, dataLabels: { show: true } },
+    icon: "M3 21h19M4 21V5h3v16M9 5h3v6H9zm5 6h3v5h-3zm5 5h3v5h-3z",
+    description:
+      "Explain a change step by step. Rises are hollow, falls are filled and the total is striped.",
+  },
+  {
+    name: "treemap",
+    title: "Sales by product",
+    dataset: "products",
+    fields: { category: "category", detail: "product", value: "revenue" },
+    icon: "M3 3h18v18H3zM13 3v18M13 12h8M3 15h10M17 12v9",
+    description: "Compare the parts of a total. Split each part again, up to four levels deep.",
+  },
+  {
+    name: "sunburst",
+    title: "Sales by product",
+    dataset: "products",
+    fields: { category: "category", detail: "product", value: "revenue" },
+    icon: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 2v5m0 10v5M2 12h5m12-7-3.5 3.5",
+    description:
+      "Show the levels of a total as rings. Click a part to zoom in, and the center to go back.",
+  },
+  {
+    name: "sankey",
+    title: "Where sales come from",
+    dataset: "channels",
+    fields: { from: "channel", to: "region", value: "revenue" },
+    icon: "M3 3v8m0 3v7M21 3v6m0 4v8M3 5c9 0 9 1 18 1M3 9c9 0 9 8 18 8M3 18c9 0 9 1 18 1",
+    description: "Follow an amount from one place to the next. Wider bands carry more.",
+  },
+  {
+    name: "heatmap",
+    title: "Visits by hour",
+    dataset: "visits",
+    fields: { rows: "weekday", columns: "hour", values: "visits" },
+    options: { dataLabels: { show: true } },
+    icon: "M3 3h5v5H3zm7 0h5v5h-5zm7 0h4v5h-4zM3 10h5v5H3zm7 0h5v5h-5zm7 0h4v5h-4zM3 17h5v4H3zm7 0h5v4h-5zm7 0h4v4h-4z",
+    description: "Spot patterns across two categories. Darker cells have higher values.",
+  },
+  {
+    name: "radar",
+    title: "Supplier scores",
+    dataset: "suppliers",
+    fields: {
+      series: "supplier",
+      value: "quality",
+      value2: "price",
+      value3: "delivery",
+      value4: "support",
+      value5: "range",
+    },
+    options: { aggregate: "avg", max: 5 },
+    icon: "M12 2l10 7.5L18 21H6L2 9.5zM12 7l5 4-2 6H8l-2-6z",
+    description: "Compare a few options across three to eight measures, one shape per option.",
+  },
+  {
+    name: "candlestick",
+    title: "Coffee price",
+    dataset: "prices",
+    fields: { date: "day", open: "open", high: "high", low: "low", close: "close" },
+    icon: "M6 3v4m0 8v4M4 7h4v8H4zM12 6v4m0 7v4M10 10h4v7h-4zM18 2v3m0 8v4M16 5h4v8h-4z",
+    description:
+      "Read the opening, highest, lowest and closing price of each day. Rising candles are hollow.",
+  },
+  {
+    name: "timeline",
+    title: "Supplier contracts",
+    dataset: "contracts",
+    fields: { label: "contract", start: "start_date", end: "end_date", series: "kind" },
+    icon: "M3 3v18M6 5h9M9 10h11M6 15h7M12 20h9",
+    description:
+      "See what runs when, and what ends soon. A striped bar has no end date, and a line marks today.",
+  },
+  {
+    name: "region-map",
+    title: "Sales by country",
+    dataset: "countries",
+    fields: { location: "country", value: "revenue" },
+    icon: "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15",
+    description:
+      "Color countries by a measure. Country names and ISO codes both work, or bring your own map.",
+  },
+  {
+    name: "pin-map",
+    title: "Our shops",
+    dataset: "shops",
+    fields: { latitude: "lat", longitude: "lon", label: "shop", size: "revenue", series: "kind" },
+    options: { labels: { show: true } },
+    icon: "M12 22s7-7.5 7-12.5a7 7 0 0 0-14 0C5 14.5 12 22 12 22zm0-15a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
+    description: "Place rows on a map by latitude and longitude. Size each pin by a measure.",
+  },
+];
+
+/** Types written with "-chart" after the name. */
+const charts = [
+  "bar",
+  "line",
+  "area",
+  "combo",
+  "scatter",
+  "pie",
+  "funnel",
+  "waterfall",
+  "radar",
+  "candlestick",
 ];
 
 // A compact, valid widget fragment for the adjacent illustration.
 export function widgetJson(visual, donut) {
   const { name, title, dataset = "sales", fields = xy, options } = visual;
   const widget = {
-    type: ["gauge", "kpi", "matrix", "table"].includes(name) ? name : `${name}-chart`,
+    type: charts.includes(name) ? `${name}-chart` : name,
     title,
     dataset,
   };

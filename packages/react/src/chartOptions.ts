@@ -135,7 +135,8 @@ function gridOption(legendShown: boolean, position: string) {
     pad[position] =
       (pad[position] ?? 0) +
       (position === "left" || position === "right" ? 104 : position === "bottom" ? 36 : 28);
-  return pad;
+  // Labels may go up to these bounds: at the very edge the tails of letters are cut off.
+  return { ...pad, outerBounds: { left: 0, right: 0, top: 0, bottom: 3 } };
 }
 
 function axisOption(

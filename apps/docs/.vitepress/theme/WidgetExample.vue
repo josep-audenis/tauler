@@ -15,7 +15,7 @@ const snippet = computed(() => {
   <div class="gallery">
     <div class="gallery-intro">
       <h2 id="chart-title">One report, <em>many views.</em></h2>
-      <p>Pick a visual to explore six months of sales. Each widget stores its fields and formatting in JSON, so you can see exactly what changes.</p>
+      <p>Pick any of the {{ visuals.length }} visuals to see it with sample sales data. Each widget stores its fields and formatting in JSON, so you can see exactly what changes.</p>
     </div>
     <div class="specimen">
       <fieldset aria-label="Chart type" class="picker">
@@ -24,7 +24,7 @@ const snippet = computed(() => {
           @click="current = visual">
           <svg width="26" height="26" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path :d="visual.icon" /></svg>
-          {{ visual.name === 'kpi' ? 'KPI' : visual.name }}
+          {{ visual.name === 'kpi' ? 'KPI' : visual.name.replace('-', ' ') }}
         </button>
       </fieldset>
       <div class="panes">
@@ -69,7 +69,7 @@ const snippet = computed(() => {
 }
 .picker {
   display: grid;
-  grid-template-columns: repeat(10,minmax(0,1fr));
+  grid-template-columns: repeat(12,minmax(0,1fr));
   border-bottom: 1px solid var(--line);
 }
 button {
@@ -83,8 +83,8 @@ button {
 .picker button {
   display: grid;
   justify-items: center;
-  padding: 1.25rem 0 1rem;
-  gap: .55rem;
+  padding: 1rem 0 .85rem;
+  gap: .5rem;
 }
 button:hover { background: var(--paper); color: var(--ink); }
 button[aria-pressed="true"] { background: #f9ede5; color: #a8371f; }
@@ -131,7 +131,7 @@ pre {
   pre { min-height: 14em; }
 }
 @media (max-width: 47rem) {
-  .picker { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .picker { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .picker button { padding: .8rem 0; gap: .375rem; font-size: .75rem; }
   .picker svg { width: 21px; height: 21px; }
   .panes > div { gap: 1rem; padding: 1rem; }
