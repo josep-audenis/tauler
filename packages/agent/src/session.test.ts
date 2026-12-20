@@ -61,8 +61,8 @@ const engine = () =>
         ],
         empty: [],
         mixed: [
-          { name: "Done", n: 1, lat: "41.3", due: "2026-01-05", none: null },
-          { name: "Late", n: 2, lat: "40.4", due: "TBD", none: null },
+          { name: "Done", n: 1, lat: "41.3", due: "2026-01-05", never: "2026-02-30", none: null },
+          { name: "Late", n: 2, lat: "40.4", due: "TBD", never: "2026-13-41", none: null },
         ],
       },
     }),
@@ -336,6 +336,8 @@ describe("agent session", () => {
         add("count", "kpi", { value: "name" }, { aggregate: "count" }),
         add("pins", "pin-map", { latitude: "lat", longitude: "lat" }),
         add("plan", "timeline", { label: "name", start: "due", end: "none" }),
+        add("cloud", "scatter-chart", { x: "n", y: "lat", size: "none" }),
+        add("sized", "pin-map", { latitude: "lat", longitude: "lat", size: "none" }),
       ),
     ).toEqual([]);
     expect(
@@ -343,14 +345,20 @@ describe("agent session", () => {
         add("ranges", "histogram", { value: "name" }, { aggregate: "count" }),
         add("trend", "kpi", { value: "n", date: "name" }, { aggregate: "count" }),
         add("dots", "scatter-chart", { x: "name", y: "n" }),
+        add("sizes", "scatter-chart", { x: "n", y: "n", size: "lat" }),
         add("blank", "kpi", { value: "none" }),
+        add("undated", "timeline", { label: "name", start: "none", end: "due" }),
+        add("impossible", "timeline", { label: "name", start: "never", end: "due" }),
         add("list", "table", {}, { columns: ["name", "nope"] }),
       ),
     ).toEqual([
       "/widgets/ranges/encoding/value/field",
       "/widgets/trend/encoding/date/field",
       "/widgets/dots/encoding/x/field",
+      "/widgets/sizes/encoding/size/field",
       "/widgets/blank/encoding/value/field",
+      "/widgets/undated/encoding/start/field",
+      "/widgets/impossible/encoding/start/field",
       "/widgets/list/options/columns/1",
     ]);
   });
