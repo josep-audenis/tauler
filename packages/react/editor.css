@@ -42,7 +42,8 @@
   color: inherit;
 }
 
-.tauler-editor button {
+/* Editor buttons only: the dashboard's own (slicers, page tabs) look as they do in the viewer. */
+.tauler-editor button:where(:not(.tauler-widget *, .tauler-report *)) {
   padding: 3px 9px;
   border: 1px solid var(--te-border);
   border-radius: 4px;
@@ -50,7 +51,7 @@
   cursor: pointer;
 }
 
-.tauler-editor button:hover:not(:disabled) {
+.tauler-editor button:hover:not(:disabled):where(:not(.tauler-widget *, .tauler-report *)) {
   border-color: var(--te-muted);
 }
 
@@ -59,7 +60,7 @@
   cursor: default;
 }
 
-.tauler-editor button[aria-pressed="true"] {
+.tauler-editor button[aria-pressed="true"]:where(:not(.tauler-widget *, .tauler-report *)) {
   background: var(--te-accent-soft);
   border-color: var(--te-accent);
 }
