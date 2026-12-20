@@ -1,5 +1,38 @@
 # @tauler/react
 
+## 0.12.0
+
+### Minor Changes
+
+- fdf5d04: Refresh built-in chart and widget defaults, add motion that respects system preferences,
+  and support interactive KPI trends, sortable tables and expanded viewer charts and grids.
+
+  The default data colors now start with rust, green and amber, and every chart uses them, from
+  histograms to maps. Rises and falls in waterfall and candlestick charts are green and rust, and a
+  waterfall total is gray. Dashboards that set their own colors keep them.
+
+### Patch Changes
+
+- 0fc0fdf: Let agents do what a person does in the editor and Studio, in fewer calls.
+  - New tools: `check_dashboard` (what a viewer would see go wrong), `list_connections` and
+    `replace_document`. `tauler-mcp --data <folder>` offers CSV and JSON files as connections, and
+    `--create` starts a new dashboard. Policies that deny `execute` or `preview_dataset`, or restrict
+    commands, also keep out the new tools that could stand in for them.
+  - `list_widget_types` and `list_commands` answer with TypeScript types, small enough for every
+    client to read; pass `types` for JSON Schema. `execute`, `undo` and `redo` answer with what
+    changed, and a dry run with that instead of the whole document.
+  - `session.instructions` tells a model how to work with the tools.
+  - Core: widget definitions say whether they are `clickable`, which the editor now uses, so custom
+    visuals can offer click filters; `describeCommands` says what a merge patch may hold.
+  - Data: `createHttpProvider` can list the gateway's connections.
+- fdf5d04: Add optional editor presentation slots for the empty canvas and visual palette labels, and notify hosts when a dataset preview opens.
+- ef7eed9: New visuals in the editor use the open dataset, even while a visual on another dataset is selected.
+- b77d058: Keep the selected page tab and the pressed slicer button readable. Page tabs now use the report's
+  own theme, and the editor no longer restyles the buttons inside a dashboard.
+- Updated dependencies [0fc0fdf]
+  - @tauler/core@0.12.0
+  - @tauler/data@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes

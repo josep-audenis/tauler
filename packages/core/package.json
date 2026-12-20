@@ -1,6 +1,6 @@
 {
   "name": "@tauler/core",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Headless dashboard engine of Tauler: document format, validation, commands, history, widget metadata. No DOM, no React.",
   "license": "MIT",
   "author": "Josep Audenis",
