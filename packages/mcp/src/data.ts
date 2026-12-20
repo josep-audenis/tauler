@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { realpath } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 import { createHttpProvider, type HttpProvider, routeProviders } from "@tauler/data";
 import { fileProvider } from "./files.js";
 
@@ -30,7 +31,11 @@ export interface DataOptions {
 export async function connectData(options: DataOptions): Promise<DataAccess | undefined> {
   if (!options.folder) return connectGateway(options);
   // The config may hold credentials, and every JSON file in the folder can be read as data.
-  if (options.config && dirname(resolve(options.config)) === resolve(options.folder))
+  // Real paths: letter case, links and junctions give one folder several names.
+  if (
+    options.config &&
+    dirname(await realpath(options.config)) === (await realpath(options.folder))
+  )
     throw new Error("Keep the gateway config outside the --data folder: files in it are data.");
   const files = fileProvider(options.folder);
   await files.listConnections(); // a folder that cannot be read fails at startup

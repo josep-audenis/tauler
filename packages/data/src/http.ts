@@ -26,7 +26,7 @@ export interface Connection {
 export type ConnectionList = { ok: true; connections: Connection[] } | Failure;
 
 export interface HttpProvider extends Required<DatasetProvider> {
-  /** The gateway's connections this caller may use. */
+  /** The gateway's connections. Using one may still be refused. */
   listConnections(options?: { signal?: AbortSignal }): Promise<ConnectionList>;
 }
 

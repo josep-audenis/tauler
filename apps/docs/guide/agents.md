@@ -114,7 +114,8 @@ replay a step that contains one, or an edit made outside the server. Patterns ar
 `prefix.*` or `*`; `deny` wins over `allow`; `"readOnly": true` is the same as `--read-only`.
 Names that match no tool or command type are rejected at startup. Under a `commands` rule
 `replace_document` is not offered, as a whole document cannot be held to it; denying `execute`
-denies it too, and denying `preview_dataset` denies `check_dashboard`.
+denies it too, and denying `preview_dataset` denies `check_dashboard`. `list_connections` gives names
+and adapters, never data; deny it to hide those too.
 
 ### Audit log
 

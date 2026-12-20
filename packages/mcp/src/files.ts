@@ -13,7 +13,7 @@ import {
  * The CSV and JSON files directly in a folder as connections named `file:<name>`, as Studio names
  * the files it imports, so a dashboard moves between the two. Files are listed and read when
  * asked for: new and edited ones count. A ref only ever matches a listed name, so it cannot leave
- * the folder; subfolders and links are left out.
+ * the folder; subfolders and symbolic links are left out.
  */
 export function fileProvider(folder: string): HttpProvider {
   const list = async () =>
@@ -33,7 +33,9 @@ export function fileProvider(folder: string): HttpProvider {
     if ((await stat(path)).size > JSON_MAX_BYTES)
       throw new Error(`${file.name} is over the limit of ${JSON_MAX_BYTES} bytes.`);
     const text = await readFile(path, "utf8");
-    return file.adapter === "csv" ? { text } : { data: JSON.parse(text) as unknown };
+    return file.adapter === "csv"
+      ? { text }
+      : { data: JSON.parse(text.replace(/^\uFEFF/, "")) as unknown };
   }
 
   // An engine keeps its connections, and so a file's text: one per call reads it as it is now.

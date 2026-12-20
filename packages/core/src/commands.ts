@@ -560,7 +560,8 @@ export interface Command {
 /**
  * Every command's type, description and payload as JSON Schema: what an agent needs to write
  * valid commands without reading source code. A merge patch names the schema of what it changes in
- * `mergePatchOf`, an annotation validators ignore: any key may be left out, or null to remove it.
+ * `mergePatchOf`: any key may be left out, or null to remove it. It is a schema of its own (its
+ * `$ref`s start there) and an annotation, which strict validators need to be told of.
  */
 export function describeCommands(
   commands: Iterable<CommandDefinition>,

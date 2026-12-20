@@ -8,7 +8,7 @@ import {
   type Widget,
   type WidgetDefinition,
 } from "@tauler/core";
-import type { DatasetProvider, Field } from "@tauler/data";
+import type { DataFrame, DatasetProvider } from "@tauler/data";
 
 export interface DashboardCheck {
   /** True when nothing would keep a widget from showing its data. */
@@ -32,7 +32,8 @@ export async function checkDashboard(
   options: { variables?: Record<string, unknown>; timeoutMs?: number } = {},
 ): Promise<DashboardCheck> {
   const doc = dashboard.document;
-  const signal = AbortSignal.timeout(options.timeoutMs ?? 30_000);
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  const signal = AbortSignal.timeout(timeoutMs);
   const results = new Map(
     await Promise.all(
       Object.keys(doc.datasets).map(async (id) => {
@@ -45,6 +46,11 @@ export async function checkDashboard(
             ok: false as const,
             errors: [issue("PROVIDER_ERROR", e instanceof Error ? e.message : String(e), "")],
           }));
+        // One limit for every dataset, where a viewer runs a page at a time: not the query's fault.
+        if (!result.ok && signal.aborted)
+          result.errors = [
+            issue("TIMEOUT", `The check stopped after ${timeoutMs / 1000} s, before it ended.`, ""),
+          ];
         return [id, result] as const;
       }),
     ),
@@ -71,14 +77,11 @@ export async function checkDashboard(
         ),
       );
     } else {
-      const { fields } = result.frame;
+      const names = result.frame.fields.map((f) => f.name);
       problems.push(
-        ...validateWidgetFields(
-          id,
-          widget,
-          fields.map((f) => f.name),
-        ),
-        ...typeProblems(id, widget, dashboard.widgets.get(widget.type), fields),
+        ...validateWidgetFields(id, widget, names),
+        ...columnProblems(id, widget, names),
+        ...typeProblems(id, widget, dashboard.widgets.get(widget.type), result.frame),
       );
     }
   }
@@ -100,37 +103,72 @@ export async function checkDashboard(
   };
 }
 
-/** Text in a channel that only draws numbers or only dates: valid to store, but nothing shows. */
+const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v);
+
+/**
+ * Channels that only draw numbers or dates, on a field without a single one: valid to store, but
+ * nothing shows. A few bad values are left to the widget, which draws the rest.
+ */
 function typeProblems(
   id: string,
   widget: Widget,
   def: WidgetDefinition | undefined,
-  fields: Field[],
+  { fields, columns }: DataFrame,
 ): TaulerIssue[] {
-  // Counting works on any field.
-  if (String(widget.options?.aggregate).startsWith("count")) return [];
+  // These work on any field. Ranges of a histogram are made of numbers whatever is counted in them.
+  const anyField = /^(count|countDistinct|first|last)$/.test(String(widget.options?.aggregate));
   return Object.entries(widget.encoding ?? {}).flatMap(([channel, { field }]) => {
     const accepts = def?.channels[channel]?.accepts ?? [];
+    const numbers = accepts.includes("quantitative");
+    const dates = accepts.includes("temporal");
     const type = fields.find((f) => f.name === field)?.type;
-    const [wanted, types] =
-      accepts.join() === "quantitative"
-        ? ["numbers", ["integer", "number"]]
-        : accepts.join() === "temporal"
-          ? ["dates", ["date", "timestamp"]]
-          : ["", []];
-    if (!wanted || !type || type === "null" || types.includes(type)) return [];
+    if (!type || accepts.length === 0 || accepts.some((a) => a === "nominal" || a === "ordinal"))
+      return [];
+    if (numbers && anyField && !(widget.type === "histogram" && channel === "value")) return [];
+    // Dates may be left out, such as the end of what still runs.
+    if (type === "null" && !numbers) return [];
+    const fits = (v: unknown) =>
+      (numbers && isNumber(v)) ||
+      (dates && isDate(v)) ||
+      // Pin maps read numeric text.
+      (widget.type === "pin-map" &&
+        typeof v === "string" &&
+        v.trim() !== "" &&
+        isNumber(Number(v)));
+    if (columns[field]?.some(fits)) return [];
+    const types = [
+      ...(numbers ? ["integer", "number"] : []),
+      ...(dates ? ["date", "timestamp"] : []),
+    ];
+    if (types.includes(type)) return [];
+    const wanted = [...(numbers ? ["numbers"] : []), ...(dates ? ["dates"] : [])].join(" or ");
     return [
       issue(
         "FIELD_TYPE_MISMATCH",
-        `Widget "${id}": ${channel} draws ${wanted}, but "${field}" is ${type}.`,
+        `Widget "${id}": ${channel} draws ${wanted}, but "${field}" is ${type === "null" ? "empty in every row" : type}.`,
         `${pointer("widgets", id, "encoding", channel)}/field`,
-        {
-          fieldsThatFit: fields
-            .filter((f) => (types as string[]).includes(f.type))
-            .map((f) => f.name),
-        },
+        { fieldsThatFit: fields.filter((f) => types.includes(f.type)).map((f) => f.name) },
         "warning",
       ),
     ];
   });
+}
+
+/** Columns a table is told to show that the dataset does not have: they show as dashes. */
+function columnProblems(id: string, widget: Widget, names: string[]): TaulerIssue[] {
+  const columns = widget.type === "table" ? widget.options?.columns : undefined;
+  if (!Array.isArray(columns)) return [];
+  return columns.flatMap((name, i) =>
+    names.includes(String(name))
+      ? []
+      : [
+          issue(
+            "INVALID_FIELD_REFERENCE",
+            `Field "${name}" does not exist.`,
+            pointer("widgets", id, "options", "columns", String(i)),
+            { availableFields: names },
+          ),
+        ],
+  );
 }

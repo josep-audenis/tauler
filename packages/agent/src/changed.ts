@@ -27,6 +27,7 @@ export function changedEntries(
     if (entries.length > 0) changed[section] = Object.fromEntries(entries);
   }
   const whole: [string, unknown, unknown][] = [
+    ["id", before.id, after.id],
     ["metadata", before.metadata, after.metadata],
     ["pages", before.pages, after.pages],
     ["grid", grid(before), grid(after)],

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { type JSONRPCMessage, JSONRPCMessageSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createDashboard } from "@tauler/core";
-import { memoryAdapter } from "@tauler/data";
+import { JSON_MAX_BYTES, memoryAdapter } from "@tauler/data";
 import { createGateway } from "@tauler/gateway";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -21,6 +21,7 @@ import {
   documentText,
   loadDocument,
   openDocumentSession,
+  runMcp,
   serveLines,
 } from "./index.js";
 
@@ -301,6 +302,7 @@ describe("MCP server over stdio framing", () => {
       await writeFile(join(folder, "sales.csv"), "region,revenue\nNorth,1\n");
       await writeFile(join(folder, "notes.txt"), "no");
       await writeFile(join(folder, "sub", "deep.csv"), "a\n1\n");
+      await symlink(join(folder, "sub"), join(folder, "link.csv"), "junction");
       const data = await connectData({ folder });
       await connect({ provider: data?.provider, connections: data?.provider.listConnections });
       expect((await call("list_connections")).value).toEqual([
@@ -325,11 +327,78 @@ describe("MCP server over stdio framing", () => {
     });
 
     it("refuses a folder that holds the gateway config, or that does not exist", async () => {
-      await expect(connectData({ folder: dir, config: join(dir, "gateway.json") })).rejects.toThrow(
-        /outside the --data folder/,
-      );
+      const config = join(dir, "gateway.json");
+      await writeFile(config, "{}");
+      const link = join(dir, "link");
+      await symlink(dir, link, "junction");
+      // Windows does not tell letter case apart.
+      const names = process.platform === "win32" ? [dir, link, dir.toLowerCase()] : [dir, link];
+      for (const folder of names)
+        await expect(connectData({ folder, config })).rejects.toThrow(/outside the --data folder/);
+      await expect(
+        connectData({ folder: dir, config: join(link, "gateway.json") }),
+      ).rejects.toThrow(/outside the --data folder/);
       await expect(connectData({ folder: join(dir, "nope") })).rejects.toThrow(/ENOENT/);
     });
+  });
+
+  it("reads files next to a gateway's connections, marks of byte order and size limit included", async () => {
+    const folder = join(dir, "data");
+    await mkdir(folder);
+    await writeFile(join(folder, "bom.json"), '\uFEFF[{"n":1}]');
+    await writeFile(join(folder, "big.csv"), "n\n1\n");
+    await truncate(join(folder, "big.csv"), JSON_MAX_BYTES + 1);
+    const config = join(dir, "gateway.json");
+    const main = { adapter: "csv", config: { text: "revenue\n5\n" } };
+    await writeFile(
+      config,
+      JSON.stringify({ auth: { tokens: ["t".repeat(40)] }, connections: { main } }),
+    );
+    const data = await connectData({ folder, config });
+    try {
+      await connect({ provider: data?.provider, connections: data?.provider.listConnections });
+      const refs = (await call("list_connections")).value.map((c: { ref: string }) => c.ref);
+      expect(refs).toEqual(["file:big.csv", "file:bom.json", "main"]);
+      await call("execute", {
+        commands: ["file:bom.json", "file:big.csv", "main"].flatMap((connectionRef) => {
+          const [, id = "main", adapter = "csv"] = connectionRef.split(/[:.]/);
+          return [
+            { type: "source.add", payload: { id, adapter, connectionRef } },
+            { type: "dataset.add", payload: { id, source: id, query: {} } },
+          ];
+        }),
+      });
+      const preview = async (datasetId: string) =>
+        (await call("preview_dataset", { datasetId })).value;
+      expect((await preview("main")).rows).toEqual([{ revenue: 5 }]);
+      expect((await preview("bom")).rows).toEqual([{ n: 1 }]);
+      expect((await preview("big")).errors[0].message).toContain("over the limit");
+    } finally {
+      await data?.close();
+    }
+  });
+
+  it("starts from the command line with --create and --data", async () => {
+    const folder = join(dir, "data");
+    await mkdir(folder);
+    await writeFile(join(folder, "sales.csv"), "n\n1\n");
+    const fresh = join(dir, "fresh.json");
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const request = { name: "list_connections", arguments: {} };
+    stdin.end(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: request })}\n`,
+    );
+    const errors: string[] = [];
+    const code = await runMcp([fresh, "--create", "--data", folder], {
+      stdin,
+      stdout,
+      stderr: (t) => errors.push(t),
+      env: {},
+    });
+    expect([code, errors]).toEqual([0, []]);
+    expect(String(stdout.read())).toContain("file:sales.csv");
+    expect(JSON.parse(await readFile(fresh, "utf8")).metadata.title).toBe("fresh");
   });
 
   it("creates an empty dashboard, never over an existing file", async () => {

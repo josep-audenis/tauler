@@ -24,12 +24,12 @@ whole document.
   instead of the document. Changes are atomic and undoable, so the instructions say to apply them
   directly.
 - **`check_dashboard`** runs every dataset and reports what a viewer would see go wrong. It returns
-  fields and row counts, no rows.
+  fields and row counts, no rows. It stays quiet about a field where only some values fit.
 - **`list_connections`** (from the gateway's capabilities) and **`replace_document`**.
 - **`--data <folder>`** (MCP server): CSV and JSON files directly in one folder are connections
   `file:<name>`, Studio's name for imported files, read in this process. This amends ADR-0010's
   "data only through a gateway", which still holds for anything with credentials. Refs match only
-  listed names, so nothing outside the folder can be read, links included; the server refuses a
+  listed names and symbolic links are not listed, so nothing outside the folder can be read; the server refuses a
   folder that holds its gateway config. **`--create`** starts an empty dashboard.
 - **Policies keep their meaning.** A tool that could stand in for a denied one is denied with it:
   `replace_document` with `execute`, `check_dashboard` with `preview_dataset`. Under a command

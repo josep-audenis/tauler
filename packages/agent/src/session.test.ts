@@ -3,13 +3,15 @@ import {
   builtinWidgets,
   createDashboard,
   type DashboardDocument,
+  issue,
   type TaulerIssue,
 } from "@tauler/core";
-import { createDataEngine, memoryAdapter } from "@tauler/data";
+import { createDataEngine, type DatasetProvider, memoryAdapter } from "@tauler/data";
 import { describe, expect, it } from "vitest";
 import {
   type AgentSessionOptions,
   type AuditEntry,
+  checkDashboard,
   openAgentSession,
   parsePolicy,
 } from "./index.js";
@@ -58,6 +60,10 @@ const engine = () =>
           { region: "South", revenue: 2 },
         ],
         empty: [],
+        mixed: [
+          { name: "Done", n: 1, lat: "41.3", due: "2026-01-05", none: null },
+          { name: "Late", n: 2, lat: "40.4", due: "TBD", none: null },
+        ],
       },
     }),
   });
@@ -194,6 +200,8 @@ describe("agent session", () => {
     // A union in a list is bracketed, and a patch says what it patches.
     expect(payloadOf("dataset.add")).toContain('transforms?: ({type: "select"');
     expect(payloadOf("theme.update")).toContain("patch of {mode: ");
+    const [only, ...others] = (await call("list_commands", { types: ["theme.update"] })).value;
+    expect([only.type, typeof only.payload, others]).toEqual(["theme.update", "object", []]);
 
     // Claude Code drops tool answers over 25,000 tokens and cuts instructions at 2 KB.
     for (const answer of [widgets, commands])
@@ -226,15 +234,26 @@ describe("agent session", () => {
   });
 
   it("replaces the whole document as one undoable change", async () => {
-    const { call, saved } = open();
+    const { call, saved, audit } = open();
     const fresh = { schemaVersion: 1, id: "new", metadata: { title: "New" } };
     expect((await call("replace_document", { document: fresh, dryRun: true })).ok).toBe(true);
     expect(saved).toHaveLength(0);
     expect((await call("replace_document", { document: { id: "x" } })).ok).toBe(false);
+    const stale = await call("replace_document", { document: fresh, expectedRevision: 7 });
+    expect(stale.value.errors[0].code).toBe("REVISION_CONFLICT");
     expect((await call("replace_document", { document: fresh })).ok).toBe(true);
     expect(saved.at(-1)?.sources).toEqual({});
-    await call("undo");
+    expect(audit.at(-1)).toMatchObject({ tool: "replace_document", ok: true });
+    expect((await call("undo")).value.changed).toMatchObject({ id: "sales" });
     expect(saved.at(-1)?.id).toBe("sales");
+  });
+
+  it("replaces nothing in a read-only session", async () => {
+    const { call, saved, dashboard } = open({ readOnly: true });
+    const document = { schemaVersion: 1, id: "new", metadata: { title: "New" } };
+    const refused = await call("replace_document", { document });
+    expect(refused.value.errors[0].code).toBe("READ_ONLY");
+    expect([saved.length, dashboard.document.id]).toEqual([0, "sales"]);
   });
 
   it("does not offer a way around a policy written before the tool existed", () => {
@@ -285,6 +304,80 @@ describe("agent session", () => {
       ["DATASET_FAILED", "/widgets/failing/dataset"],
     ]);
     expect(check.problems[1].details.fieldsThatFit).toEqual(["revenue"]);
+  });
+
+  it("checks values, not only types: what draws is fine, what cannot draw is not", async () => {
+    const { call } = open({ provider: engine() });
+    const add = (id: string, type: string, fields: Record<string, string>, options = {}) => ({
+      type: "widget.add",
+      payload: {
+        id,
+        type,
+        dataset: "mixed",
+        encoding: Object.fromEntries(Object.entries(fields).map(([c, field]) => [c, { field }])),
+        options,
+      },
+    });
+    const problems = async (...commands: unknown[]) => {
+      const done = await call("execute", { commands });
+      expect(done.value.errors).toBeUndefined();
+      const { value } = await call("check_dashboard");
+      await call("undo");
+      return value.problems.map((p: TaulerIssue) => p.path);
+    };
+    await call("execute", {
+      commands: [
+        { type: "dataset.add", payload: { id: "mixed", source: "mem", query: { table: "mixed" } } },
+      ],
+    });
+    expect(
+      await problems(
+        add("last", "kpi", { value: "name" }, { aggregate: "last" }),
+        add("count", "kpi", { value: "name" }, { aggregate: "count" }),
+        add("pins", "pin-map", { latitude: "lat", longitude: "lat" }),
+        add("plan", "timeline", { label: "name", start: "due", end: "none" }),
+      ),
+    ).toEqual([]);
+    expect(
+      await problems(
+        add("ranges", "histogram", { value: "name" }, { aggregate: "count" }),
+        add("trend", "kpi", { value: "n", date: "name" }, { aggregate: "count" }),
+        add("dots", "scatter-chart", { x: "name", y: "n" }),
+        add("blank", "kpi", { value: "none" }),
+        add("list", "table", {}, { columns: ["name", "nope"] }),
+      ),
+    ).toEqual([
+      "/widgets/ranges/encoding/value/field",
+      "/widgets/trend/encoding/date/field",
+      "/widgets/dots/encoding/x/field",
+      "/widgets/blank/encoding/value/field",
+      "/widgets/list/options/columns/1",
+    ]);
+  });
+
+  it("checks with the variables given, and says when it ran out of time", async () => {
+    const seen: unknown[] = [];
+    const dashboard = sample();
+    const provider: Required<DatasetProvider> = {
+      ...engine(),
+      runDataset: (_doc, _id, options) => {
+        seen.push(options?.variables);
+        return new Promise((resolve) =>
+          options?.signal?.addEventListener("abort", () =>
+            resolve({ ok: false, errors: [issue("X", "Cancelled.", "")] }),
+          ),
+        );
+      },
+    };
+    const check = await checkDashboard(provider, dashboard, {
+      variables: { region: "North" },
+      timeoutMs: 10,
+    });
+    expect(seen).toEqual([{ region: "North" }]);
+    expect(check.datasets.rows).toMatchObject({ errors: [{ code: "TIMEOUT" }] });
+    const { call } = open({ provider });
+    void call("check_dashboard", { variables: { region: "South" } });
+    await expect.poll(() => seen[1]).toEqual({ region: "South" });
   });
 
   it("lists connections with the query they take and the sources using them", async () => {
