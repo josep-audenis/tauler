@@ -104,7 +104,13 @@ export async function checkDashboard(
 }
 
 const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
-const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v);
+/** A day that exists, with or without a time. */
+const isDate = (v: unknown) => {
+  const day = typeof v === "string" ? v.slice(0, 10) : "";
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00Z`) : Number.NaN;
+  // 30 February may be read as 2 March.
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day);
+};
 
 /**
  * Channels that only draw numbers or dates, on a field without a single one: valid to store, but
@@ -126,27 +132,36 @@ function typeProblems(
     if (!type || accepts.length === 0 || accepts.some((a) => a === "nominal" || a === "ordinal"))
       return [];
     if (numbers && anyField && !(widget.type === "histogram" && channel === "value")) return [];
-    // Dates may be left out, such as the end of what still runs.
-    if (type === "null" && !numbers) return [];
+    const values = (columns[field] ?? []).filter(
+      (v) => v !== null && v !== undefined && !Number.isNaN(v),
+    );
+    // What still runs has no end.
+    const mayBeEmpty =
+      !def?.channels[channel]?.required || (widget.type === "timeline" && channel === "end");
+    if (values.length === 0 && mayBeEmpty) return [];
+    const readsText =
+      widget.type === "pin-map" ||
+      (widget.type === "scatter-chart" && (channel === "x" || channel === "y"));
     const fits = (v: unknown) =>
       (numbers && isNumber(v)) ||
       (dates && isDate(v)) ||
-      // Pin maps read numeric text.
-      (widget.type === "pin-map" &&
-        typeof v === "string" &&
-        v.trim() !== "" &&
-        isNumber(Number(v)));
-    if (columns[field]?.some(fits)) return [];
+      (readsText && typeof v === "string" && v.trim() !== "" && isNumber(Number(v)));
+    if (values.some(fits)) return [];
     const types = [
       ...(numbers ? ["integer", "number"] : []),
       ...(dates ? ["date", "timestamp"] : []),
     ];
-    if (types.includes(type)) return [];
     const wanted = [...(numbers ? ["numbers"] : []), ...(dates ? ["dates"] : [])].join(" or ");
+    const found =
+      values.length === 0
+        ? "is empty in every row"
+        : types.includes(type)
+          ? "has none that is valid"
+          : `is ${type}`;
     return [
       issue(
         "FIELD_TYPE_MISMATCH",
-        `Widget "${id}": ${channel} draws ${wanted}, but "${field}" is ${type === "null" ? "empty in every row" : type}.`,
+        `Widget "${id}": ${channel} draws ${wanted}, but "${field}" ${found}.`,
         `${pointer("widgets", id, "encoding", channel)}/field`,
         { fieldsThatFit: fields.filter((f) => types.includes(f.type)).map((f) => f.name) },
         "warning",

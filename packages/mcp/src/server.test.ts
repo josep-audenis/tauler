@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -331,8 +332,13 @@ describe("MCP server over stdio framing", () => {
       await writeFile(config, "{}");
       const link = join(dir, "link");
       await symlink(dir, link, "junction");
-      // Windows does not tell letter case apart.
-      const names = process.platform === "win32" ? [dir, link, dir.toLowerCase()] : [dir, link];
+      const names = [dir, link];
+      if (process.platform === "win32") {
+        names.push(dir.toLowerCase());
+        // The same folder over the network, where this account may use it.
+        const share = `\\\\localhost\\${dir[0]}$${dir.slice(2)}`;
+        if (existsSync(share)) names.push(share);
+      }
       for (const folder of names)
         await expect(connectData({ folder, config })).rejects.toThrow(/outside the --data folder/);
       await expect(
