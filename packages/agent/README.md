@@ -16,6 +16,7 @@ const session = openAgentSession(dashboard, {
   save: async (doc) => store(doc),
   audit: (entry) => log(entry),
 });
+const system = session.instructions; // how to work with the tools, for the system prompt
 for (const tool of session.tools) register(tool.name, tool.description, tool.inputSchema);
 const answer = await session.tools.find((t) => t.name === "inspect_document")!.call({});
 ```

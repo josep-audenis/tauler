@@ -139,11 +139,19 @@ function layoutItem(doc: DashboardDocument, widgetId: string) {
   return item;
 }
 
+/** What each merge patch is applied to, so `describeCommands` can say what it may hold. */
+const patchTargets = new WeakMap<z.core.$ZodType, z.ZodType>();
+
 /** Changes are a JSON Merge Patch: omitted keys stay, `null` removes optional keys. */
-const patchOf = <S extends z.ZodObject>(schema: S) =>
-  z.record(z.string(), z.json()).refine((p) => Object.keys(p).every((k) => k in schema.shape), {
-    message: `allowed keys: ${Object.keys(schema.shape).join(", ")}`,
-  });
+const patchOf = <S extends z.ZodObject>(schema: S) => {
+  const patch = z
+    .record(z.string(), z.json())
+    .refine((p) => Object.keys(p).every((k) => k in schema.shape), {
+      message: `allowed keys: ${Object.keys(schema.shape).join(", ")}`,
+    });
+  patchTargets.set(patch, schema);
+  return patch;
+};
 
 /** "error" (default): overlapping drops fail. "push": overlapped widgets move down, like an editor drag. */
 const Collision = z.enum(["error", "push"]).optional();
@@ -551,7 +559,8 @@ export interface Command {
 
 /**
  * Every command's type, description and payload as JSON Schema: what an agent needs to write
- * valid commands without reading source code.
+ * valid commands without reading source code. A merge patch names the schema of what it changes in
+ * `mergePatchOf`, an annotation validators ignore: any key may be left out, or null to remove it.
  */
 export function describeCommands(
   commands: Iterable<CommandDefinition>,
@@ -559,9 +568,13 @@ export function describeCommands(
   return [...commands].map((def) => ({
     type: def.type,
     description: def.description,
-    payload: z.toJSONSchema(def.payload, { io: "input", unrepresentable: "any" }) as Record<
-      string,
-      unknown
-    >,
+    payload: z.toJSONSchema(def.payload, {
+      io: "input",
+      unrepresentable: "any",
+      override: ({ zodSchema, jsonSchema }) => {
+        const target = patchTargets.get(zodSchema);
+        if (target) jsonSchema.mergePatchOf = z.toJSONSchema(target, { io: "input" });
+      },
+    }) as Record<string, unknown>,
   }));
 }

@@ -50,7 +50,7 @@ const isId = (v: unknown): v is Id =>
 
 const DOCUMENT_URI = "tauler://document";
 const json = (uri: string, value: unknown) => ({
-  contents: [{ uri, mimeType: "application/json", text: JSON.stringify(value, null, 2) }],
+  contents: [{ uri, mimeType: "application/json", text: JSON.stringify(value) }],
 });
 
 /**
@@ -111,7 +111,7 @@ export function createMcpHandler(session: AgentSession, info: ServerInfo) {
         throw new ProtocolError(ERRORS.invalidParams, `Unknown tool: ${String(params.name)}`);
       const answer = await tool.call(params.arguments ?? {}, context);
       return {
-        content: [{ type: "text", text: JSON.stringify(answer.value, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify(answer.value) }],
         ...(answer.ok ? {} : { isError: true }),
       };
     },

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,10 +14,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import {
   auditToFile,
   connectData,
+  createDocument,
   createMcpHandler,
   type DataAccess,
   type DocumentSessionOptions,
   documentText,
+  loadDocument,
   openDocumentSession,
   serveLines,
 } from "./index.js";
@@ -122,16 +124,17 @@ describe("MCP server over stdio framing", () => {
       "list_commands",
       "list_widget_types",
       "redo",
+      "replace_document",
       "undo",
     ]);
-    const widgets = (await call("list_widget_types")).value as { type: string }[];
+    const widgets = (await call("list_widget_types")).value.widgets as { type: string }[];
     expect(widgets.map((w) => w.type)).toContain("slicer");
   });
 
   it("executes atomically, saves the file, and undoes", async () => {
     await connect();
     const dry = await call("execute", { commands: [addKpi], dryRun: true });
-    expect(dry.value.document.widgets.total.type).toBe("kpi");
+    expect(dry.value.changed.widgets.total.type).toBe("kpi");
     expect(JSON.parse(await readFile(file, "utf8")).widgets).toEqual({});
 
     const done = await call("execute", { commands: [addKpi], expectedRevision: 0 });
@@ -271,7 +274,13 @@ describe("MCP server over stdio framing", () => {
     });
 
     it("previews datasets with a row limit and describes sources", async () => {
-      await connect({ provider: data?.provider });
+      await connect({
+        provider: data?.provider,
+        connections: data?.provider.listConnections,
+      });
+      expect((await call("list_connections")).value).toEqual([
+        { ref: "main", adapter: "memory", query: "{table: string}", sources: ["mem"] },
+      ]);
       const preview = await call("preview_dataset", { datasetId: "rows", limit: 2 });
       expect(preview.value).toMatchObject({
         ok: true,
@@ -283,5 +292,52 @@ describe("MCP server over stdio framing", () => {
       const tooMany = await call("preview_dataset", { datasetId: "rows", limit: 5000 });
       expect(tooMany.error).toBe(true);
     });
+  });
+
+  describe("with a data folder", () => {
+    it("offers its files as connections, read as they are now, and nothing outside it", async () => {
+      const folder = join(dir, "data");
+      await mkdir(join(folder, "sub"), { recursive: true });
+      await writeFile(join(folder, "sales.csv"), "region,revenue\nNorth,1\n");
+      await writeFile(join(folder, "notes.txt"), "no");
+      await writeFile(join(folder, "sub", "deep.csv"), "a\n1\n");
+      const data = await connectData({ folder });
+      await connect({ provider: data?.provider, connections: data?.provider.listConnections });
+      expect((await call("list_connections")).value).toEqual([
+        { ref: "file:sales.csv", adapter: "csv", sources: [] },
+      ]);
+      const add = (id: string, connectionRef: string, adapter = "csv") => [
+        { type: "source.add", payload: { id, adapter, connectionRef } },
+        { type: "dataset.add", payload: { id, source: id, query: {} } },
+      ];
+      await call("execute", {
+        commands: [
+          ...add("sales", "file:sales.csv"),
+          ...add("outside", "file:../dashboard.json", "json"),
+        ],
+      });
+      const rows = async () => (await call("preview_dataset", { datasetId: "sales" })).value.rows;
+      expect(await rows()).toEqual([{ region: "North", revenue: 1 }]);
+      await writeFile(join(folder, "sales.csv"), "region,revenue\nSouth,2\n");
+      expect(await rows()).toEqual([{ region: "South", revenue: 2 }]);
+      const outside = await call("preview_dataset", { datasetId: "outside" });
+      expect(outside.value.errors[0].message).toContain('No connection "file:../dashboard.json"');
+    });
+
+    it("refuses a folder that holds the gateway config, or that does not exist", async () => {
+      await expect(connectData({ folder: dir, config: join(dir, "gateway.json") })).rejects.toThrow(
+        /outside the --data folder/,
+      );
+      await expect(connectData({ folder: join(dir, "nope") })).rejects.toThrow(/ENOENT/);
+    });
+  });
+
+  it("creates an empty dashboard, never over an existing file", async () => {
+    await createDocument(file);
+    expect(JSON.parse(await readFile(file, "utf8")).id).toBe("sales");
+    const fresh = join(dir, "Q3 review.json");
+    await createDocument(fresh);
+    const opened = await loadDocument(fresh);
+    expect(opened.ok && opened.value.dashboard.document.metadata.title).toBe("Q3 review");
   });
 });

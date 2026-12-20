@@ -253,9 +253,10 @@ not refetch; superseded runs are aborted and their late results ignored.
 | MCP server (`@tauler/mcp`, `tauler-mcp`, stdio and HTTP) | Implemented |
 
 All interfaces wrap the same `Dashboard` engine and data engine. None may implement its own
-mutation logic. The CLI and MCP server reach data only through a gateway (remote, or started
-in-process from its config), so they inherit its guarantees ([ADR-0010](docs/adr/0010-cli-and-mcp.md),
-[ADR-0013](docs/adr/0013-agent-and-mcp-packages.md)).
+mutation logic. The CLI and MCP server reach databases and APIs only through a gateway (remote, or
+started in-process from its config), so they inherit its guarantees ([ADR-0010](docs/adr/0010-cli-and-mcp.md),
+[ADR-0013](docs/adr/0013-agent-and-mcp-packages.md)). The MCP server also reads the CSV and JSON
+files of one folder when started with `--data` ([ADR-0014](docs/adr/0014-agent-parity.md)).
 
 ## Security boundaries
 
@@ -277,7 +278,7 @@ in-process from its config), so they inherit its guarantees ([ADR-0010](docs/adr
 - Not yet: rate limiting, per-user concurrency caps, IP allowlists for configured destinations.
 - Agents (CLI, MCP) change documents only through validated commands (structured errors, dry
   runs, revision checks, undo), can be limited to dry runs (`--read-only`), and every MCP change
-  attempt is audited on stderr. They see data only through a gateway, never credentials; a
+  attempt is audited on stderr. They see data only through a gateway or in the `--data` folder, never credentials; a
   gateway started from a config file listens on loopback behind a random per-process token.
 
 ## Key decisions

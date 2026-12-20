@@ -340,7 +340,7 @@ Report features left for later:
 
 ## Later phases (summary)
 
-- **Agent interfaces, later:** OAuth and per-client identities and policies for MCP over HTTP,
+- **Agent interfaces, later:** a picture of the dashboard for agents, OAuth and per-client identities and policies for MCP over HTTP,
   SSE streaming and change notifications, audit log rotation, MCP for several documents per
   server.
 

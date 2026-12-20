@@ -8,10 +8,13 @@ export const TOOL_NAMES = [
   "list_widget_types",
   "list_commands",
   "execute",
+  "replace_document",
   "undo",
   "redo",
-  "preview_dataset",
+  "list_connections",
   "describe_source",
+  "preview_dataset",
+  "check_dashboard",
 ] as const;
 
 const Rule = z.strictObject({

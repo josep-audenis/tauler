@@ -1,3 +1,4 @@
+export { checkDashboard, type DashboardCheck } from "./check.js";
 export { inspectDashboard } from "./inspect.js";
 export {
   type AgentPolicy,

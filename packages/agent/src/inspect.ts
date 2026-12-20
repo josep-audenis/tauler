@@ -9,6 +9,8 @@ export function inspectDashboard(dashboard: Dashboard) {
   return {
     id: doc.id,
     title: doc.metadata.title,
+    ...(doc.metadata.description ? { description: doc.metadata.description } : {}),
+    grid: { columns: doc.layout.columns, rowHeight: doc.layout.rowHeight },
     pages: doc.pages ?? [],
     variables: doc.variables ?? {},
     sources: doc.sources,
@@ -34,6 +36,13 @@ export function inspectDashboard(dashboard: Dashboard) {
             type: w?.type,
             ...(w?.title ? { title: w.title } : {}),
             ...(w?.dataset ? { dataset: w.dataset } : {}),
+            ...(w?.encoding
+              ? {
+                  fields: Object.fromEntries(
+                    Object.entries(w.encoding).map(([channel, c]) => [channel, c.field]),
+                  ),
+                }
+              : {}),
             ...(pageOf(doc, item) ? { page: pageOf(doc, item) } : {}),
             position: { x: item.x, y: item.y, w: item.w, h: item.h },
           },

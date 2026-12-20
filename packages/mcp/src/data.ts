@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { createHttpProvider, type DatasetProvider } from "@tauler/data";
+import { dirname, resolve } from "node:path";
+import { createHttpProvider, type HttpProvider, routeProviders } from "@tauler/data";
+import { fileProvider } from "./files.js";
 
 export interface DataAccess {
-  provider: Required<DatasetProvider>;
+  provider: HttpProvider;
   close(): Promise<void>;
 }
 
@@ -14,15 +16,45 @@ export interface DataOptions {
   token?: string | undefined;
   /** Gateway config file: the same gateway runs in this process (needs `@tauler/gateway`). */
   config?: string | undefined;
+  /** Folder whose CSV and JSON files are connections too, named `file:<name>`. */
+  folder?: string | undefined;
 }
 
 /**
- * Data access always goes through a gateway, so the CLI and MCP server get the same guarantees
+ * Databases and APIs are always reached through a gateway, so the CLI and MCP server get the same guarantees
  * as browsers: documents only name configured connections, queries are read-only and limited,
  * and errors are scrubbed of credentials. With `config`, a private gateway listens on an
- * ephemeral loopback port behind a random token for the life of this process.
+ * ephemeral loopback port behind a random token for the life of this process. `folder` adds local
+ * files, which need neither.
  */
 export async function connectData(options: DataOptions): Promise<DataAccess | undefined> {
+  if (!options.folder) return connectGateway(options);
+  // The config may hold credentials, and every JSON file in the folder can be read as data.
+  if (options.config && dirname(resolve(options.config)) === resolve(options.folder))
+    throw new Error("Keep the gateway config outside the --data folder: files in it are data.");
+  const files = fileProvider(options.folder);
+  await files.listConnections(); // a folder that cannot be read fails at startup
+  const gateway = await connectGateway(options);
+  if (!gateway) return { provider: files, close: async () => {} };
+  return {
+    provider: {
+      ...routeProviders((source) =>
+        source?.connectionRef?.startsWith("file:") ? files : gateway.provider,
+      ),
+      async listConnections(opts) {
+        const [local, remote] = await Promise.all([
+          files.listConnections(opts),
+          gateway.provider.listConnections(opts),
+        ]);
+        if (!local.ok || !remote.ok) return local.ok ? remote : local;
+        return { ok: true, connections: [...local.connections, ...remote.connections] };
+      },
+    },
+    close: gateway.close,
+  };
+}
+
+async function connectGateway(options: DataOptions): Promise<DataAccess | undefined> {
   if (options.gateway) {
     const headers: Record<string, string> = options.token
       ? { authorization: `Bearer ${options.token}` }

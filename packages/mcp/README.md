@@ -8,11 +8,11 @@ an audit log. Its tools come from [`@tauler/agent`](../agent/README.md); its run
 are Tauler's own packages only. Node ≥ 20.19.
 
 ```sh
-claude mcp add tauler -- npx -y @tauler/mcp dashboard.json
+claude mcp add tauler -- npx -y @tauler/mcp dashboard.json --create --data ./data
 npx @tauler/mcp --help
 ```
 
-Data access: `--gateway <url>` (a running gateway, token in `TAULER_GATEWAY_TOKEN`), or
+Data access: `--data <folder>` (its CSV and JSON files; needs nothing else), `--gateway <url>` (a running gateway, token in `TAULER_GATEWAY_TOKEN`), or
 `--config gateway.json` to run one in this process, which needs `@tauler/gateway` (and
 `@tauler/postgres` / `@tauler/mongodb` for databases) installed next to it.
 

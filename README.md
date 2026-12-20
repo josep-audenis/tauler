@@ -125,12 +125,14 @@ tauler query examples/gateway/src/dashboard.json monthly \
 tauler schema commands                                             # every command as JSON Schema
 ```
 
-For agents, register `tauler-mcp <dashboard.json> --config <gateway.json>` (or `tauler mcp`) as a stdio MCP server,
+For agents, register `tauler-mcp <dashboard.json> --create --data <folder>` (or `tauler mcp`) as a stdio MCP server
+over a folder of CSV and JSON files, with `--config <gateway.json>` for databases and APIs,
 or add `--http` to serve it over Streamable HTTP behind a bearer token. `--read-only`,
 `--policy <policy.json>` (which tools and command types an agent gets) and
 `--audit-log <file.jsonl>` control and record what it does. See
-[ADR-0010](docs/adr/0010-cli-and-mcp.md), [ADR-0012](docs/adr/0012-agent-interfaces.md) and
-[ADR-0013](docs/adr/0013-agent-and-mcp-packages.md).
+[ADR-0010](docs/adr/0010-cli-and-mcp.md), [ADR-0012](docs/adr/0012-agent-interfaces.md),
+[ADR-0013](docs/adr/0013-agent-and-mcp-packages.md) and
+[ADR-0014](docs/adr/0014-agent-parity.md).
 
 ### Live databases through the gateway
 
