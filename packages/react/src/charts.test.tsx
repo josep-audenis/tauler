@@ -230,7 +230,7 @@ describe("funnel chart", () => {
     const svg = draw(funnelOption(funnel, fromRows(deals), custom));
     expect(svg).toMatch(/fill="#ffffff"[^>]*stroke="#14213d"/);
     const clear = resolveTheme({ mode: "dark", surface: "transparent" }, true);
-    expect(draw(funnelOption(funnel, fromRows(deals), clear))).toMatch(/stroke="#181b20"/);
+    expect(draw(funnelOption(funnel, fromRows(deals), clear))).toMatch(/stroke="#1d2b27"/);
   });
 
   it("says so when there is no data or a field is missing", async () => {
@@ -328,8 +328,8 @@ describe("treemap", () => {
 
   it("dims and sets either level on click", async () => {
     for (const [channel, value, opacities, faded] of [
-      ["category", "Office", [undefined, undefined, DIMMED], "#f6d7c4"],
-      ["detail", "Basic", [undefined, DIMMED, undefined], "#c4d4f3"],
+      ["category", "Office", [undefined, undefined, DIMMED], "#bfd1cb"],
+      ["detail", "Basic", [undefined, DIMMED, undefined], "#ecc7bc"],
     ] as const) {
       const picked = view(
         { ...two, interactions: { click: { variable: "picked", channel } } },
@@ -659,7 +659,7 @@ describe("sunburst", () => {
   it("paints each ring paler than the one inside it, with labels that can be read", () => {
     const [x] = series(build([["x", "b", "c", 1]], { seriesColors: { x: "#000" } })).data;
     const ring = arcs(x ? [x] : []);
-    expect(ring.map((a) => a.itemStyle.color)).toEqual(["#000", "#333333", "#5c5c5c"]);
+    expect(ring.map((a) => a.itemStyle.color)).toEqual(["#000", "#333332", "#5c5b5a"]);
     expect(ring.map((a) => a.label.color)).toEqual(["#ffffff", "#ffffff", "#ffffff"]);
   });
 
@@ -740,8 +740,8 @@ describe("sunburst", () => {
           ),
         ).data,
       ).map((arc) => arc.itemStyle.color);
-    expect(colors("category")).toEqual(["#b3b3b380", "#c2c2c280", "transparent", "transparent"]);
-    expect(colors("gone")).toEqual(["#00000080", "#33333380", "transparent", "transparent"]);
+    expect(colors("category")).toEqual(["#b3b2af80", "#c2c1be80", "transparent", "transparent"]);
+    expect(colors("gone")).toEqual(["#00000080", "#33333280", "transparent", "transparent"]);
   });
 
   it("formats values and turns tooltips off", () => {
@@ -1149,9 +1149,9 @@ describe("heatmap", () => {
       expect(picked.at(-1)).toBe(value);
       // Labels follow the dimmed colour, so they stay readable.
       expect(cells().map((d) => [d.itemStyle.color, d.label.color])).toEqual(
-        dim.map((d) => (d ? ["#b3b3b3", "#1d2026"] : ["#000000", "#ffffff"])),
+        dim.map((d) => (d ? ["#b3b2af", "#1d2026"] : ["#000000", "#ffffff"])),
       );
-      expect(draw(chart.option ?? {})).toMatch(/#b3b3b3|rgb\(179,179,179\)/);
+      expect(draw(chart.option ?? {})).toMatch(/#b3b2af|rgb\(179,178,175\)/);
       cleanup();
     }
   });
@@ -1652,8 +1652,8 @@ describe("candlestick chart", () => {
     for (const svg of [draw(option), draw(option)]) {
       const bodies = [...svg.matchAll(/<path d="M([\d.]+) [\d.]+L([\d.]+) [^"]*Z[^>]*>/g)];
       const of = (color: string) => bodies.filter(([path]) => path.includes(`stroke="${color}"`));
-      expect([of("#2f9e77").length, of("#d14343").length]).toEqual([54, 54]);
-      expect(of("#2f9e77").every(([path]) => path.includes(`fill="${light.surface}"`))).toBe(true);
+      expect([of("#28675e").length, of("#bf452a").length]).toEqual([54, 54]);
+      expect(of("#28675e").every(([path]) => path.includes(`fill="${light.surface}"`))).toBe(true);
       // Wide enough for the surface to show between borders of 1.5px.
       for (const [, left, right] of bodies)
         expect(Math.abs(Number(right) - Number(left))).toBeGreaterThanOrEqual(3);
@@ -1663,7 +1663,7 @@ describe("candlestick chart", () => {
   it("draws candles too thin for a body alike, and says so", async () => {
     const svg = draw(candlestickOption(candles, fromRows(manyDays(1000)), light, undefined, true));
     expect(svg.split(`stroke="${light.mutedText}"`).length).toBeGreaterThan(1000);
-    expect(svg).not.toMatch(/#2f9e77|#d14343/);
+    expect(svg).not.toMatch(/#28675e|#bf452a/);
 
     const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
     try {
@@ -1830,7 +1830,7 @@ describe("histogram", () => {
     const option = histogramOption({ ...widget, options: { width: 10 } }, fromRows(rows), light);
     expect(read(option).series[0].data).toEqual([1, 1, 1]);
     const svg = draw(option);
-    const bars = [...svg.matchAll(/<path d="M([\d.]+) [\d.]+l([\d.]+) [^"]*Z" fill="#3b6fd8"/g)];
+    const bars = [...svg.matchAll(/<path d="M([\d.]+) [\d.]+l([\d.]+) [^"]*Z" fill="#bf452a"/g)];
     expect(bars).toHaveLength(3);
     // Each bar starts where the last one ends, give or take the hairline.
     for (const [i, bar] of bars.slice(1).entries())

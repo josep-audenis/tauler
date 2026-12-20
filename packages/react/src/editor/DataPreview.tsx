@@ -111,6 +111,7 @@ export function DataPreview({
             <Problem title="Data unavailable" issues={state.errors} />
           ) : (
             <TableRenderer
+              sortable={false}
               id={`preview-${id}`}
               widget={{
                 type: "table",

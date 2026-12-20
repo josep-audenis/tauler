@@ -72,4 +72,40 @@ describe("table", () => {
     // Digits only: numbers are formatted for the machine's locale ("1,990", "1990", "1.990").
     expect(rendered(root)[0]?.textContent?.replace(/\D/g, "")).toBe(String(index - 2));
   });
+
+  it("sorts rendered rows locally, restores source order and keeps header state accessible", async () => {
+    const root = show(4, { grid: { striped: true } });
+    await act(async () => {});
+    const header = root.querySelector("thead button") as HTMLButtonElement;
+    const values = () => rendered(root).map((row) => row.textContent?.trim());
+
+    expect(values()).toEqual(["0", "1", "2", "3"]);
+    expect(header.getAttribute("aria-label")).toBe("Sort n ascending");
+    expect(header.closest("th")?.getAttribute("aria-sort")).toBe("none");
+
+    await act(async () => header.click());
+    expect(values()).toEqual(["0", "1", "2", "3"]);
+    expect(header.getAttribute("aria-label")).toBe("Sort n descending");
+    expect(header.closest("th")?.getAttribute("aria-sort")).toBe("ascending");
+    expect(header.querySelector(".tauler-sort-mark .tauler-sort-active")).toBeTruthy();
+
+    await act(async () => header.click());
+    expect(values()).toEqual(["3", "2", "1", "0"]);
+    expect(header.getAttribute("aria-label")).toBe("Restore source order for n");
+    expect(header.closest("th")?.getAttribute("aria-sort")).toBe("descending");
+
+    await act(async () => header.click());
+    expect(values()).toEqual(["0", "1", "2", "3"]);
+    expect(header.closest("th")?.getAttribute("aria-sort")).toBe("none");
+  });
+
+  it("sorts the full loaded table before applying the visible row limit", async () => {
+    const root = show(5, { maxRows: 2 });
+    await act(async () => {});
+    const header = root.querySelector("thead button") as HTMLButtonElement;
+    await act(async () => header.click());
+    await act(async () => header.click());
+    expect(rendered(root).map((row) => row.textContent?.trim())).toEqual(["4", "3"]);
+    expect(root.querySelector(".tauler-more")?.textContent).toContain("3 more rows");
+  });
 });

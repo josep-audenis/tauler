@@ -1,0 +1,396 @@
+/* Shared by Studio and the demo. Report-specific theme values remain on the dashboard. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../docs/node_modules/vitepress/dist/client/theme-default/fonts/inter-roman-latin.woff2")
+    format("woff2");
+}
+.editor-shell .tauler-editor {
+  --te-font: Inter, Arial, sans-serif;
+  --te-bg: #f5f4ef;
+  --te-panel: #fcfbf7;
+  --te-border: #dedfd7;
+  --te-text: #17211f;
+  --te-muted: #58625e;
+  --te-input: #fffefa;
+  --te-accent: #bb4025;
+  --te-accent-soft: #f7e8df;
+  --te-danger: #ad3022;
+  --te-primary: #b93d25;
+  --te-rail: clamp(253px, 19.5vw, 292px);
+  --te-inset: clamp(14px, 1.3vw, 22px);
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: -0.012em;
+  accent-color: var(--te-accent);
+  scrollbar-color: var(--te-border) transparent;
+  scrollbar-width: thin;
+}
+.editor-shell .tauler-editor[data-theme="dark"],
+.editor-panels:where(:has(+ [data-theme="dark"])) {
+  --te-bg: #16211e;
+  --te-panel: #1d2b27;
+  --te-border: #3c4b46;
+  --te-text: #f9f8f4;
+  --te-muted: #bdc8c0;
+  --te-input: #18231f;
+  --te-accent: #ffa082;
+  --te-accent-soft: #482d23;
+  --te-danger: #ffa292;
+}
+.editor-shell .tauler-editor-body {
+  grid-template-columns: var(--te-rail) minmax(0, 1fr) clamp(315px, 23vw, 370px);
+}
+.editor-shell .tauler-editor button {
+  border-radius: 6px;
+}
+.editor-shell .tauler-editor :is(input:not([type="checkbox"], [type="color"]), textarea, select) {
+  padding: 6px 8px;
+  min-height: 32px;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+.editor-shell .tauler-editor :is(input, textarea, select):hover {
+  border-color: var(--te-muted);
+}
+.editor-shell .tauler-editor :focus-visible {
+  outline: 2px solid var(--te-accent);
+  outline-offset: 1px;
+}
+.editor-shell .tauler-editor :where(button, input, textarea, select, a) {
+  transition:
+    background-color 0.16s,
+    color 0.16s,
+    border-color 0.16s;
+}
+.editor-shell .tauler-editor .tauler-link:where(:hover:not(:disabled)) {
+  background: var(--te-accent-soft);
+}
+.editor-shell .tauler-sidebar,
+.editor-shell .tauler-inspector {
+  scrollbar-width: thin;
+}
+.editor-shell .tauler-sidebar section {
+  padding: 17px var(--te-inset);
+  border-bottom: 1px solid var(--te-border);
+}
+.editor-shell .tauler-sidebar section:last-child {
+  border-bottom: 0;
+}
+.editor-shell .tauler-panel-title,
+.editor-shell .tauler-inspector > header strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font:
+    500 0.75rem / 1.5 Consolas,
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--te-text);
+  margin: 0;
+}
+.editor-shell .tauler-panel-title::before,
+.editor-shell .tauler-inspector > header strong::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--te-accent);
+}
+.editor-shell .tauler-sidebar p,
+.editor-shell .tauler-inspector p {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.editor-shell .tauler-palette {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 14px;
+}
+.editor-shell .tauler-palette button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  font-size: 12px;
+  padding: 8px 0;
+  background: var(--te-input);
+  text-align: center;
+  cursor: grab;
+}
+.editor-shell .tauler-palette button:active {
+  cursor: grabbing;
+}
+.editor-shell .tauler-palette button:where(:enabled):hover {
+  border-color: var(--te-accent);
+  background: var(--te-accent-soft);
+}
+.editor-shell .tauler-sidebar .tauler-list:not(:empty),
+.editor-shell .tauler-sidebar section > .tauler-link {
+  margin-top: 9px;
+}
+.editor-shell .tauler-list-main {
+  gap: 3px;
+  padding: 7px 8px;
+  overflow-wrap: anywhere;
+}
+.editor-shell .tauler-list-main > span {
+  max-width: 100%;
+}
+.editor-shell .tauler-list-main > span:first-child {
+  font-weight: 550;
+}
+.editor-shell .tauler-list-main .tauler-muted {
+  font-size: 12px;
+}
+.editor-shell .tauler-list li:where(:hover) {
+  background-color: var(--te-bg);
+}
+.editor-shell .tauler-list li[aria-current="true"] {
+  background: var(--te-accent-soft);
+}
+.editor-shell .tauler-field-list {
+  order: 1;
+  margin: 0 6px 8px;
+}
+.editor-shell .tauler-field-list li {
+  padding: 5px 7px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.editor-shell .tauler-field-list em {
+  font:
+    12px Consolas,
+    monospace;
+}
+.editor-shell .tauler-editor-pages {
+  padding: 0 16px;
+  min-height: 52px;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  font-family: var(--te-font);
+}
+.editor-shell .tauler-editor-pages > * {
+  flex: none;
+}
+.editor-shell .tauler-editor-pages .tauler-page-tab {
+  padding: 6px 12px;
+  border-color: transparent;
+  background: transparent;
+}
+.editor-shell .tauler-editor-pages .tauler-page-tab[aria-selected="true"] {
+  background: var(--te-accent-soft);
+  color: var(--te-accent);
+  font-weight: 550;
+  margin: 0;
+}
+.editor-shell .tauler-editor-pages .tauler-link:not(.tauler-danger) {
+  color: var(--te-muted);
+}
+.editor-shell .tauler-canvas {
+  --tauler-bg: var(--te-bg);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--tauler-text) 14%, transparent) 0.8px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+  background-position: center;
+}
+.editor-shell .tauler-canvas[data-dragging] {
+  background-image: linear-gradient(to right, var(--te-accent-soft) 1px, transparent 1px);
+  background-size: calc((100% - 2 * var(--tauler-gap)) / var(--tauler-columns)) 100%;
+  background-position: var(--tauler-gap) 0;
+}
+.editor-shell .tauler-widget {
+  box-shadow: 0 2px 6px rgb(22 33 30 / 4%);
+}
+.editor-shell .tauler-editable.tauler-selected {
+  outline-offset: 1px;
+}
+.editor-shell .tauler-panel-header {
+  padding: 12px var(--te-inset);
+}
+.editor-shell .tauler-inspector > header {
+  min-height: 52px;
+  box-sizing: border-box;
+}
+.editor-shell .tauler-inspector > header:has(select) {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+}
+.editor-shell .tauler-inspector > :where(header) select {
+  grid-column: 1 / -1;
+}
+.editor-shell .tauler-inspector .tauler-tabs button {
+  border-radius: 0;
+  padding: 10px;
+}
+.editor-shell .tauler-inspector .tauler-tabs button[aria-selected="true"] {
+  color: var(--te-accent);
+}
+.editor-shell .tauler-panel-body {
+  padding: var(--te-inset);
+}
+.editor-shell .tauler-form {
+  gap: 10px;
+}
+.editor-shell .tauler-row:not(.tauler-row-stacked) {
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+}
+.editor-shell .tauler-row > label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.editor-shell .tauler-row > input,
+.editor-shell .tauler-row > select {
+  min-width: 0;
+}
+.editor-shell .tauler-fieldset {
+  min-width: 0;
+  padding: 10px;
+  gap: 7px;
+  border-radius: 7px;
+}
+.editor-shell .tauler-array-item:has(> .tauler-row input[type="color"]) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-bottom: 0;
+  padding: 0;
+}
+.editor-shell .tauler-array-item > .tauler-row:has(input[type="color"]) {
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+}
+.editor-shell .tauler-panel-body > .tauler-section {
+  margin: 18px calc(-1 * var(--te-inset)) 0;
+  padding-inline: var(--te-inset);
+}
+.editor-shell .tauler-section > summary {
+  padding-block: 12px;
+  font-weight: 550;
+}
+.editor-shell summary::marker {
+  color: var(--te-muted);
+}
+.editor-shell summary:hover {
+  color: var(--te-accent);
+}
+.editor-shell .tauler-preview {
+  height: 43%;
+}
+.editor-shell .tauler-preview .tauler-panel-header {
+  max-height: 30%;
+  overflow: auto;
+}
+.editor-shell .tauler-preview .tauler-chip {
+  font-size: 12px;
+  padding: 3px 7px;
+  background: var(--te-bg);
+}
+.editor-shell .tauler-preview-body {
+  grid-template-columns: minmax(0, 1fr) min(50%, 300px);
+}
+.editor-shell .tauler-preview-side {
+  padding: 12px;
+  gap: 12px;
+}
+.editor-shell .tauler-json {
+  gap: 8px;
+}
+.editor-shell .tauler-preview-table {
+  padding: 6px 12px;
+}
+.editor-shell .tauler-statusbar {
+  background: var(--te-panel);
+  font-size: 12px;
+  padding-inline: 16px;
+}
+.editor-panels {
+  display: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+@media (max-width: 64rem) {
+  .editor-panels {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .editor-panels button {
+    padding: 0.75rem 0.25rem;
+    border: 0;
+    background: var(--te-panel, #fcfbf7);
+    border-bottom: 2px solid var(--te-border, #dedfd7);
+    font:
+      500 0.875rem / 1.4 Inter,
+      Arial,
+      sans-serif;
+    color: var(--te-muted, #58625e);
+    cursor: pointer;
+  }
+  .editor-panels button[aria-pressed="true"] {
+    color: var(--te-accent, #bb4025);
+    border-color: currentColor;
+  }
+  .editor-panels:has(+ [data-preview]) {
+    display: none;
+  }
+  /* A chart added from the picker needs a measurable canvas in the background. */
+  .editor-shell:not([data-panel="Visuals"]) .tauler-sidebar,
+  .editor-shell:not([data-panel="Canvas"]) .tauler-editor-body .tauler-editor-main,
+  .editor-shell:not([data-panel="Settings"]) .tauler-inspector {
+    visibility: hidden;
+  }
+  .editor-shell .tauler-editor-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .editor-shell .tauler-editor-body > * {
+    grid-area: 1 / 1;
+  }
+  .editor-shell .tauler-palette {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 36rem) and (max-width: 64rem) {
+  .editor-shell .tauler-palette {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 40rem) {
+  .editor-shell .tauler-preview {
+    height: 65%;
+  }
+  .editor-shell .tauler-preview-body {
+    display: block;
+    overflow: auto;
+  }
+  .editor-shell .tauler-preview-table {
+    max-height: 160px;
+  }
+  .editor-shell .tauler-preview-side {
+    border: 0;
+    border-top: 1px solid var(--te-border);
+    overflow: visible;
+  }
+  .editor-shell .tauler-statusbar {
+    padding-inline: 8px;
+    gap: 6px;
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editor-shell .tauler-palette svg {
+    transition: transform 0.28s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .editor-shell .tauler-palette button:hover svg {
+    transform: translateY(-2px);
+  }
+}

@@ -15,7 +15,9 @@ concrete feature requests; report vulnerabilities as described in [SECURITY.md](
 
 ## Docs site and benchmarks
 
-- `pnpm --filter @tauler/docs dev` serves the docs (`apps/docs`, VitePress) with live reload.
+- `pnpm dev:site` serves the landing page, guides and interactive demo at
+  `http://127.0.0.1:5175` with live reload. VitePress proxies `/playground/` to Studio on port
+  5177. For just the landing page and guides, use `pnpm --filter @tauler/docs dev`.
   `pnpm build:site` builds them with the playground (Tauler Studio) under `/playground/`; the
   Cloudflare Pages project `tauler` builds and deploys that on every push to `main`.
 - `pnpm bench` times the in-memory transforms on 100k rows. Compare runs on the same machine.

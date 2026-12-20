@@ -10,7 +10,9 @@ test("region map: loads its borders from this site, zooms by keyboard, lets the 
       elsewhere.push(r.url());
   });
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  // The entrance animation would still be moving the widget while it is measured.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/playground/");
   await page.getByTestId("import-data").setInputFiles({
     name: "shops.csv",
     mimeType: "text/csv",
@@ -44,7 +46,7 @@ test("region map: loads its borders from this site, zooms by keyboard, lets the 
   const box = await map.boundingBox();
   if (!box) throw new Error("no map");
   // France has the largest value, so the end colour of the scale.
-  const france = map.locator('svg path[fill="#3b6fd8"]').first();
+  const france = map.locator('svg path[fill="#bf452a"]').first();
   const left = async () => (await france.boundingBox())?.x ?? 0;
   const start = await left();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -59,7 +61,7 @@ test("region map: loads its borders from this site, zooms by keyboard, lets the 
 });
 
 test("pin map: zooming keeps a legend group hidden", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/playground/");
   await page.getByTestId("import-data").setInputFiles({
     name: "shops.csv",
     mimeType: "text/csv",
@@ -69,8 +71,8 @@ test("pin map: zooming keeps a legend group hidden", async ({ page }) => {
   await page.getByRole("button", { name: "Pin map", exact: true }).click();
   await page.getByLabel("Legend (optional)").selectOption("kind");
   const widget = page.locator('[data-widget-id="pin-map-1"]');
-  const shops = widget.locator('svg path[fill="#3b6fd8"]');
-  const depots = widget.locator('svg path[fill="#e07b39"]');
+  const shops = widget.locator('svg path[fill="#bf452a"]');
+  const depots = widget.locator('svg path[fill="#30746b"]');
   // One in the legend, one on the map.
   await expect(shops).toHaveCount(2);
   await widget.locator("svg text", { hasText: "Shop" }).click();

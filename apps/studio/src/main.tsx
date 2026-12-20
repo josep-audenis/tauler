@@ -1,22 +1,52 @@
 import { createDashboard, type Dashboard, openDashboard } from "@tauler/core";
 import { createDataEngine, csvAdapter, jsonAdapter, routeProviders } from "@tauler/data";
+import { useDashboardDocument } from "@tauler/react";
 import { DashboardEditor, friendlyId } from "@tauler/react/editor";
 import "@tauler/react/styles.css";
 import "@tauler/react/editor.css";
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { docs } from "../../../docs/brand/navigation.js";
+import logo from "../../../docs/brand/tauler-lockup.svg";
+import logoDark from "../../../docs/brand/tauler-lockup-reversed.svg";
+import { Demo } from "./DemoPage.js";
+import { DEMO_CONNECTION, DEMO_CSV } from "./demo.js";
 import { files, resolveFile } from "./files.js";
 import { disconnected, type GatewayConnection, GatewayControl, isFileRef } from "./gateway.js";
+import { CanvasStart, EditorPanels, Icon, visualLabel } from "./StudioControls.js";
 import "./studio.css";
 
 const STORAGE_KEY = "tauler-studio:document";
 const SAVE_DELAY_MS = 300;
+const isDemo = new URLSearchParams(window.location.search).has("demo");
+const site = import.meta.env.BASE_URL === "/playground/" ? "" : "https://tauler.josepaudenis.com";
+if (isDemo) document.title = "Interactive demo | Tauler";
 
-/** Files come from IndexedDB through the connection resolver; everything else needs a gateway. */
+/** Studio can reopen exported demo documents alongside files from IndexedDB. */
 const local = createDataEngine({
   adapters: [csvAdapter, jsonAdapter],
-  connections: resolveFile,
+  connections: (ref) => (ref === DEMO_CONNECTION ? { text: DEMO_CSV } : resolveFile(ref)),
 });
+
+function blankDashboard(): Dashboard {
+  const dashboard = createDashboard({ id: "untitled", title: "Untitled dashboard" });
+  const themed = dashboard.execute(
+    {
+      type: "theme.update",
+      payload: {
+        mode: "light",
+        palette: ["#bf452a", "#30746b", "#de923f", "#7764a2"],
+        fontFamily: "Inter, Arial, sans-serif",
+        radius: 10,
+      },
+    },
+    { dryRun: true },
+  );
+  if (!themed.ok) throw new Error(themed.errors[0]?.message);
+  const opened = openDashboard(themed.document);
+  if (!opened.ok) throw new Error(opened.errors[0]?.message);
+  return opened.value;
+}
 
 function loadInitial(): Dashboard {
   const stored = localStorage.getItem(STORAGE_KEY);
@@ -25,7 +55,7 @@ function loadInitial(): Dashboard {
     if (opened.ok) return opened.value;
     console.warn("Stored dashboard is invalid; starting fresh.", opened.errors);
   }
-  return createDashboard({ id: "untitled", title: "Untitled dashboard" });
+  return blankDashboard();
 }
 
 function download(name: string, text: string) {
@@ -37,12 +67,17 @@ function download(name: string, text: string) {
 
 function Studio() {
   const [dashboard] = useState(loadInitial);
+  const doc = useDashboardDocument(dashboard);
+  const [panel, setPanel] = useState("Canvas");
+  const [saveState, setSaveState] = useState("Local workspace");
   const [notice, setNotice] = useState("");
   const [gateway, setGateway] = useState<GatewayConnection | null>(null);
   const provider = useMemo(
     () =>
       routeProviders((source) =>
-        !source || isFileRef(source.connectionRef) ? local : (gateway?.provider ?? disconnected),
+        !source || isFileRef(source.connectionRef) || source.connectionRef === DEMO_CONNECTION
+          ? local
+          : (gateway?.provider ?? disconnected),
       ),
     [gateway],
   );
@@ -52,18 +87,36 @@ function Studio() {
   // Autosave every committed change (debounced).
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = dashboard.subscribe(({ document }) => {
+    function save() {
+      if (timer === undefined) return;
       clearTimeout(timer);
-      timer = setTimeout(
-        () => localStorage.setItem(STORAGE_KEY, JSON.stringify(document)),
-        SAVE_DELAY_MS,
-      );
+      timer = undefined;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(dashboard.document));
+        setSaveState("Saved locally");
+      } catch {
+        setSaveState("Save failed");
+        setNotice("Could not save in this browser. Export your dashboard to keep the changes.");
+      }
+    }
+    const unsubscribe = dashboard.subscribe(() => {
+      setSaveState("Saving…");
+      clearTimeout(timer);
+      timer = setTimeout(save, SAVE_DELAY_MS);
     });
+    window.addEventListener("pagehide", save);
     return () => {
+      window.removeEventListener("pagehide", save);
       clearTimeout(timer);
       unsubscribe();
     };
   }, [dashboard]);
+
+  useEffect(() => {
+    if (!notice.startsWith("Imported ") && !notice.startsWith("Opened ")) return;
+    const timer = setTimeout(() => setNotice(""), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   /** Store the file, then add source + dataset in one undoable transaction. */
   async function importData(name: string, text: string) {
@@ -115,17 +168,35 @@ function Studio() {
   }
 
   async function loadSample() {
-    const text = await (await fetch(`${import.meta.env.BASE_URL}samples/sales.csv`)).text();
-    await importData("sales.csv", text);
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}samples/sales.csv`);
+      if (!response.ok) throw new Error("Sample unavailable");
+      await importData("sales.csv", await response.text());
+    } catch {
+      setNotice("Could not load sample sales. Try again or import a CSV file.");
+    }
   }
 
+  const pickData = () => dataInput.current?.click();
   const toolbar = (
     <>
-      <span className="studio-notice" role="status">
-        {notice}
-      </span>
-      <button type="button" onClick={() => dataInput.current?.click()}>
-        Import data
+      {notice && (
+        <div className="studio-notice" role="status">
+          <span>{notice}</span>
+          <button type="button" aria-label="Dismiss message" onClick={() => setNotice("")}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
+      <button
+        type="button"
+        className="studio-import"
+        title="Import data"
+        aria-label="Import data"
+        onClick={pickData}
+      >
+        <Icon name="upload" />
+        <span>Import data</span>
       </button>
       <input
         ref={dataInput}
@@ -135,8 +206,15 @@ function Studio() {
         data-testid="import-data"
         onChange={(e) => onDataFile(e.target.files?.[0]).finally(() => (e.target.value = ""))}
       />
-      <button type="button" onClick={loadSample}>
-        Sample data
+      <button
+        type="button"
+        className="studio-sample"
+        title="Sample data"
+        aria-label="Sample data"
+        onClick={loadSample}
+      >
+        <Icon name="sample" />
+        <span>Sample data</span>
       </button>
       <GatewayControl
         dashboard={dashboard}
@@ -147,8 +225,15 @@ function Studio() {
         }}
         setNotice={setNotice}
       />
-      <button type="button" onClick={() => docInput.current?.click()}>
-        Open
+      <button
+        type="button"
+        className="studio-open"
+        aria-label="Open"
+        title="Open dashboard"
+        onClick={() => docInput.current?.click()}
+      >
+        <Icon name="open" />
+        <span>Open</span>
       </button>
       <input
         ref={docInput}
@@ -159,17 +244,9 @@ function Studio() {
         onChange={(e) => onDocFile(e.target.files?.[0]).finally(() => (e.target.value = ""))}
       />
       <button
-        type="button"
-        onClick={() =>
-          download(
-            `${dashboard.document.id}.json`,
-            `${JSON.stringify(dashboard.toJSON(), null, 2)}\n`,
-          )
-        }
-      >
-        Export
-      </button>
-      <button
+        className="studio-new"
+        title="New dashboard"
+        aria-label="New"
         type="button"
         onClick={() => {
           if (
@@ -178,31 +255,77 @@ function Studio() {
             )
           )
             return;
-          const result = dashboard.replace(
-            createDashboard({ id: "untitled", title: "Untitled dashboard" }).document,
-          );
+          const result = dashboard.replace(blankDashboard().document);
+          setPanel("Canvas");
           setNotice(result.ok ? "New dashboard" : "Could not reset");
         }}
       >
-        New
+        <Icon name="new" />
+        <span>New</span>
       </button>
+      <a
+        className="studio-help"
+        href={site + docs}
+        target="_blank"
+        rel="noreferrer"
+        aria-label="Documentation"
+        title="Documentation"
+      >
+        <Icon name="docs" />
+      </a>
+      <button
+        className="studio-export studio-primary"
+        title="Export dashboard"
+        type="button"
+        onClick={() =>
+          download(
+            `${dashboard.document.id}.json`,
+            `${JSON.stringify(dashboard.toJSON(), null, 2)}\n`,
+          )
+        }
+      >
+        <Icon name="download" />
+        Export
+      </button>
+      <span className="studio-save" role="status" data-failed={saveState === "Save failed"}>
+        {saveState === "Saved locally" && <Icon name="check" />}
+        {saveState}
+      </span>
     </>
   );
 
   return (
-    <DashboardEditor
-      dashboard={dashboard}
-      provider={provider}
-      toolbar={toolbar}
-      brand={<strong className="studio-brand">Tauler</strong>}
-    />
+    <div className="studio editor-shell" data-panel={panel}>
+      <EditorPanels panel={panel} setPanel={setPanel} />
+      <DashboardEditor
+        className="studio-editor"
+        dashboard={dashboard}
+        provider={provider}
+        toolbar={toolbar}
+        onDatasetOpen={() => setPanel("Canvas")}
+        renderVisualLabel={visualLabel}
+        emptyCanvas={(add) => (
+          <CanvasStart
+            hasData={Object.keys(doc.datasets).length > 0}
+            onImport={pickData}
+            onSample={loadSample}
+            add={add}
+          />
+        )}
+        brand={
+          <a className="studio-brand" href={`${site}/`} aria-label="Tauler home">
+            <img src={logo} className="studio-light-logo" alt="Tauler" />
+            <img src={logoDark} className="studio-dark-logo" alt="Tauler" />
+            <em>Studio</em>
+          </a>
+        }
+      />
+    </div>
   );
 }
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 createRoot(root).render(
-  <StrictMode>
-    <Studio />
-  </StrictMode>,
+  <StrictMode>{isDemo ? <Demo provider={local} download={download} /> : <Studio />}</StrictMode>,
 );

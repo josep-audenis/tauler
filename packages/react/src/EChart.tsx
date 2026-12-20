@@ -21,12 +21,20 @@ export interface ChartClick {
 interface Drawing {
   option: Record<string, unknown>;
   view: Record<string, unknown> | undefined;
+  source: unknown;
 }
 
-function draw(chart: ECharts, { option, view }: Drawing) {
-  // Lazy with a view, so that both are drawn at once.
-  chart.setOption(option, { notMerge: true, lazyUpdate: view !== undefined });
-  if (view) chart.setOption(view);
+/** The same option without motion, for people who ask their system for less of it. */
+function still(option: Record<string, unknown>) {
+  const { tooltip } = option;
+  return {
+    ...option,
+    animation: false,
+    stateAnimation: { duration: 0 },
+    ...(tooltip && typeof tooltip === "object" && !Array.isArray(tooltip)
+      ? { tooltip: { ...tooltip, transitionDuration: 0 } }
+      : {}),
+  };
 }
 
 /** Minimal ECharts host: one instance per element, resized with its container, disposed on unmount. */
@@ -37,6 +45,7 @@ export function EChart({
   label,
   view,
   instance,
+  source,
 }: {
   option: Record<string, unknown>;
   dark: boolean;
@@ -47,12 +56,18 @@ export function EChart({
   view?: Record<string, unknown>;
   /** Receives the ECharts instance while it exists. */
   instance?: RefObject<ECharts | null>;
+  /**
+   * What `option` describes, apart from its data: the widget. While it is the same object, new options
+   * move the chart to the new data and keep what was hidden in the legend. Series need an `id` for that.
+   */
+  source?: unknown;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const own = useRef<ECharts | null>(null);
   const chart = instance ?? own;
-  const latest = useRef({ option, view });
-  latest.current = { option, view };
+  const update = useRef<(() => void) | null>(null);
+  const latest = useRef<Drawing>({ option, view, source });
+  latest.current = { option, view, source };
   const click = useRef(onClick);
   click.current = onClick;
 
@@ -64,19 +79,48 @@ export function EChart({
     void loadECharts().then(({ createChart }) => {
       if (cancelled) return;
       const created = createChart(el, dark ? "dark" : undefined, { renderer: "svg" });
+      const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+      let drawn: unknown;
+      const draw = (first: boolean) => {
+        const { option, view, source } = latest.current;
+        const merge = !first && source !== undefined && source === drawn;
+        // An edited widget is drawn from nothing, so that a setting it no longer has is gone, but
+        // without the entrance: that would replay with every letter typed in the editor.
+        const edited = !first && source !== undefined && source !== drawn;
+        drawn = source;
+        const next = motion?.matches
+          ? still(option)
+          : edited
+            ? { ...option, animation: false }
+            : option;
+        if (merge) created.setOption(next, { replaceMerge: ["series"] });
+        // Lazy with a view, so that both are drawn at once.
+        else created.setOption(next, { notMerge: true, lazyUpdate: view !== undefined });
+        if (view) created.setOption(view);
+      };
+      const redraw = () => draw(true);
       chart.current = created;
-      draw(created, latest.current);
+      update.current = () => draw(false);
+      redraw();
+      motion?.addEventListener?.("change", redraw);
       created.on("click", (params) => {
         const { name, seriesName, value, data } = params as ChartClick;
         const point = { ...params, ...originalText({ name, seriesName, value, data }) };
         click.current?.(point as ChartClick);
       });
-      const observer = new ResizeObserver(() => created.resize());
+      // The observer also reports the first size: resizing then would cut the entrance short.
+      const observer = new ResizeObserver(() => {
+        const { clientWidth: width, clientHeight: height } = el;
+        if (width && height && (width !== created.getWidth() || height !== created.getHeight()))
+          created.resize({ animation: { duration: 0 } });
+      });
       observer.observe(el);
       cleanup = () => {
         observer.disconnect();
+        motion?.removeEventListener?.("change", redraw);
         created.dispose();
         chart.current = null;
+        update.current = null;
       };
     });
     return () => {
@@ -85,9 +129,10 @@ export function EChart({
     };
   }, [dark, chart]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new option is what asks for an update, which reads it from the ref.
   useEffect(() => {
-    if (chart.current) draw(chart.current, { option, view: latest.current.view });
-  }, [option, chart]);
+    update.current?.();
+  }, [option]);
 
   useEffect(() => {
     if (view) chart.current?.setOption(view);

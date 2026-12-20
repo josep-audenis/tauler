@@ -15,7 +15,7 @@ export default defineConfig({
   ],
   webServer: {
     // A production build, not the dev server: tree-shaking and lazy chunks only exist there.
-    command: `pnpm --filter @tauler/studio exec vite build && pnpm --filter @tauler/studio exec vite preview --port ${PORT} --strictPort`,
+    command: `pnpm build:site && pnpm --filter @tauler/docs preview --port ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

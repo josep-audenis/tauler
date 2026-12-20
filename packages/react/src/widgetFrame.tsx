@@ -10,7 +10,16 @@ import {
   type WidgetRegistry,
   type WidgetStyle,
 } from "@tauler/core";
-import { Component, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import {
+  Component,
+  type CSSProperties,
+  type HTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ResolvedTheme } from "./format.js";
 import type { WidgetRenderers } from "./renderers.js";
 import type { DatasetState } from "./useDatasets.js";
@@ -175,7 +184,34 @@ export interface WidgetFrameProps
   content: WidgetContentProps;
   /** Extra overlay content (editor handles). */
   children?: ReactNode;
+  /** Enables a viewer-only dialog for inspecting charts and data grids. */
+  enableFocus?: boolean;
 }
+
+const FOCUSABLE_TYPES = new Set([
+  "line-chart",
+  "area-chart",
+  "bar-chart",
+  "histogram",
+  "box-plot",
+  "combo-chart",
+  "scatter-chart",
+  "pie-chart",
+  "funnel-chart",
+  "waterfall-chart",
+  "treemap",
+  "sunburst",
+  "sankey",
+  "heatmap",
+  "radar-chart",
+  "candlestick-chart",
+  "region-map",
+  "pin-map",
+  "timeline",
+  "gauge",
+  "table",
+  "matrix",
+]);
 
 /** One placed, styled widget: shared by the viewer and the editor canvas. */
 export function WidgetFrame({
@@ -184,11 +220,43 @@ export function WidgetFrame({
   children,
   className,
   style,
+  enableFocus = false,
   ...rest
 }: WidgetFrameProps) {
   const { widget } = content;
+  const [focusOpen, setFocusOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const showTitle =
     widget.title !== undefined && widget.title !== "" && widget.style?.title?.show !== false;
+  const focusable = enableFocus && FOCUSABLE_TYPES.has(widget.type);
+  const title = widget.title || item.widgetId;
+
+  useEffect(() => {
+    if (!focusOpen) {
+      opener.current?.focus();
+      opener.current = null;
+      return;
+    }
+    const el = dialog.current;
+    if (!el) return;
+    if (typeof el.showModal === "function") el.showModal();
+    else {
+      // jsdom and older browsers have the element but no modal API.
+      el.open = true;
+      closeButton.current?.focus();
+    }
+  }, [focusOpen]);
+
+  function openFocus(event: MouseEvent<HTMLButtonElement>) {
+    opener.current = event.currentTarget;
+    setFocusOpen(true);
+  }
+
+  function closeFocus() {
+    setFocusOpen(false);
+  }
   return (
     <section
       {...rest}
@@ -203,10 +271,56 @@ export function WidgetFrame({
         </h2>
       )}
       {widget.description && <p className="tauler-widget-description">{widget.description}</p>}
+      {focusable && (
+        <button
+          type="button"
+          className="tauler-widget-focus"
+          aria-label={`Expand ${title}`}
+          title="Expand"
+          onClick={openFocus}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5" />
+          </svg>
+        </button>
+      )}
       <div className="tauler-widget-body">
         <WidgetContent {...content} />
       </div>
       {children}
+      {focusOpen && (
+        // biome-ignore lint/a11y/useKeyWithClickEvents: the native dialog's cancel event handles Escape; clicking its backdrop only closes it.
+        <dialog
+          ref={dialog}
+          className="tauler-focus-dialog"
+          aria-label={`Expanded ${title}`}
+          onCancel={closeFocus}
+          onClose={closeFocus}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeFocus();
+          }}
+        >
+          <header>
+            <div>
+              <strong className="tauler-focus-title">{title}</strong>
+              {widget.description && (
+                <p className="tauler-focus-description">{widget.description}</p>
+              )}
+            </div>
+            <button
+              ref={closeButton}
+              type="button"
+              className="tauler-focus-close"
+              onClick={closeFocus}
+            >
+              Close
+            </button>
+          </header>
+          <div className="tauler-focus-dialog-body">
+            <WidgetContent {...content} />
+          </div>
+        </dialog>
+      )}
     </section>
   );
 }

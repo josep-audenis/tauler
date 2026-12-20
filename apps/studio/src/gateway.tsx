@@ -2,6 +2,7 @@ import { type Dashboard, issue } from "@tauler/core";
 import { createHttpProvider, type DatasetProvider } from "@tauler/data";
 import { friendlyId } from "@tauler/react/editor";
 import { useEffect, useId, useState } from "react";
+import { Icon } from "./StudioControls.js";
 
 const URL_KEY = "tauler-studio:gateway-url";
 // The token stays in this tab only (sessionStorage) and never goes into the document.
@@ -71,8 +72,6 @@ export function GatewayControl({
   setNotice: (text: string) => void;
 }) {
   const uid = useId();
-  // Fixed position under the button: the toolbar scrolls sideways and would clip the panel.
-  const [open, setOpen] = useState<{ top: number; right: number } | null>(null);
   const [url, setUrl] = useState(() => localStorage.getItem(URL_KEY) ?? "http://localhost:4280");
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? "");
   const [error, setError] = useState("");
@@ -116,89 +115,98 @@ export function GatewayControl({
 
   const used = new Set(Object.values(dashboard.document.sources).map((s) => s.connectionRef));
   return (
-    <span className="studio-gateway">
+    <div className="studio-gateway">
       <button
         type="button"
-        aria-expanded={open !== null}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setOpen(open ? null : { top: r.bottom + 6, right: window.innerWidth - r.right });
-        }}
+        popoverTarget={uid}
+        aria-label={gateway ? "Gateway connected" : "Gateway"}
+        title={gateway ? "Gateway connected" : "Gateway"}
       >
-        {gateway ? "Gateway ●" : "Gateway"}
+        <Icon name="gateway" />
+        <span>Gateway</span>
+        {gateway && <i aria-hidden="true" />}
       </button>
-      {open && (
-        <div className="studio-popover" role="dialog" aria-label="Gateway" style={open}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
+      <div id={uid} popover="auto" className="studio-popover" role="dialog" aria-label="Gateway">
+        <header>
+          <strong>Gateway</strong>
+          <button
+            type="button"
+            aria-label="Close gateway"
+            popoverTarget={uid}
+            popoverTargetAction="hide"
           >
-            <label htmlFor={`${uid}-url`}>Gateway URL</label>
-            <input
-              id={`${uid}-url`}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="http://localhost:4280"
-            />
-            <label htmlFor={`${uid}-token`}>Token (optional)</label>
-            <input
-              id={`${uid}-token`}
-              type="password"
-              autoComplete="off"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-            <div className="studio-popover-actions">
-              <button type="submit" disabled={busy || url.trim() === ""}>
-                {busy ? "Connecting…" : gateway ? "Reconnect" : "Connect"}
+            <Icon name="close" />
+          </button>
+        </header>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <label htmlFor={`${uid}-url`}>Gateway URL</label>
+          <input
+            id={`${uid}-url`}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="http://localhost:4280"
+          />
+          <label htmlFor={`${uid}-token`}>Token (optional)</label>
+          <input
+            id={`${uid}-token`}
+            type="password"
+            autoComplete="off"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+          <div className="studio-popover-actions">
+            <button className="studio-primary" type="submit" disabled={busy || url.trim() === ""}>
+              {busy ? "Connecting…" : gateway ? "Reconnect" : "Connect"}
+            </button>
+            {gateway && (
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.removeItem(URL_KEY);
+                  sessionStorage.removeItem(TOKEN_KEY);
+                  onChange(null);
+                }}
+              >
+                Disconnect
               </button>
-              {gateway && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    localStorage.removeItem(URL_KEY);
-                    sessionStorage.removeItem(TOKEN_KEY);
-                    onChange(null);
-                  }}
-                >
-                  Disconnect
-                </button>
-              )}
-            </div>
-          </form>
-          {error && (
-            <p className="studio-error" role="alert">
-              {error}
-            </p>
-          )}
-          {gateway && (
-            <>
-              <p className="studio-muted">Connections on {gateway.url}</p>
-              {gateway.connections.length === 0 && (
-                <p className="studio-muted">This gateway has no connections you may use.</p>
-              )}
-              <ul className="studio-connections">
-                {gateway.connections.map((c) => (
-                  <li key={c.ref}>
-                    <span>
-                      {c.ref} <em>{c.adapter}</em>
-                    </span>
-                    <button
-                      type="button"
-                      disabled={used.has(c.ref)}
-                      onClick={() => addSource(c.ref, c.adapter)}
-                    >
-                      {used.has(c.ref) ? "Added" : "+ Source"}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
-    </span>
+            )}
+          </div>
+        </form>
+        {error && (
+          <p className="studio-error" role="alert">
+            {error}
+          </p>
+        )}
+        {gateway && (
+          <>
+            <p className="studio-muted">Connections on {gateway.url}</p>
+            {gateway.connections.length === 0 && (
+              <p className="studio-muted">This gateway has no connections you may use.</p>
+            )}
+            <ul className="studio-connections">
+              {gateway.connections.map((c) => (
+                <li key={c.ref}>
+                  <span>
+                    {c.ref} <em>{c.adapter}</em>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={used.has(c.ref)}
+                    onClick={() => addSource(c.ref, c.adapter)}
+                  >
+                    {used.has(c.ref) ? "Added" : "+ Source"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

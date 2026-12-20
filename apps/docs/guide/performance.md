@@ -1,4 +1,6 @@
-# Performance
+# *Performance*
+
+See what loads with the viewer, how tables handle large datasets and how to benchmark transforms.
 
 ## Bundle
 

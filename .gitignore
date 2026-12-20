@@ -6,4 +6,4 @@ coverage
 test-results
 playwright-report
 .claude/settings.local.json
-.vitepress/cache
+**/.vitepress/cache

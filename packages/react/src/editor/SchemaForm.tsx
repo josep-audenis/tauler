@@ -56,7 +56,7 @@ export function defaultFor(schema: JsonSchema): unknown {
     case "number":
       return Math.max(0, schema.minimum ?? 0);
     case "string":
-      return schema.control === "color" ? "#3b6fd8" : "";
+      return schema.control === "color" ? "#bf452a" : "";
     case "array":
       return [];
     case "object":

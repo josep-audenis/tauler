@@ -177,7 +177,10 @@ pointer layer over the viewer's CSS grid that commits one `layout.move`/`layout.
 `collision: "push"` on release; arrows move, Shift+arrows resize, Delete removes, Ctrl+D
 duplicates, Ctrl+Z/Y undo/redo. Hosts own persistence and data access (`toolbar`, `permissions`
 props). `apps/studio` is such a host: files in IndexedDB, `file:<name>` connection refs,
-localStorage autosave.
+localStorage autosave. Hosts can also supply `emptyCanvas` and `renderVisualLabel` presentation
+slots without changing editor behavior or accessibility. `emptyCanvas` may receive an add-visual
+callback, which is absent when `canAddWidgets` is disabled. The optional `onDatasetOpen`
+callback lets narrow layouts reveal the preview drawer when a dataset is selected.
 
 ## Data layer (`@tauler/data`)
 

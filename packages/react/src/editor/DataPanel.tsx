@@ -6,7 +6,7 @@ import {
   type WidgetRegistry,
 } from "@tauler/core";
 import type { DatasetProvider, SourceDescription } from "@tauler/data";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
 import { FIELD_MIME, VISUAL_MIME } from "./drag.js";
 import { friendlyId, groupFields, suggestEncoding } from "./suggest.js";
@@ -28,6 +28,8 @@ export interface DataPanelProps {
   page?: string | undefined;
   /** Adds a visual of a type, on the page, with data suggested from the current dataset. */
   addVisual: (type: string) => void;
+  /** Renders a visual's palette label while retaining its accessible name. */
+  renderVisualLabel?: ((type: string, displayName: string) => ReactNode) | undefined;
 }
 
 export type AddVisualContext = Pick<
@@ -91,6 +93,7 @@ export function DataPanel(props: DataPanelProps) {
               <button
                 key={def.type}
                 type="button"
+                aria-label={def.displayName}
                 title={`${def.description} Click to add, or drag onto the canvas.`}
                 draggable
                 onDragStart={(e) => {
@@ -99,7 +102,7 @@ export function DataPanel(props: DataPanelProps) {
                 }}
                 onClick={() => props.addVisual(def.type)}
               >
-                {def.displayName}
+                {props.renderVisualLabel?.(def.type, def.displayName) ?? def.displayName}
               </button>
             ))}
           </div>

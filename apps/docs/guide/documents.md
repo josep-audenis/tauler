@@ -1,4 +1,4 @@
-# Dashboard documents
+# Dashboard *documents*
 
 A dashboard is one JSON object, versioned by an integer `schemaVersion` (currently `1`):
 
@@ -99,6 +99,8 @@ Labels change only the text: clicks and slicers still set the raw value (`true`,
 A **histogram** (`histogram`) shows how the values of a number are distributed: it groups the rows into equal
 ranges and draws one bar per range, touching the next. Give it the rows themselves, not totals:
 
+<PlotFigure name="histogram" />
+
 ```json
 {
   "type": "histogram",
@@ -126,6 +128,8 @@ Clicking a bar does nothing: a click sets one variable and a range needs two. To
 A **box plot** (`box-plot`) compares how a number spreads in each category. It works everything out from the
 rows, so give it the rows themselves, not totals or averages:
 
+<PlotFigure name="box-plot" />
+
 ```json
 {
   "type": "box-plot",
@@ -151,6 +155,8 @@ A **funnel** (`funnel-chart`) shows the stages of a process in the order the dat
 the dataset to change it. Rows of one stage are summed. Labels show each stage's value and the
 percentage kept from the stage before it; the tooltip adds the percentage of the first stage:
 
+<PlotFigure name="funnel" />
+
 ```json
 {
   "type": "funnel-chart",
@@ -161,6 +167,8 @@ percentage kept from the stage before it; the tooltip adds the percentage of the
 
 A **waterfall chart** (`waterfall-chart`) shows how rises and falls add up: each bar starts where the last one
 ended, in the order of the data, and a last bar shows the total.
+
+<PlotFigure name="waterfall" />
 
 ```json
 {
@@ -187,6 +195,8 @@ more levels, `detail`, `detail2` and `detail3`, split each part again, under a h
 colour of its category. Rows are summed, and totals of zero or less are left out because they have no
 area. A click can set a variable from any level:
 
+<PlotFigure name="treemap" />
+
 ```json
 {
   "type": "treemap",
@@ -203,6 +213,8 @@ A **sunburst** (`sunburst`) shows the same levels as rings, from the centre out:
 it. It takes the same channels as a treemap, so a widget can change from one to the other. Two or more levels
 make it worth it:
 
+<PlotFigure name="sunburst" />
+
 ```json
 {
   "type": "sunburst",
@@ -212,7 +224,7 @@ make it worth it:
     "detail2": { "field": "city" },
     "value": { "field": "revenue" }
   },
-  "options": { "seriesColors": { "Europe": "#3b6fd8" } }
+  "options": { "seriesColors": { "Europe": "#28675e" } }
 }
 ```
 
@@ -232,6 +244,8 @@ make it worth it:
 A **sankey diagram** (`sankey`) shows how an amount flows between places, for example from a budget to
 departments and on to projects. Each row is a flow `from` one place `to` another, drawn as a band as wide as
 its amount:
+
+<PlotFigure name="sankey" />
 
 ```json
 {
@@ -268,6 +282,8 @@ of one cell are summed, or combined with `aggregate`; cells without data stay em
 sets the colours and, optionally, fixed ends; `dataLabels` writes the value in each cell. A click
 can set a variable from the row or the column:
 
+<PlotFigure name="heatmap" />
+
 ```json
 {
   "type": "heatmap",
@@ -276,7 +292,7 @@ can set a variable from the row or the column:
     "columns": { "field": "hour" },
     "values": { "field": "visits" }
   },
-  "options": { "aggregate": "avg", "colorScale": { "min": "#eef3fc", "max": "#3b6fd8" } }
+  "options": { "aggregate": "avg", "colorScale": { "min": "#fbe9e2", "max": "#bf452a" } }
 }
 ```
 
@@ -286,6 +302,8 @@ optional. `series` draws one shape per value; a click on a shape can set a varia
 axis runs to a round number at or above its highest value, so measures in different units can share the
 chart. When all measures use one scale, such as ratings, set `max` to give every axis the same end
 (a higher value extends them all):
+
+<PlotFigure name="radar" />
 
 ```json
 {
@@ -304,11 +322,13 @@ A **region map** (`region-map`) colours the countries of the world, or the regio
 adds, by a measure. Rows of one country are summed, or combined with `aggregate`. Countries without
 a value are hatched, so they never look like a zero:
 
+<PlotFigure name="region-map" />
+
 ```json
 {
   "type": "region-map",
   "encoding": { "location": { "field": "country" }, "value": { "field": "revenue" } },
-  "options": { "colorScale": { "min": "#eef3fc", "max": "#3b6fd8" }, "format": { "compact": true } },
+  "options": { "colorScale": { "min": "#fbe9e2", "max": "#bf452a" }, "format": { "compact": true } },
   "interactions": { "click": { "variable": "country", "channel": "location" } }
 }
 ```
@@ -354,6 +374,8 @@ spellings. Loading is up to your code, so treat the file as trusted code of your
 A **pin map** (`pin-map`) puts one circle per row at its latitude and longitude. `label` names the
 places, `series` colours them and `size` sets the area of each circle:
 
+<PlotFigure name="pin-map" />
+
 ```json
 {
   "type": "pin-map",
@@ -390,6 +412,8 @@ A **timeline** (`timeline`) draws one bar per row from a `start` date to an `end
 under an axis that stays in view. It suits contracts: sort the dataset by end date to see first what
 ends soon. `series` colours the bars and fills the legend, and the tooltip shows both dates:
 
+<PlotFigure name="timeline" />
+
 ```json
 {
   "type": "timeline",
@@ -422,6 +446,8 @@ The axis always reaches the line; `"today": false` removes it and fits the axis 
 
 A **candlestick chart** (`candlestick-chart`) shows the opening, highest, lowest and closing price of each
 period, one candle per row:
+
+<PlotFigure name="candlestick" />
 
 ```json
 {
@@ -475,6 +501,22 @@ Any widget can have a `description`, shown under its title.
 
 Charts with a click interaction dim what is not selected; matrix row headers set the variable
 when the click channel is `rows`.
+
+### Exploring a dashboard
+
+Hover over a chart to inspect values. Select a legend entry to hide or restore a series.
+In the viewer, use **Expand** to inspect a chart, map, timeline, gauge, table or matrix at a larger size.
+Selections still filter the report. Press **Escape** to return. Motion follows your system
+preferences.
+
+Bind a KPI's `date` field to see its trend alongside the value. Move across the line or
+use the arrow keys to inspect dates. Tauler groups matching dates using the KPI's own
+aggregation and switches to months or years for long histories. Trends need at least two
+numeric points and enough space beside a left- or right-aligned value.
+
+Select a table heading to sort ascending, descending, then return to source order.
+Sorting applies to all loaded rows before the display limit. It stays local to that view
+and leaves the dataset and exported JSON unchanged.
 
 ## Many categories
 

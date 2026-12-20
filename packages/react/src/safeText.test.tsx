@@ -177,7 +177,13 @@ describe("text that names a property of every object", () => {
       light,
     );
     const { container } = render(
-      <EChart option={option} dark={false} onClick={onClick} instance={chart} />,
+      // Without the entrance, during which the bar has no height to click on.
+      <EChart
+        option={{ ...option, animation: false }}
+        dark={false}
+        onClick={onClick}
+        instance={chart}
+      />,
     );
     await waitFor(() => expect(container.querySelector("svg")).toBeTruthy(), { timeout: 10_000 });
     const shown = chart.current as ECharts;

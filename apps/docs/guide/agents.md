@@ -1,4 +1,4 @@
-# CLI and MCP for agents
+# CLI and MCP for *agents*
 
 Three packages, from the inside out: `@tauler/agent` holds the agent tools (platform-free: use
 them from your own assistant), `@tauler/mcp` serves them over the Model Context Protocol, and

@@ -10,7 +10,14 @@ import {
 } from "@tauler/core";
 import { aggregateValues, applyTransforms, type DataFrame, type LogicalType } from "@tauler/data";
 import { dateFormatter, readDate } from "./dates.js";
-import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
+import {
+  formatNumber,
+  type ResolvedTheme,
+  rgbHex,
+  textOn,
+  type ValueLabels,
+  valueText,
+} from "./format.js";
 import type { LoadedMap } from "./maps.js";
 
 /**
@@ -99,21 +106,37 @@ function legendOption(
   return {
     show,
     type: "scroll",
+    icon: "circle",
+    itemWidth: 9,
+    itemHeight: 9,
+    itemGap: 18,
+    padding: [4, 6],
+    pageIconSize: 10,
+    pageIconColor: theme.text,
+    pageTextStyle: { color: theme.mutedText },
+    inactiveColor: theme.dark ? "#76857e" : "#949c97",
     orient: vertical ? "vertical" : "horizontal",
     [position]: 0,
     ...(vertical ? { top: "middle" } : {}),
-    textStyle: { color: theme.mutedText },
+    textStyle: {
+      color: theme.text,
+      fontSize: 12,
+      fontWeight: 500,
+      width: vertical ? 76 : 130,
+      overflow: "truncate",
+    },
   };
 }
 
 /** Room for the legend so it never overlaps the plot. */
 function gridOption(legendShown: boolean, position: string) {
-  const pad: Record<string, number> = { left: 8, right: 16, top: 12, bottom: 8 };
+  const pad: Record<string, number> = { left: 6, right: 16, top: 18, bottom: 8 };
   if (legendShown)
     pad[position] =
       (pad[position] ?? 0) +
-      (position === "left" || position === "right" ? 90 : position === "bottom" ? 36 : 24);
-  return pad;
+      (position === "left" || position === "right" ? 104 : position === "bottom" ? 36 : 28);
+  // Labels may go up to these bounds: at the very edge the tails of letters are cut off.
+  return { ...pad, outerBounds: { left: 0, right: 0, top: 0, bottom: 3 } };
 }
 
 function axisOption(
@@ -125,6 +148,8 @@ function axisOption(
   return {
     ...base,
     show: axis?.show ?? true,
+    axisLine: { show: false },
+    axisTick: { show: false },
     ...(axis?.title
       ? {
           name: axis.title,
@@ -135,13 +160,18 @@ function axisOption(
       : {}),
     axisLabel: {
       color: theme.mutedText,
+      fontSize: 11,
+      margin: 11,
       hideOverlap: true,
       ...(axis?.labelRotate ? { rotate: axis.labelRotate } : {}),
       ...(isValue
         ? { formatter: (v: number) => formatNumber(v, axis?.format ?? { style: "compact" }) }
         : {}),
     },
-    splitLine: { show: axis?.gridlines ?? isValue, lineStyle: { color: theme.gridline } },
+    splitLine: {
+      show: axis?.gridlines ?? isValue,
+      lineStyle: { color: theme.gridline, type: [3, 4] },
+    },
     ...(isValue && axis?.min !== undefined ? { min: axis.min } : {}),
     ...(isValue && axis?.max !== undefined ? { max: axis.max } : {}),
   };
@@ -158,7 +188,7 @@ export function seriesColor(
     // hasOwn: a category may be called "constructor".
     (own && Object.hasOwn(own, name) ? own[name] : undefined) ??
     theme.palette[index % theme.palette.length] ??
-    "#3b6fd8"
+    "#bf452a"
   );
 }
 
@@ -190,8 +220,66 @@ function splitSeries(
 function base(theme: ResolvedTheme) {
   return {
     backgroundColor: "transparent",
-    animation: false,
-    textStyle: theme.fontFamily ? { fontFamily: theme.fontFamily } : {},
+    animation: true,
+    animationThreshold: 1200,
+    animationDuration: 680,
+    animationDurationUpdate: 340,
+    animationEasing: "cubicOut",
+    animationEasingUpdate: "cubicOut",
+    stateAnimation: { duration: 180, easing: "cubicOut" },
+    textStyle: {
+      fontFamily: theme.fontFamily ?? "Inter, system-ui, sans-serif",
+      color: theme.text,
+    },
+  };
+}
+
+function tooltip(theme: ResolvedTheme, show = true, trigger = "item", bars = false) {
+  const ink = theme.dark ? "#17211f" : "#fffefa";
+  return {
+    show,
+    trigger,
+    confine: true,
+    padding: [10, 13],
+    backgroundColor: theme.dark ? "#f5f2ec" : "#1c2a26",
+    borderWidth: 0,
+    textStyle: { color: ink, fontSize: 12 },
+    extraCssText: "border-radius:8px;box-shadow:0 6px 24px rgba(13,25,20,.14);",
+    transitionDuration: 0.14,
+    axisPointer: {
+      type: bars ? "shadow" : "line",
+      lineStyle: { type: "dashed", color: theme.mutedText, opacity: 0.65 },
+      shadowStyle: { color: theme.dark ? "rgba(255,255,255,.06)" : "rgba(32,55,48,.045)" },
+    },
+  };
+}
+
+function lineSymbols(color: string, theme: ResolvedTheme) {
+  return {
+    symbol: "circle",
+    symbolSize: 7,
+    itemStyle: { color, borderColor: theme.surface, borderWidth: 1.75 },
+    emphasis: { focus: "series", scale: 1.6, lineStyle: { width: "bolder" } },
+    blur: { lineStyle: { opacity: 0.45 }, itemStyle: { opacity: 0.45 } },
+  };
+}
+
+// Keep the first and last columns close in time, even on dense charts.
+function barMotion(index: number) {
+  return Math.min(index * 28, 180);
+}
+
+function areaFill(color: string) {
+  return {
+    type: "linear",
+    x: 0,
+    y: 0,
+    x2: 0,
+    y2: 1,
+    colorStops: [
+      { offset: 0, color },
+      { offset: 1, color: color.startsWith("#") ? `${rgbHex(color)}00` : "transparent" },
+    ],
   };
 }
 
@@ -215,6 +303,7 @@ export function cartesianOption(
   const groups = splitSeries(widget, frame, (i) => [xs[i], ys[i]], theme.labels);
   const categories = temporal ? undefined : [...new Set(xs.map((x) => valueText(x, theme.labels)))];
   const stacked = kind === "line" ? options.line?.stacked : options.bars?.stacked;
+  const horizontal = kind === "bar" && options.bars?.horizontal === true;
   const labels = options.dataLabels;
 
   const series = groups.map(({ name, points }, index) => {
@@ -239,41 +328,55 @@ export function cartesianOption(
     const typeSpecific =
       kind === "line"
         ? {
-            smooth: options.line?.smooth ?? false,
+            ...lineSymbols(colour, theme),
+            smooth: options.line?.smooth ?? 0.22,
+            smoothMonotone: "x",
             lineStyle: {
-              width: options.line?.width ?? 2,
+              width: options.line?.width ?? 2.6,
+              cap: "round",
+              join: "round",
               color: colour,
-              ...(seriesOpacity ? { opacity: seriesOpacity } : {}),
+              opacity: seriesOpacity,
             },
             showSymbol:
               options.line?.markers === "always" ||
-              (options.line?.markers !== "never" && frame.rowCount <= 60),
+              (options.line?.markers !== "never" && points.length <= 18),
             ...(area || options.line?.area
               ? {
                   areaStyle: {
+                    ...(!stacked ? { color: areaFill(colour) } : {}),
                     opacity: (options.line?.opacity ?? (area ? 0.35 : 0.15)) * (seriesOpacity ?? 1),
                   },
                 }
               : {}),
           }
-        : options.bars?.maxWidth
-          ? { barMaxWidth: options.bars.maxWidth }
-          : {};
+        : {
+            barMaxWidth: options.bars?.maxWidth ?? 64,
+            barCategoryGap: "34%",
+            animationDelay: barMotion,
+            emphasis: { focus: "self" },
+            blur: { itemStyle: { opacity: selection ? DIMMED : 0.56 }, label: { opacity: 0.76 } },
+            itemStyle: {
+              color: colour,
+              borderRadius:
+                options.bars?.radius ?? (stacked ? 0 : horizontal ? [0, 5, 5, 0] : [5, 5, 0, 0]),
+            },
+          };
     return {
+      id: `${kind}:${name}`,
       name,
       type: kind,
       data,
-      itemStyle: {
-        color: colour,
-        ...(kind === "bar" && options.bars?.radius ? { borderRadius: options.bars.radius } : {}),
-        ...(seriesOpacity ? { opacity: seriesOpacity } : {}),
-      },
       ...typeSpecific,
+      itemStyle: {
+        ...typeSpecific.itemStyle,
+        opacity: seriesOpacity,
+      },
       ...(stacked ? { stack: "total" } : {}),
       label: {
         show: labels?.show ?? false,
-        position: kind === "bar" && stacked ? "inside" : "top",
-        color: theme.text,
+        position: kind === "bar" && stacked ? "inside" : horizontal ? "right" : "top",
+        color: kind === "bar" && stacked ? textOn(colour) : theme.text,
         formatter: (p: { value: unknown }) =>
           formatNumber(
             Array.isArray(p.value) ? p.value[1] : p.value,
@@ -284,9 +387,10 @@ export function cartesianOption(
   });
 
   const legend = legendOption(options.legend, series.length, theme);
-  const horizontal = kind === "bar" && options.bars?.horizontal === true;
   const categoryAxis = axisOption(
-    temporal ? { type: "time" } : { type: "category", data: categories ?? [] },
+    temporal
+      ? { type: "time" }
+      : { type: "category", data: categories ?? [], boundaryGap: kind === "bar" },
     options.xAxis,
     false,
     theme,
@@ -296,9 +400,9 @@ export function cartesianOption(
     ...base(theme),
     grid: gridOption(legend.show, options.legend?.position ?? "top"),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "axis",
-      valueFormatter: (v: unknown) => formatNumber(v, options.yAxis?.format),
+      ...tooltip(theme, options.tooltip, "axis", kind === "bar"),
+      valueFormatter: (v: unknown) =>
+        formatNumber(Array.isArray(v) ? v[1] : v, options.yAxis?.format),
     },
     legend,
     xAxis: horizontal ? valueAxis : categoryAxis,
@@ -386,10 +490,7 @@ export function histogramOption(
     ...base(theme),
     grid: { ...gridOption(false, "top"), right: Math.min(half, 60) },
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      confine: true,
+      ...tooltip(theme, options.tooltip, "axis", true),
       valueFormatter: (v: unknown) => formatNumber(v, options.yAxis?.format),
     },
     xAxis: axisOption({ type: "category", data: names }, options.xAxis, false, theme),
@@ -401,12 +502,14 @@ export function histogramOption(
     ),
     series: [
       {
+        id: "ranges",
         name: measure ? (measure.title ?? measure.field) : "Count",
         type: "bar",
         barCategoryGap: 0,
+        animationDelay: barMotion,
         data: ranges.map((r) => r.value),
         itemStyle: {
-          color: options.color ?? theme.palette[0] ?? "#3b6fd8",
+          color: options.color ?? theme.palette[0] ?? "#bf452a",
           // A hairline keeps neighbours of the same height apart; on very thin bars it would hide them.
           borderColor: theme.surface,
           borderWidth: ranges.length > 100 ? 0 : 0.5,
@@ -459,26 +562,38 @@ export function comboOption(
   const lineName = enc.y2?.title ?? enc.y2?.field ?? "line";
   const series = [
     {
+      id: "columns",
       name: columnName,
       type: "bar",
+      barMaxWidth: 56,
+      barCategoryGap: "36%",
+      animationDelay: barMotion,
+      emphasis: { focus: "series" },
       data: sums(enc.y?.field).map((value, i) => {
         const opacity = dimmed(selection, "x", categories[i] ?? "");
         return opacity === undefined ? value : { value, itemStyle: { opacity } };
       }),
       itemStyle: {
         color: seriesColor(columnName, 0, options, theme),
-        ...(options.combo?.radius ? { borderRadius: options.combo.radius } : {}),
+        borderRadius: options.combo?.radius ?? [5, 5, 0, 0],
       },
       label,
     },
     {
+      id: "trend",
       name: lineName,
       type: "line",
       yAxisIndex: secondary ? 1 : 0,
       data: sums(enc.y2?.field),
-      smooth: options.combo?.smooth ?? false,
-      lineStyle: { width: 2, color: seriesColor(lineName, 1, options, theme) },
-      itemStyle: { color: seriesColor(lineName, 1, options, theme) },
+      smooth: options.combo?.smooth ?? 0.22,
+      smoothMonotone: "x",
+      lineStyle: { width: 2.6, color: seriesColor(lineName, 1, options, theme) },
+      ...lineSymbols(seriesColor(lineName, 1, options, theme), theme),
+      showSymbol: categories.length <= 18,
+      tooltip: {
+        valueFormatter: (v: unknown) =>
+          formatNumber(v, secondary ? options.y2Axis?.format : options.yAxis?.format),
+      },
       label,
     },
   ];
@@ -493,8 +608,7 @@ export function comboOption(
     ...base(theme),
     grid: gridOption(legend.show, options.legend?.position ?? "top"),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "axis",
+      ...tooltip(theme, options.tooltip, "axis", true),
       valueFormatter: (v: unknown) => formatNumber(v, options.yAxis?.format),
     },
     legend,
@@ -521,14 +635,18 @@ export function scatterOption(
   const temporal = encodingType(widget, "x", frame) === "temporal";
   const groups = splitSeries(widget, frame, (i) => [xs[i], ys[i], sizes?.[i]], theme.labels);
   const series = groups.map(({ name, points }, index) => ({
+    id: `scatter:${name}`,
     name,
     type: "scatter",
+    emphasis: { focus: "series", scale: 1.35 },
     data: points,
     symbolSize: sizes
       ? (v: unknown[]) => Math.max(3, (Number(v[2]) / maxSize) * baseSize * 2.5)
       : baseSize,
     itemStyle: {
       color: seriesColor(name, index, options, theme),
+      borderColor: theme.surface,
+      borderWidth: 1,
       opacity: (options.points?.opacity ?? 0.8) * (dimmed(selection, "series", name) ?? 1),
     },
     label: {
@@ -542,7 +660,7 @@ export function scatterOption(
   return {
     ...base(theme),
     grid: gridOption(legend.show, options.legend?.position ?? "top"),
-    tooltip: { show: options.tooltip ?? true, trigger: "item" },
+    tooltip: tooltip(theme, options.tooltip),
     legend,
     xAxis: axisOption(
       { type: temporal ? "time" : "value", scale: true },
@@ -571,7 +689,7 @@ const PIE_LABELS = {
   category: "{b}",
   value: "{c}",
   percent: "{d}%",
-  "category-percent": "{b}: {d}%",
+  "category-percent": "{b}\n{d}%",
 };
 
 /** The items with the largest values, as many as a chart draws. */
@@ -613,11 +731,15 @@ export function pieOption(
   const data = all.flatMap((slice, index) => {
     const [name, value] = slice;
     if (!largest.has(slice)) return [];
+    const color = seriesColor(name, index, options, theme);
     return {
       name,
       value,
+      ...(options.labels?.position === "inside"
+        ? { label: { color: textOver(color, theme) } }
+        : {}),
       itemStyle: {
-        color: seriesColor(name, index, options, theme),
+        color,
         ...(dimmed(selection, "category", name) ? { opacity: DIMMED } : {}),
       },
     } as { name: string; value: number; itemStyle: object; channels?: object };
@@ -637,28 +759,45 @@ export function pieOption(
   if (options.slices?.sort === "asc") data.sort((a, b) => a.value - b.value);
   if (options.slices?.sort === "desc") data.sort((a, b) => b.value - a.value);
   const donut = options.slices?.donut ?? false;
+  const legend = options.legend?.show;
+  const position = options.legend?.position ?? "top";
   return {
     ...base(theme),
-    tooltip: { show: options.tooltip ?? true, trigger: "item" },
+    tooltip: tooltip(theme, options.tooltip),
     legend: {
       ...legendOption(options.legend, data.length, theme),
       show: options.legend?.show ?? false,
     },
     series: [
       {
+        id: "slices",
         type: "pie",
+        ...(legend ? { [position]: position === "top" || position === "bottom" ? 30 : 100 } : {}),
         // ECharts would hide the labels of small slices that get in each other's way.
         labelLayout: { hideOverlap: false },
         radius: donut ? [`${options.slices?.innerRadius ?? 50}%`, "72%"] : [0, "72%"],
-        center: ["50%", "52%"],
+        center: ["50%", "50%"],
         data,
+        animationType: "expansion",
+        percentPrecision: 1,
+        emphasis: { scale: true, scaleSize: 6, focus: "self" },
+        labelLine: {
+          length: 10,
+          length2: 8,
+          smooth: 0.22,
+          lineStyle: { color: theme.mutedText, opacity: 0.65 },
+        },
         label: {
           show: options.labels?.show ?? true,
           position: options.labels?.position ?? "outside",
           formatter: PIE_LABELS[options.labels?.content ?? "category-percent"],
+          fontSize: 12,
+          lineHeight: 16,
           color: theme.text,
+          overflow: "truncate",
+          bleedMargin: 4,
         },
-        itemStyle: { borderColor: theme.surface, borderWidth: 1 },
+        itemStyle: { borderColor: theme.surface, borderWidth: 2, borderRadius: donut ? 5 : 2 },
       },
     ],
   };
@@ -692,9 +831,7 @@ export function funnelOption(
   return {
     ...base(theme),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "item",
-      confine: true,
+      ...tooltip(theme, options.tooltip),
       valueFormatter: (value: unknown, index: number) => {
         const previous = share(index, index - 1);
         const first = share(index, 0);
@@ -707,13 +844,15 @@ export function funnelOption(
     },
     series: [
       {
+        id: "stages",
         type: "funnel",
         sort: "none",
         left: 8,
         right: 8,
         top: 8,
         bottom: 8,
-        gap: 2,
+        gap: 3,
+        emphasis: { focus: "self" },
         data: stages.map(([name, value], index) => ({
           name,
           value,
@@ -762,12 +901,18 @@ interface WaterfallOptions {
   tooltip?: boolean;
 }
 
+/** Fixed colours: a palette need not have one that reads as a rise and another that reads as a fall. */
+const riseAndFall = ({ dark }: ResolvedTheme) =>
+  dark ? { rise: "#69cbba", fall: "#ff976f" } : { rise: "#28675e", fall: "#bf452a" };
+
 export function waterfallColors(widget: Widget, theme: ResolvedTheme) {
   const { bars } = (widget.options ?? {}) as WaterfallOptions;
+  const { rise, fall } = riseAndFall(theme);
   return {
-    rise: bars?.riseColor ?? "#2f9e77",
-    fall: bars?.fallColor ?? "#d14343",
-    total: bars?.totalColor ?? theme.palette[0] ?? "#3b6fd8",
+    rise: bars?.riseColor ?? rise,
+    fall: bars?.fallColor ?? fall,
+    // Neutral: the first colour of the default palette is the one of a fall.
+    total: bars?.totalColor ?? theme.mutedText,
   };
 }
 
@@ -875,9 +1020,11 @@ export function waterfallOption(
     });
   /** The part of every bar on one side of zero. */
   const part = (below: boolean) => ({
+    id: below ? "below" : "above",
     type: "bar",
     stack: "total",
-    barMaxWidth: 80,
+    barMaxWidth: 64,
+    animationDelay: barMotion,
     tooltip: { show: false },
     data: bars.map(({ from, to, empty, channels, itemStyle }) => {
       const [low, high] = [Math.min(from, to), Math.max(from, to)];
@@ -903,10 +1050,7 @@ export function waterfallOption(
     ...base(theme),
     grid: gridOption(false, "top"),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      confine: true,
+      ...tooltip(theme, options.tooltip, "axis", true),
       // ECharts passes a missing value as NaN, and asks for the bar as a whole, as an empty list.
       valueFormatter: (v: unknown) =>
         Array.isArray(v) ? "" : formatNumber(Number.isNaN(v) ? null : v, options.yAxis?.format),
@@ -920,10 +1064,11 @@ export function waterfallOption(
     yAxis: axisOption({ type: "value" }, options.yAxis, true, theme),
     series: [
       {
+        id: "base",
         name: value?.title ?? value?.field,
         type: "bar",
         stack: "total",
-        barMaxWidth: 80,
+        barMaxWidth: 64,
         silent: true,
         itemStyle: { color: "transparent" },
         dimensions: ["step", "start", "Change", "Running total"],
@@ -1018,7 +1163,7 @@ export function boxPlotOption(
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as BoxPlotOptions;
   const all = boxes(widget, frame, theme.labels);
-  const color = options.color ?? theme.palette[0] ?? "#3b6fd8";
+  const color = options.color ?? theme.palette[0] ?? "#bf452a";
   const fill = scaleColor(0.15, { min: theme.surface, max: color }, { min: 0, max: 1 }) ?? color;
   const format = (v: number) => formatNumber(v, options.yAxis?.format);
   let min = Number.POSITIVE_INFINITY;
@@ -1045,10 +1190,7 @@ export function boxPlotOption(
     ...base(theme),
     grid: gridOption(false, "top"),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      confine: true,
+      ...tooltip(theme, options.tooltip, "axis", true),
       // ECharts also asks for the box as a whole, as an empty list. Counts come as text.
       valueFormatter: (v: unknown) =>
         typeof v === "number" && !Number.isNaN(v) ? format(v) : typeof v === "string" ? v : "",
@@ -1062,6 +1204,7 @@ export function boxPlotOption(
     yAxis: axisOption({ type: "value", scale: true }, options.yAxis, true, theme),
     series: [
       {
+        id: "boxes",
         name: value?.title ?? value?.field,
         type: "boxplot",
         itemStyle: { color: fill, borderColor: color, borderWidth: 1.5 },
@@ -1092,6 +1235,7 @@ export function boxPlotOption(
         }),
       },
       {
+        id: "outliers",
         type: "scatter",
         symbolSize: 5,
         tooltip: { show: false },
@@ -1312,13 +1456,12 @@ export function treemapOption(
   return {
     ...base(theme),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "item",
-      confine: true,
+      ...tooltip(theme, options.tooltip),
       valueFormatter: (value: unknown) => formatNumber(value, options.format),
     },
     series: [
       {
+        id: "parts",
         type: "treemap",
         // Names the root, whose total shows when hovering the gaps between rectangles.
         name: measure?.title ?? measure?.field,
@@ -1334,7 +1477,7 @@ export function treemapOption(
         ),
         label: { show: options.labels?.show ?? true },
         upperLabel: { show: levels.length > 1, color: theme.text, height: 22 },
-        itemStyle: { borderColor: theme.surface, gapWidth: 2 },
+        itemStyle: { borderColor: theme.surface, gapWidth: 3, borderRadius: 3 },
         // The root gets no header.
         levels: [{ upperLabel: { show: false } }],
       },
@@ -1398,13 +1541,12 @@ export function sunburstOption(
   return {
     ...base(theme),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "item",
-      confine: true,
+      ...tooltip(theme, options.tooltip),
       valueFormatter: (value: unknown) => formatNumber(value, options.format),
     },
     series: [
       {
+        id: "parts",
         type: "sunburst",
         // Names the centre, whose total shows when hovering it.
         name: measure?.title ?? measure?.field,
@@ -1420,7 +1562,7 @@ export function sunburstOption(
           width: Math.max(0, ring - 4),
           overflow: "truncate",
         },
-        itemStyle: { borderColor: theme.surface, borderWidth: 1 },
+        itemStyle: { borderColor: theme.surface, borderWidth: 1.5, borderRadius: 3 },
         // The centre, there once a part is zoomed in on: a click on it goes back.
         levels: [
           {
@@ -1553,13 +1695,12 @@ export function sankeyOption(
   return {
     ...base(theme),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "item",
-      confine: true,
+      ...tooltip(theme, options.tooltip),
       valueFormatter: (value: unknown) => formatNumber(value, options.format),
     },
     series: [
       {
+        id: "flows",
         type: "sankey",
         left: 4,
         right: 4,
@@ -1606,10 +1747,10 @@ export function sankeyOption(
           textBorderColor: theme.surface,
           textBorderWidth: 2,
         },
-        emphasis: { label: { show } },
+        emphasis: { focus: "adjacency", label: { show } },
         labelLayout: { hideOverlap: true },
         lineStyle: { color: "source", opacity: 0.35 },
-        itemStyle: { borderWidth: 0 },
+        itemStyle: { borderWidth: 0, borderRadius: 3 },
       },
     ],
   };
@@ -1623,7 +1764,7 @@ interface ColorScaleOptions {
 
 /** Colour per value, between the two ends of a scale, and the legend that explains it. */
 function colorLegend(values: number[], options: ColorScaleOptions, theme: ResolvedTheme) {
-  const main = theme.palette[0] ?? "#3b6fd8";
+  const main = theme.palette[0] ?? "#bf452a";
   const scale = options.colorScale ?? {
     min: scaleColor(0.1, { min: theme.surface, max: main }, { min: 0, max: 1 }) ?? main,
     max: main,
@@ -1725,9 +1866,7 @@ export function heatmapOption(
     ...base(theme),
     grid: gridOption(visualMap.show, options.legend?.position ?? "top"),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "item",
-      confine: true,
+      ...tooltip(theme, options.tooltip),
       valueFormatter: (value: unknown) => formatNumber(value, options.format),
     },
     visualMap: { ...visualMap, dimension: 2 },
@@ -1735,6 +1874,7 @@ export function heatmapOption(
     yAxis: axisOption({ ...axis, data: rows, inverse: true }, options.yAxis, false, theme),
     series: [
       {
+        id: "cells",
         type: "heatmap",
         encode: { x: 0, y: 1, value: 2, tooltip: 2 },
         data: cells.map(({ row, column, x, y, value }) => {
@@ -1753,7 +1893,13 @@ export function heatmapOption(
             label: { color: textOn(fill) },
           };
         }),
-        itemStyle: { borderColor: theme.surface, borderWidth: 1 },
+        // Narrow cells have no room for a wider gap.
+        itemStyle: {
+          borderColor: theme.surface,
+          ...(columns.length > 40
+            ? { borderWidth: 1, borderRadius: 0 }
+            : { borderWidth: 2, borderRadius: 4 }),
+        },
         label: {
           show: options.dataLabels?.show ?? false,
           formatter: (p: { value: unknown[] }) =>
@@ -1771,9 +1917,10 @@ interface CandlestickOptions {
   tooltip?: boolean;
 }
 
-export function candleColors(widget: Widget) {
+export function candleColors(widget: Widget, theme: ResolvedTheme) {
   const { candles } = (widget.options ?? {}) as CandlestickOptions;
-  return { rise: candles?.riseColor ?? "#2f9e77", fall: candles?.fallColor ?? "#d14343" };
+  const { rise, fall } = riseAndFall(theme);
+  return { rise: candles?.riseColor ?? rise, fall: candles?.fallColor ?? fall };
 }
 
 /** Rows that make a candle, in the order of their dates, and why the others do not. */
@@ -1822,7 +1969,7 @@ export function candlestickOption(
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as CandlestickOptions;
   const { candles } = readCandles(widget, frame);
-  const { rise, fall } = candleColors(widget);
+  const { rise, fall } = candleColors(widget, theme);
   const dateText = dateFormatter();
   const title = (channel: string) =>
     widget.encoding?.[channel]?.title ?? widget.encoding?.[channel]?.field ?? channel;
@@ -1830,9 +1977,7 @@ export function candlestickOption(
     ...base(theme),
     grid: gridOption(false, "top"),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "axis",
-      confine: true,
+      ...tooltip(theme, options.tooltip, "axis"),
       // ECharts also asks for the candle as a whole, as an empty list.
       valueFormatter: (v: unknown) =>
         Array.isArray(v) ? "" : formatNumber(v, options.yAxis?.format),
@@ -1847,6 +1992,7 @@ export function candlestickOption(
     yAxis: axisOption({ type: "value", scale: true }, options.yAxis, true, theme),
     series: [
       {
+        id: "candles",
         type: "candlestick",
         dimensions: ["date", title("open"), title("close"), title("low"), title("high")],
         barMaxWidth: 24,
@@ -1931,11 +2077,9 @@ export function regionMapOption(
     decal: { color: line, dashArrayX: [1, 0], dashArrayY: [1, 3], rotation: -0.785 },
   };
   return {
-    ...base(theme),
+    ...mapBase(theme),
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "item",
-      confine: true,
+      ...tooltip(theme, options.tooltip),
       // ECharts passes a missing value as NaN.
       valueFormatter: (value: unknown) =>
         Number.isNaN(value) ? "No data" : formatNumber(value, options.format),
@@ -2070,13 +2214,11 @@ export function pinMapOption(
   );
   const position = options.legend?.position ?? "top";
   return {
-    ...base(theme),
+    ...mapBase(theme),
     // Zoomed in, the map runs under the legend.
     legend: { ...legend, backgroundColor: theme.surface },
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "item",
-      confine: true,
+      ...tooltip(theme, options.tooltip),
       // ECharts passes a missing value as NaN.
       valueFormatter: (value: unknown) =>
         formatNumber(Number.isNaN(value) ? null : value, options.format),
@@ -2116,6 +2258,9 @@ export function pinMapOption(
   };
 }
 
+/** Maps do not move by themselves: zooming and dragging would trail behind the pointer. */
+const mapBase = (theme: ResolvedTheme) => ({ ...base(theme), animation: false });
+
 /** Place of a map in its widget, as large as fits beside the legend. */
 function mapBox(legendShown: boolean, position: string) {
   const beside = position === "left" || position === "right";
@@ -2124,7 +2269,7 @@ function mapBox(legendShown: boolean, position: string) {
     right: 0,
     top: 0,
     bottom: 0,
-    ...(legendShown ? { [position]: beside ? 64 : 24 } : {}),
+    ...(legendShown ? { [position]: beside ? 64 : 28 } : {}),
     preserveAspect: "contain",
   };
 }
@@ -2207,9 +2352,7 @@ export function radarOption(
     ...base(theme),
     legend,
     tooltip: {
-      show: options.tooltip ?? true,
-      trigger: "item",
-      confine: true,
+      ...tooltip(theme, options.tooltip),
       // ECharts passes a missing value as NaN.
       valueFormatter: (value: unknown) =>
         formatNumber(Number.isNaN(value) ? null : value, options.format),
@@ -2230,8 +2373,11 @@ export function radarOption(
     },
     series: [
       {
+        id: "shapes",
         type: "radar",
-        symbolSize: 5,
+        symbol: "circle",
+        symbolSize: 6,
+        emphasis: { focus: "self" },
         // Larger shapes first, so they do not cover smaller ones from the pointer.
         data: shapes
           .map((s, index) => ({ ...s, color: seriesColor(s.name, index, options, theme) }))
@@ -2243,7 +2389,7 @@ export function radarOption(
               value: values,
               channels: { series: name },
               itemStyle: { color, opacity },
-              lineStyle: { color, width: 2, opacity },
+              lineStyle: { color, width: 2.4, opacity },
               ...(options.fill === false ? {} : { areaStyle: { color, opacity: 0.15 * opacity } }),
             };
           }),
@@ -2287,10 +2433,12 @@ export function gaugeOption(
     matchColorRule(value, options.conditionalColors) ??
     options.color ??
     theme.palette[0] ??
-    "#3b6fd8";
-  const track = theme.dark ? "#2a2f37" : "#e6e9ef";
+    "#bf452a";
+  const track = theme.dark ? "#394a44" : "#e8e8e0";
+  const formatted = formatNumber(value, options.format);
   const series: Record<string, unknown>[] = [
     {
+      id: "value",
       type: "gauge",
       min,
       max,
@@ -2298,8 +2446,8 @@ export function gaugeOption(
       endAngle: -20,
       radius: "95%",
       center: ["50%", "60%"],
-      progress: { show: true, width: 14, itemStyle: { color: colour } },
-      axisLine: { lineStyle: { width: 14, color: [[1, track]] } },
+      progress: { show: true, roundCap: true, width: 15, itemStyle: { color: colour } },
+      axisLine: { roundCap: true, lineStyle: { width: 15, color: [[1, track]] } },
       pointer: { show: false },
       axisTick: { show: false },
       splitLine: { show: false },
@@ -2309,17 +2457,23 @@ export function gaugeOption(
       detail: {
         valueAnimation: false,
         offsetCenter: [0, "0%"],
-        fontSize: 26,
+        fontSize: Math.min(29, Math.max(13, Math.floor(260 / formatted.length))),
         fontWeight: 600,
         color: theme.text,
-        formatter: () => formatNumber(value, options.format),
+        formatter: () => formatted,
       },
-      data: [{ value: numeric }],
+      data: [
+        {
+          value: numeric,
+          name: widget.encoding?.value?.title ?? widget.encoding?.value?.field ?? "Value",
+        },
+      ],
     },
   ];
   if (options.target !== undefined) {
     // The target is drawn as a thin pointer on an invisible second dial.
     series.push({
+      id: "target",
       type: "gauge",
       min,
       max,
@@ -2341,8 +2495,12 @@ export function gaugeOption(
         offsetCenter: [0, "-78%"],
         itemStyle: { color: theme.text },
       },
-      data: [{ value: options.target }],
+      data: [{ value: options.target, name: "Target" }],
     });
   }
-  return { ...base(theme), series };
+  return {
+    ...base(theme),
+    tooltip: { ...tooltip(theme), valueFormatter: (v: unknown) => formatNumber(v, options.format) },
+    series,
+  };
 }

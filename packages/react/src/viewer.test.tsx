@@ -170,7 +170,8 @@ describe("DashboardViewer", () => {
     // ECharts is imported on first use and draws after the data arrives: wait for the SVG itself.
     // A cold import (module transform on a slow CI runner) can take seconds.
     await waitFor(
-      () => expect(container.querySelector('[data-widget-id="trend"] svg')).toBeTruthy(),
+      () =>
+        expect(container.querySelector('[data-widget-id="trend"] .tauler-chart svg')).toBeTruthy(),
       { timeout: 10_000 },
     );
   }, 15_000);

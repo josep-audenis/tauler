@@ -54,6 +54,53 @@ describe("new widget types", () => {
   });
 });
 
+describe("visual defaults", () => {
+  const encoding = { x: { field: "day" }, y: { field: "revenue" } };
+  it("uses animated defaults while preserving explicit document formatting", () => {
+    const widget = { type: "line-chart", encoding };
+    expect(cartesianOption("line", widget, frame, light)).toMatchObject({
+      animation: true,
+      tooltip: { confine: true },
+      series: [{ showSymbol: true, emphasis: { focus: "series" } }],
+    });
+    expect(
+      cartesianOption(
+        "area",
+        {
+          ...widget,
+          options: {
+            line: { smooth: false, opacity: 0, markers: "never" },
+            tooltip: false,
+            seriesColors: { revenue: "#123456" },
+          },
+        },
+        frame,
+        light,
+      ),
+    ).toMatchObject({
+      tooltip: { show: false },
+      series: [
+        {
+          smooth: false,
+          showSymbol: false,
+          areaStyle: { opacity: 0 },
+          lineStyle: { color: "#123456" },
+        },
+      ],
+    });
+    expect(
+      cartesianOption(
+        "bar",
+        { type: "bar-chart", encoding, options: { bars: { radius: 0 } } },
+        frame,
+        light,
+      ),
+    ).toMatchObject({
+      series: [{ itemStyle: { borderRadius: 0 } }],
+    });
+  });
+});
+
 describe("area and combo charts", () => {
   it("fills areas by default and stacks on request", () => {
     const option = cartesianOption(

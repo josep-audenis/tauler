@@ -1,10 +1,31 @@
-# Getting started
+# Getting *started*
+
+Tauler stores a dashboard as a JSON document. You can build it in Studio, render it in React,
+and edit it from code or an AI agent using the same commands.
+
+## Try it in your browser
+
+<QuickStart />
+
+In the demo, choose **Edit dashboard** to change a chart, then **Export JSON** to keep
+your version. Resetting or reloading clears your edits. Studio saves your work separately
+in this browser. To connect a database, use the [gateway](./gateway#tauler-studio).
+
+In Studio, choose **Import a file** or **Use sample**, then pick a chart on the canvas.
+Select a dataset to preview its rows and add transforms. Select a chart to change its
+fields under **Data** or customize its appearance under **Format**. On a small screen,
+switch between **Visuals**, **Canvas** and **Settings** to reach those controls.
+
+## Install
 
 Install the packages you need from npm (Node ≥ 20.19):
 
 ```sh
-npm install @tauler/core @tauler/data @tauler/react   # viewer in a React app
-npm install -g @tauler/cli                            # the tauler command
+# Embed a dashboard in React
+npm install @tauler/core @tauler/data @tauler/react
+
+# Work from the command line
+npm install -g @tauler/cli
 ```
 
 Or run everything from source, with pnpm 10:
@@ -18,14 +39,7 @@ pnpm example    # SDK + viewer example
 pnpm check      # lint + typecheck + test + build
 ```
 
-Or try Tauler Studio in the browser without installing anything: the
-<a href="/playground/" target="_self">playground</a> keeps your files in the browser
-(IndexedDB) and never uploads them. To use databases, connect it to a
-[gateway](./gateway#tauler-studio).
-
-In Studio, open a dataset to see its rows and build its transforms step by step (filter, sort,
-calculated fields, group and summarise, join…), and drag fields from the dataset's field list
-onto a visual's wells.
+Tauler is in early development. APIs may change between minor versions.
 
 ## The packages
 

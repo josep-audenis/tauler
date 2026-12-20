@@ -1,4 +1,4 @@
-# Gateway
+# *Gateway*
 
 Browsers must never see database credentials. The gateway runs datasets on the server, from
 connections its operator configured, and serves the results over HTTP. Viewers and editors use
