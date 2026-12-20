@@ -29,5 +29,17 @@ Status: Accepted (2026-12-14)
 | echarts 6    | Apache-2.0 | Mature charting, tree-shakable, SVG/canvas                  |
 | react (peer) | MIT        | Viewer components                                           |
 
+## Bundled data
+
+| Data                                                              | License       | Why                                |
+| ----------------------------------------------------------------- | ------------- | ---------------------------------- |
+| Natural Earth 5.1.2, 1:50m countries, in `@tauler/react`'s `dist` | Public domain | Default borders of the map widgets |
+
+`packages/react/scripts/build-world-map.mjs` makes `src/worldMapData.ts` from the source, pinned by
+version and hash. It simplifies the borders with mapshaper (MPL-2.0), a tool run by hand and not
+shipped, and adds codes and aliases per country. Chosen over the `world-atlas` npm package, which has
+the same borders without ISO letter codes, and at 1:110m lacks small countries such as Singapore and
+Malta. The map loads on demand, apart from the charts; hosts replace it with `mapRenderers()`.
+
 Deferred until needed: DuckDB, Apache Arrow, Fastify, Commander, MCP SDK, react-grid-layout,
 Zustand (engine subscriptions + `useSyncExternalStore` cover current needs).

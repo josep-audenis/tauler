@@ -3,34 +3,68 @@ import {
   type ColorScale,
   isUnset,
   type JsonValue,
+  MAX_BINS,
   matchColorRule,
   type NumberFormat,
   scaleColor,
   type VariableValues,
   type Widget,
 } from "@tauler/core";
-import { aggregateValues, type DataFrame } from "@tauler/data";
+import { aggregateValues, BinWidthError, type DataFrame } from "@tauler/data";
 import {
   type ComponentType,
   type CSSProperties,
   lazy,
+  type ReactNode,
   Suspense,
+  useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import {
+  boxPlotOption,
   type ChartSelection,
+  type ChartSize,
+  candleColors,
+  candlesAreThin,
+  candlestickOption,
   cartesianOption,
   comboOption,
+  drawnFlows,
+  funnelOption,
   gaugeOption,
+  heatmapOption,
+  histogramOption,
+  histogramRanges,
+  locatePins,
+  MAX_DRAWN,
+  matchRegions,
   pieOption,
+  pinMapOption,
+  radarOption,
+  readCandles,
+  readFlows,
+  readParts,
+  regionMapOption,
+  rowsWithoutNumber,
+  sankeyOption,
   scatterOption,
+  slices,
+  sunburstOption,
+  treemapOption,
+  waterfallColors,
+  waterfallOption,
 } from "./chartOptions.js";
 import { type ChartClick, EChart } from "./EChart.js";
 import { formatNumber, type ResolvedTheme, textOn, type ValueLabels, valueText } from "./format.js";
 import { KpiTrend } from "./KpiTrend.js";
+import { MapView } from "./MapView.js";
+import { builtinMaps, type LoadedMap, loadMap, type MapSources } from "./maps.js";
+import { useRowWindow } from "./rowWindow.js";
+import { TimelineView } from "./TimelineView.js";
+import { buildTimeline } from "./timeline.js";
+import { Problem } from "./widgetFrame.js";
 
 export interface WidgetRendererProps {
   id: string;
@@ -81,8 +115,15 @@ function chartClick(
   const field = click ? widget.encoding?.[click.channel]?.field : undefined;
   if (!click || !field || !frame || !setVariable) return undefined;
   return (point) => {
-    const text =
-      click.channel === "series"
+    const data = point.data as
+      | { channels?: Record<string, string>; children?: unknown }
+      | undefined;
+    const channels = data?.channels;
+    // The gaps of a treemap belong to its root, which is no category.
+    if (!channels && data?.children) return;
+    const text = channels
+      ? channels[click.channel]
+      : click.channel === "series"
         ? point.seriesName
         : (point.name ?? (Array.isArray(point.value) ? String(point.value[0]) : undefined));
     if (text === undefined) return;
@@ -104,6 +145,7 @@ type OptionBuilder = (
   frame: DataFrame,
   theme: ResolvedTheme,
   selection?: ChartSelection,
+  size?: ChartSize,
 ) => Record<string, unknown>;
 
 /** What the chart's click interaction currently selects, for dimming the rest. */
@@ -121,32 +163,513 @@ function chartSelection(
   return { channel: click.channel, isSelected: (text) => texts.has(text) };
 }
 
-function chartRenderer(build: OptionBuilder): WidgetRenderer {
+/** The size of the element that gets the returned ref, once it is on the page. */
+function useSize() {
+  const [element, ref] = useState<HTMLElement | null>(null);
+  const [size, setSize] = useState<ChartSize>();
+  useLayoutEffect(() => {
+    if (!element) return;
+    const update = () => {
+      const { clientWidth: width, clientHeight: height } = element;
+      // The observer also reports the first size, which is known by then.
+      setSize((s) => (s?.width === width && s.height === height ? s : { width, height }));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [ref, size] as const;
+}
+
+/** Says what a chart leaves out because there is too much to draw, if anything. */
+type LimitNote = (widget: Widget, frame: DataFrame, labels: ValueLabels) => string | undefined;
+
+const tooMany = (what: string, count: number, drawn = "the first", rest = "") =>
+  count > MAX_DRAWN
+    ? `Too many ${what} to draw: these are ${drawn} ${MAX_DRAWN} of ${count}${rest}`
+    : undefined;
+
+/** For charts that draw the first values of a channel, as their labels. */
+const firstOf =
+  (channel: string, what: string): LimitNote =>
+  (widget, frame, labels) => {
+    const field = widget.encoding?.[channel]?.field;
+    const values = field === undefined ? [] : (frame.columns[field] ?? []);
+    return tooMany(what, new Set(values.map((v) => valueText(v, labels))).size);
+  };
+
+function chartRenderer(
+  build: OptionBuilder,
+  limit?: LimitNote,
+): ComponentType<WidgetRendererProps & { size?: ChartSize | undefined }> {
   // biome-ignore lint/correctness/noComponentHookFactories: called once per chart type at module load, never during render.
   return function ChartRenderer(props) {
-    const { widget, frame, theme, variables } = props;
+    const { widget, frame, theme, variables, size } = props;
     const target = widget.interactions?.click?.variable;
     const current = target === undefined ? undefined : variables?.[target];
     const option = useMemo(
       () =>
-        frame ? build(widget, frame, theme, chartSelection(widget, current, theme.labels)) : {},
-      [widget, frame, theme, current],
+        frame
+          ? build(widget, frame, theme, chartSelection(widget, current, theme.labels), size)
+          : {},
+      [widget, frame, theme, current, size],
+    );
+    const note = useMemo(
+      () => frame && limit?.(widget, frame, theme.labels),
+      [widget, frame, theme.labels],
     );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
     const multiple = Array.isArray(current);
+    const chart = (
+      <EChart
+        option={option}
+        dark={theme.dark}
+        source={widget}
+        onClick={chartClick(props, multiple)}
+      />
+    );
+    if (!note) return chart;
     return (
-      <EChart option={option} dark={theme.dark} mergeSeries onClick={chartClick(props, multiple)} />
+      <div className="tauler-noted">
+        <div className="tauler-noted-chart">{chart}</div>
+        <div className="tauler-map-notes">
+          <span>{note}</span>
+        </div>
+      </div>
     );
   };
 }
 
-export const LineChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("line", w, f, t, s));
-export const AreaChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("area", w, f, t, s));
-export const BarChartRenderer = chartRenderer((w, f, t, s) => cartesianOption("bar", w, f, t, s));
+const firstSeries = firstOf("series", "series");
+const cartesianRenderer = (kind: "line" | "area" | "bar") =>
+  chartRenderer((w, f, t, s) => cartesianOption(kind, w, f, t, s), firstSeries);
+export const LineChartRenderer = cartesianRenderer("line");
+export const AreaChartRenderer = cartesianRenderer("area");
+export const BarChartRenderer = cartesianRenderer("bar");
 export const ComboChartRenderer = chartRenderer(comboOption);
-export const ScatterChartRenderer = chartRenderer(scatterOption);
-export const PieChartRenderer = chartRenderer(pieOption);
+export const ScatterChartRenderer = chartRenderer(scatterOption, firstSeries);
+export const PieChartRenderer = chartRenderer(pieOption, (widget, frame, labels) =>
+  tooMany("slices", slices(widget, frame, labels).length, "the largest", ", and the others as one"),
+);
+export const FunnelChartRenderer = chartRenderer(funnelOption, firstOf("category", "stages"));
+export const HeatmapRenderer = chartRenderer(heatmapOption);
+export const RadarChartRenderer = chartRenderer(radarOption, firstSeries);
 export const GaugeRenderer = chartRenderer(gaugeOption);
+
+const rowsText = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
+
+/** Under charts that need every row, which a row limit would change without a trace. */
+function TruncatedNote({ frame }: { frame: DataFrame }) {
+  return frame.metadata?.truncated ? (
+    <span>The row limit was reached: this shows only part of the data</span>
+  ) : null;
+}
+
+/** Bars over the number of rows in no range. Clicks do nothing: a range is two values, not one. */
+export const HistogramRenderer: WidgetRenderer = ({ id, widget, frame, theme }) => {
+  const built = useMemo(() => {
+    if (!frame || frame.rowCount === 0) return undefined;
+    try {
+      const read = histogramRanges(widget, frame);
+      return { ...read, option: histogramOption(widget, frame, theme, read) };
+    } catch (error) {
+      if (error instanceof BinWidthError) return error;
+      throw error;
+    }
+  }, [widget, frame, theme]);
+  if (!frame || !built) return <p className="tauler-empty">No data</p>;
+  if (built instanceof BinWidthError)
+    return (
+      <Problem
+        title="Ranges too narrow"
+        issues={[
+          {
+            code: "BIN_WIDTH_TOO_SMALL",
+            message: `Ranges of width ${built.width} are too narrow for these values (at most ${MAX_BINS} ranges). Use a larger width.`,
+            path: `/widgets/${id}/options/width`,
+            severity: "error",
+          },
+        ]}
+      />
+    );
+  return (
+    <div className="tauler-noted">
+      <div className="tauler-noted-chart">
+        {built.ranges.length > 0 ? (
+          <EChart option={built.option} dark={theme.dark} source={widget} />
+        ) : (
+          <p className="tauler-empty">No row has a number to show</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {built.outside > 0 && <span>{rowsText(built.outside)} without a number</span>}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+const BoxPlot = chartRenderer(boxPlotOption);
+const firstBoxes = firstOf("category", "categories");
+
+/** Boxes over what they leave out. */
+export const BoxPlotRenderer: WidgetRenderer = (props) => {
+  const { widget, frame, theme } = props;
+  if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const empty = rowsWithoutNumber(widget, frame);
+  const limit = firstBoxes(widget, frame, theme.labels);
+  return (
+    <div className="tauler-noted">
+      <div className="tauler-noted-chart">
+        {empty < frame.rowCount ? (
+          <BoxPlot {...props} />
+        ) : (
+          <p className="tauler-empty">No row has a number to show</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {limit && <span>{limit}</span>}
+        {empty > 0 && <span>{rowsText(empty)} without a number</span>}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+const Waterfall = chartRenderer(waterfallOption);
+const firstSteps = firstOf("category", "steps");
+
+/** Bars over a key and the number of rows that change nothing because they have no number. */
+export const WaterfallChartRenderer: WidgetRenderer = (props) => {
+  const { widget, frame, theme } = props;
+  if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const empty = rowsWithoutNumber(widget, frame);
+  const { legend, total } = (widget.options ?? {}) as {
+    legend?: { show?: boolean };
+    total?: { show?: boolean };
+  };
+  const limit = firstSteps(widget, frame, theme.labels);
+  const colors = waterfallColors(widget, theme);
+  const stripes = `repeating-linear-gradient(45deg, ${theme.surface} 0 1px, ${colors.total} 1px 4px)`;
+  return (
+    <div className="tauler-noted">
+      <div className="tauler-noted-chart">
+        {empty < frame.rowCount ? (
+          <Waterfall {...props} />
+        ) : (
+          <p className="tauler-empty">No row has a number to show</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {legend?.show !== false && (
+          <>
+            <span className="tauler-key">
+              <i style={{ borderColor: colors.rise }} /> Rise
+            </span>
+            <span className="tauler-key">
+              <i style={{ borderColor: colors.fall, background: colors.fall }} /> Fall
+            </span>
+            {total?.show !== false && (
+              <span className="tauler-key">
+                <i style={{ borderColor: colors.total, background: stripes }} /> Total
+              </span>
+            )}
+          </>
+        )}
+        {limit && <span>{limit}, and the others as one</span>}
+        {empty > 0 && <span>{rowsText(empty)} without a number</span>}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+/** Parts of a total over what is left out of them. Treemaps `fill` every level, and need no size. */
+const partsRenderer = (build: OptionBuilder, fill: boolean): WidgetRenderer => {
+  const Chart = chartRenderer(build);
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per chart type at module load, never during render.
+  return function PartsRenderer(props) {
+    const { widget, frame, theme } = props;
+    const read = useMemo(
+      () => frame && readParts(widget, frame, theme.labels, fill),
+      [widget, frame, theme.labels],
+    );
+    const [chart, size] = useSize();
+    if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+    const limit = tooMany("parts", read.count, "the largest", ", and the others together");
+    return (
+      <div className="tauler-noted">
+        <div ref={chart} className="tauler-noted-chart">
+          {read.count > 0 ? (
+            <Chart {...props} size={fill ? undefined : size} />
+          ) : (
+            <p className="tauler-empty">No part has a total above zero</p>
+          )}
+        </div>
+        <div className="tauler-map-notes">
+          {limit && <span>{limit}</span>}
+          {read.unnumbered > 0 && <span>{rowsText(read.unnumbered)} without a number</span>}
+          {read.without > 0 && (
+            <span>
+              {read.without} {read.without === 1 ? "part" : "parts"} with a total of zero or less
+            </span>
+          )}
+          <TruncatedNote frame={frame} />
+        </div>
+      </div>
+    );
+  };
+};
+
+export const TreemapRenderer = partsRenderer(treemapOption, true);
+export const SunburstRenderer = partsRenderer(sunburstOption, false);
+
+const Sankey = chartRenderer(sankeyOption);
+
+/** Places of a loop named before "…". */
+const LOOP_SHOWN = 6;
+
+/** Flows over what they leave out, or the loop that cannot be drawn. */
+export const SankeyRenderer: WidgetRenderer = (props) => {
+  const { id, widget, frame, theme } = props;
+  const read = useMemo(
+    () => frame && readFlows(widget, frame, theme.labels),
+    [widget, frame, theme.labels],
+  );
+  const [chart, size] = useSize();
+  if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const { flows, loop } = read;
+  if (loop) {
+    const named =
+      loop.length > LOOP_SHOWN ? [...loop.slice(0, LOOP_SHOWN - 1), "…", loop.at(-1)] : loop;
+    return (
+      <Problem
+        title="Flows go in a circle"
+        issues={[
+          {
+            code: "CIRCULAR_FLOW",
+            message: `A sankey diagram cannot draw flows that come back to where they started: ${named.join(" → ")}. Filter one of them out, or give the place a different name in each step.`,
+            path: `/widgets/${id}/encoding`,
+            severity: "error",
+          },
+        ]}
+      />
+    );
+  }
+  const drawn = drawnFlows(flows).length;
+  return (
+    <div className="tauler-noted">
+      <div ref={chart} className="tauler-noted-chart">
+        {drawn > 0 ? (
+          <Sankey {...props} size={size} />
+        ) : (
+          <p className="tauler-empty">No flow has a total above zero</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {drawn < flows.length && (
+          <span>
+            Too many flows to draw: these are the {drawn} largest of {flows.length}
+          </span>
+        )}
+        {read.unnumbered > 0 && <span>{rowsText(read.unnumbered)} without a number</span>}
+        {read.still > 0 && <span>{rowsText(read.still)} from a place to itself</span>}
+        {read.without > 0 && (
+          <span>
+            {read.without} {read.without === 1 ? "flow" : "flows"} with a total of zero or less
+          </span>
+        )}
+        <TruncatedNote frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+const Candles = chartRenderer((w, f, t, s) => candlestickOption(w, f, t, s));
+const ThinCandles = chartRenderer((w, f, t, s) => candlestickOption(w, f, t, s, true));
+
+/** Candles over a key and the number of rows that are none. */
+export const CandlestickChartRenderer: WidgetRenderer = (props) => {
+  const { widget, frame, theme } = props;
+  const read = useMemo(() => frame && readCandles(widget, frame), [widget, frame]);
+  const [element, size] = useSize();
+  if (!frame || !read || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const { legend } = (widget.options ?? {}) as { legend?: { show?: boolean } };
+  const { rise, fall } = candleColors(widget, theme);
+  const thin = candlesAreThin(read.candles.length, size?.width ?? 0);
+  const Chart = thin ? ThinCandles : Candles;
+  return (
+    <div ref={element} className="tauler-noted">
+      <div className="tauler-noted-chart">
+        {read.candles.length > 0 ? (
+          <Chart {...props} />
+        ) : (
+          <p className="tauler-empty">No row has a date and four prices to show</p>
+        )}
+      </div>
+      <div className="tauler-map-notes">
+        {thin && <span>Too many candles for this width to show which rise and which fall</span>}
+        {!thin && legend?.show !== false && (
+          <>
+            <span className="tauler-key">
+              <i style={{ borderColor: rise }} /> Rise
+            </span>
+            <span className="tauler-key">
+              <i style={{ borderColor: fall, background: fall }} /> Fall
+            </span>
+          </>
+        )}
+        {read.undated > 0 && <span>{rowsText(read.undated)} without a date that can be read</span>}
+        {read.incomplete > 0 && <span>{rowsText(read.incomplete)} without all four prices</span>}
+        {read.inconsistent > 0 && (
+          <span>{rowsText(read.inconsistent)} with prices outside the lowest and highest</span>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/** Load the map a widget names: undefined while loading, an Error when it cannot be shown. */
+function useMap(maps: MapSources, name: string): LoadedMap | Error | undefined {
+  // hasOwn: a document may name a map "constructor".
+  const source = Object.hasOwn(maps, name) ? maps[name] : undefined;
+  const [state, setState] = useState<{ source: typeof source; map: LoadedMap | Error }>();
+  useEffect(() => {
+    if (!source) return;
+    let cancelled = false;
+    loadMap(source).then(
+      (map) => cancelled || setState({ source, map }),
+      (e) => cancelled || setState({ source, map: e instanceof Error ? e : new Error(String(e)) }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [source]);
+  if (!source)
+    return new Error(`There is no map "${name}". Available: ${Object.keys(maps).join(", ")}.`);
+  return state?.source === source ? state.map : undefined;
+}
+
+/** Locations listed under a map before "N more". */
+const UNMATCHED_SHOWN = 50;
+
+type MapBuilder = (
+  widget: Widget,
+  frame: DataFrame,
+  theme: ResolvedTheme,
+  map: LoadedMap,
+  selection?: ChartSelection,
+) => { option: Record<string, unknown>; notes: ReactNode };
+
+const regionMap: MapBuilder = (widget, frame, theme, map, selection) => {
+  const { legend } = (widget.options ?? {}) as { legend?: { show?: boolean } };
+  const unmatched = [
+    ...new Set(
+      matchRegions(widget, frame, map).unmatched.map((v) =>
+        valueText(v === "" ? null : v, theme.labels),
+      ),
+    ),
+  ];
+  return {
+    option: regionMapOption(widget, frame, theme, map, selection),
+    notes: (
+      <>
+        {legend?.show !== false && <span className="tauler-map-nodata">No data</span>}
+        {unmatched.length > 0 && (
+          <details>
+            <summary>{unmatched.length} not on the map</summary>
+            <ul>
+              {unmatched.slice(0, UNMATCHED_SHOWN).map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+              {unmatched.length > UNMATCHED_SHOWN && (
+                <li>{unmatched.length - UNMATCHED_SHOWN} more</li>
+              )}
+            </ul>
+          </details>
+        )}
+      </>
+    ),
+  };
+};
+
+const firstGroups = firstOf("series", "groups");
+
+const pinMap: MapBuilder = (widget, frame, theme, map, selection) => {
+  const { invalid, outside } = locatePins(widget, frame, map);
+  const limit = firstGroups(widget, frame, theme.labels);
+  return {
+    option: pinMapOption(widget, frame, theme, map, selection),
+    notes: (
+      <>
+        {limit && <span>{limit}</span>}
+        {invalid > 0 && <span>{rowsText(invalid)} without valid coordinates</span>}
+        {outside > 0 && <span>{rowsText(outside)} outside the map</span>}
+      </>
+    ),
+  };
+};
+
+function mapRenderer(build: MapBuilder, maps: MapSources): WidgetRenderer {
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per set of maps, never during render.
+  return function MapRenderer(props) {
+    const { id, widget, frame, theme, variables } = props;
+    const { map: name } = (widget.options ?? {}) as { map?: string };
+    const map = useMap(maps, name ?? "world");
+    const target = widget.interactions?.click?.variable;
+    const current = target === undefined ? undefined : variables?.[target];
+    const built = useMemo(
+      () =>
+        frame && map && !(map instanceof Error)
+          ? build(widget, frame, theme, map, chartSelection(widget, current, theme.labels))
+          : undefined,
+      [widget, frame, theme, map, current],
+    );
+    if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+    if (map instanceof Error)
+      return (
+        <Problem
+          title="Map unavailable"
+          issues={[
+            {
+              code: "MAP_UNAVAILABLE",
+              message: map.message,
+              path: `/widgets/${id}${name ? "/options/map" : ""}`,
+              severity: "error",
+            },
+          ]}
+        />
+      );
+    if (!map || !built)
+      return (
+        <div className="tauler-loading" aria-busy="true">
+          Loading…
+        </div>
+      );
+    const click = chartClick(props, Array.isArray(current));
+    return (
+      <MapView
+        // Another map starts unzoomed.
+        key={map.id}
+        {...built}
+        widget={widget}
+        map={map}
+        dark={theme.dark}
+        // Regions without data have no value to set.
+        onClick={click && ((p) => (p.data as { channels?: unknown })?.channels && click(p))}
+      />
+    );
+  };
+}
+
+/**
+ * Renderers of the map widgets for these maps. To add maps or replace the built-in one, spread
+ * them over `builtinRenderers`. Call it once, outside components: each call makes new renderers.
+ */
+export function mapRenderers(maps: MapSources = builtinMaps): WidgetRenderers {
+  return { "region-map": mapRenderer(regionMap, maps), "pin-map": mapRenderer(pinMap, maps) };
+}
 
 interface KpiOptions {
   aggregate?: Parameters<typeof aggregateValues>[1];
@@ -294,42 +817,6 @@ export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
 
 /** Rows rendered before "N more". shortcut: no virtualization; add it when tables need thousands of rows. */
 export const TABLE_DEFAULT_MAX_ROWS = 200;
-/** Tables with more rows than this render only the rows in view (plus OVERSCAN either side). */
-export const TABLE_VIRTUAL_FROM = 100;
-const OVERSCAN = 10;
-
-/**
- * Which rows of a scrolling table to render. Row height is measured from a rendered row, so
- * density and font size need no configuration; until measured it is estimated.
- */
-function useRowWindow(count: number) {
-  const ref = useRef<HTMLDivElement>(null);
-  const virtual = count > TABLE_VIRTUAL_FROM;
-  const [view, setView] = useState({ top: 0, height: 600, row: 28 });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!virtual || !el) return;
-    const update = () => {
-      const row = el.querySelector<HTMLElement>("tbody tr[aria-rowindex]")?.offsetHeight;
-      setView((v) => {
-        const next = { top: el.scrollTop, height: el.clientHeight || v.height, row: row || v.row };
-        return next.top === v.top && next.height === v.height && next.row === v.row ? v : next;
-      });
-    };
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => {
-      el.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [virtual]);
-  if (!virtual) return { ref, virtual, start: 0, end: count, before: 0, after: 0 };
-  const start = Math.max(0, Math.floor(view.top / view.row) - OVERSCAN);
-  const end = Math.min(count, Math.ceil((view.top + view.height) / view.row) + OVERSCAN);
-  return { ref, virtual, start, end, before: start * view.row, after: (count - end) * view.row };
-}
 
 interface TableOptions {
   columns?: string[];
@@ -346,8 +833,6 @@ interface TableOptions {
   conditionalColors?: Record<string, ColorRule[]>;
   colorScales?: Record<string, ColorScale>;
 }
-
-export { textOn };
 
 function numericRange(values: readonly unknown[] | undefined) {
   let min = Number.POSITIVE_INFINITY;
@@ -559,6 +1044,37 @@ export const TableRenderer = ({
       </table>
       {frame.rowCount > shown && <p className="tauler-more">{frame.rowCount - shown} more rows</p>}
     </div>
+  );
+};
+
+/** One bar per row between two dates. The document's order is kept: sort the dataset to change it. */
+export const TimelineRenderer: WidgetRenderer = (props) => {
+  const { widget, frame, theme, variables, setVariable } = props;
+  // The start of today: everything left of it has ended.
+  const today = new Date().setHours(0, 0, 0, 0);
+  const timeline = useMemo(
+    () => frame && buildTimeline(widget, frame, theme, today),
+    [widget, frame, theme, today],
+  );
+  if (!frame || !timeline || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
+  const click = widget.interactions?.click;
+  const column = click && frame.columns[widget.encoding?.[click.channel]?.field ?? ""];
+  const current = click ? variables?.[click.variable] : undefined;
+  return (
+    <TimelineView
+      widget={widget}
+      timeline={timeline}
+      isSelected={column && !isUnset(current) ? (r) => isSelected(current, column[r]) : undefined}
+      onSelect={
+        column && setVariable
+          ? (row) =>
+              setVariable(
+                click.variable,
+                toggledValue(current, column[row] as JsonValue, Array.isArray(current)),
+              )
+          : undefined
+      }
+    />
   );
 };
 
@@ -1052,9 +1568,21 @@ export const builtinRenderers: WidgetRenderers = {
   "line-chart": LineChartRenderer,
   "area-chart": AreaChartRenderer,
   "bar-chart": BarChartRenderer,
+  histogram: HistogramRenderer,
+  "box-plot": BoxPlotRenderer,
   "combo-chart": ComboChartRenderer,
   "scatter-chart": ScatterChartRenderer,
   "pie-chart": PieChartRenderer,
+  "funnel-chart": FunnelChartRenderer,
+  "waterfall-chart": WaterfallChartRenderer,
+  treemap: TreemapRenderer,
+  sunburst: SunburstRenderer,
+  sankey: SankeyRenderer,
+  heatmap: HeatmapRenderer,
+  "radar-chart": RadarChartRenderer,
+  ...mapRenderers(),
+  "candlestick-chart": CandlestickChartRenderer,
+  timeline: TimelineRenderer,
   kpi: KpiRenderer,
   table: TableRenderer,
   matrix: MatrixRenderer,

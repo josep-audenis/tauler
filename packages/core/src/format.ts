@@ -164,7 +164,8 @@ export const SeriesColorsSchema = z
   .record(z.string(), ColorSchema.meta({ title: "Colour", control: "color" }))
   .meta({
     title: "Series colours",
-    description: "Colour per series name (or category for pie charts). Others use the palette.",
+    description:
+      "Colour per series name (or category for pie, funnel and sunburst charts and treemaps, place for sankey diagrams). Others use the palette.",
   });
 
 /** Conditional formatting rule: first matching rule wins. */

@@ -11,7 +11,7 @@ import {
   WidgetStyleSchema,
 } from "./format.js";
 import { fromZodError, issue, pointer, type TaulerIssue } from "./issues.js";
-import { AggregateOperationSchema, type EncodingType, type Widget } from "./schema.js";
+import { AggregateOperationSchema, type EncodingType, MAX_BINS, type Widget } from "./schema.js";
 
 export interface ChannelDefinition {
   /** Field-well label in editors, e.g. "X-axis". */
@@ -145,6 +145,78 @@ export const barChartWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+export const histogramWidget: WidgetDefinition = {
+  type: "histogram",
+  displayName: "Histogram",
+  description:
+    "How the values of a number are distributed: rows grouped into equal ranges, one bar per range.",
+  requiresDataset: true,
+  channels: {
+    value: {
+      label: "Values",
+      required: true,
+      description: "Number to group into ranges, one value per row.",
+      accepts: ["quantitative"],
+    },
+    measure: {
+      label: "Measure",
+      required: false,
+      description: "Field aggregated per range. Without it, bars count the rows.",
+    },
+  },
+  options: z.strictObject({
+    bins: z
+      .int()
+      .min(2)
+      .max(MAX_BINS)
+      .optional()
+      .meta({ title: "Ranges", description: "At most this many, with round limits. Default 10." }),
+    width: z.number().positive().optional().meta({
+      title: "Range width",
+      description: "Exact width of each range, used instead of their number.",
+    }),
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Of the measure, when there is one. Defaults to sum.",
+    }),
+    color: color("Bar colour"),
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    dataLabels: DataLabelsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+export const boxPlotWidget: WidgetDefinition = {
+  type: "box-plot",
+  displayName: "Box plot",
+  description:
+    "How the values of a number spread in each category: median, quartiles, whiskers and outliers, worked out from the rows.",
+  requiresDataset: true,
+  channels: {
+    category: {
+      label: "Categories",
+      required: true,
+      description: "One box per distinct value, in the order of the data.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    value: {
+      label: "Values",
+      required: true,
+      description: "Number whose spread is shown, one value per row: not totals or averages.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    color: color("Box colour"),
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
 export const comboChartWidget: WidgetDefinition = {
   type: "combo-chart",
   displayName: "Line and column chart",
@@ -183,6 +255,14 @@ export const comboChartWidget: WidgetDefinition = {
   defaultSize: { w: 6, h: 4 },
 };
 
+const pointsFormat = z
+  .strictObject({
+    size: z.int().min(2).max(40).optional().meta({ title: "Point size" }),
+    opacity: z.number().min(0.1).max(1).optional().meta({ title: "Opacity" }),
+  })
+  .optional()
+  .meta({ title: "Points" });
+
 export const scatterChartWidget: WidgetDefinition = {
   type: "scatter-chart",
   displayName: "Scatter chart",
@@ -210,13 +290,7 @@ export const scatterChartWidget: WidgetDefinition = {
     },
   },
   options: z.strictObject({
-    points: z
-      .strictObject({
-        size: z.int().min(2).max(40).optional().meta({ title: "Point size" }),
-        opacity: z.number().min(0.1).max(1).optional().meta({ title: "Opacity" }),
-      })
-      .optional()
-      .meta({ title: "Points" }),
+    points: pointsFormat,
     ...cartesianFormat,
   }),
   defaultSize: { w: 6, h: 4 },
@@ -266,6 +340,483 @@ export const pieChartWidget: WidgetDefinition = {
     tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
   }),
   defaultSize: { w: 4, h: 4 },
+};
+
+export const funnelChartWidget: WidgetDefinition = {
+  type: "funnel-chart",
+  displayName: "Funnel chart",
+  description:
+    "Stages of a process in the order of the data, with the percentage kept from each stage to the next.",
+  requiresDataset: true,
+  channels: {
+    category: {
+      label: "Stages",
+      required: true,
+      description: "One step per distinct value, in the order the data lists them.",
+      accepts: ["nominal", "ordinal"],
+    },
+    value: {
+      label: "Values",
+      required: true,
+      description: "Measure summed per stage.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    labels: z
+      .strictObject({
+        show: z.boolean().optional().meta({ title: "Show labels" }),
+        content: z.enum(["category", "value", "percent", "all"]).optional().meta({
+          title: "Content",
+          description: "Percent: what is kept of the previous stage. Default: all.",
+        }),
+      })
+      .optional()
+      .meta({ title: "Detail labels" }),
+    format: numberFormat,
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 4, h: 4 },
+};
+
+export const waterfallChartWidget: WidgetDefinition = {
+  type: "waterfall-chart",
+  displayName: "Waterfall chart",
+  description:
+    "How rises and falls, in the order of the data, add up to a total: each bar starts where the last one ended.",
+  requiresDataset: true,
+  channels: {
+    category: {
+      label: "Steps",
+      required: true,
+      description: "One bar per distinct value, in the order the data lists them.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    value: {
+      label: "Change",
+      required: true,
+      description: "Change summed per step: above zero it rises, below zero it falls.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    total: z
+      .strictObject({
+        show: z.boolean().optional().meta({ title: "Show total", description: "Default on." }),
+        label: z
+          .string()
+          .max(100)
+          .optional()
+          .meta({ title: "Label", description: "Default: Total." }),
+      })
+      .optional()
+      .meta({ title: "Total" }),
+    bars: z
+      .strictObject({
+        riseColor: color("Rise colour", "Rises are hollow."),
+        fallColor: color("Fall colour", "Falls are filled."),
+        totalColor: color("Total colour", "The total is striped."),
+      })
+      .optional()
+      .meta({ title: "Bars" }),
+    legend: z
+      .strictObject({ show: z.boolean().optional().meta({ title: "Show legend" }) })
+      .optional()
+      .meta({ title: "Legend" }),
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    dataLabels: DataLabelsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+/** Levels that split a total, outermost first, for the visuals that draw parts within parts. */
+const levelChannels: Record<string, ChannelDefinition> = {
+  category: {
+    label: "Categories",
+    required: true,
+    description: "First level: one part per distinct value.",
+    accepts: ["nominal", "ordinal"],
+  },
+  detail: {
+    label: "Details",
+    required: false,
+    description: "Second level: splits each category into its own values.",
+    accepts: ["nominal", "ordinal"],
+  },
+  detail2: {
+    label: "Third level",
+    required: false,
+    description: "Splits each part of the level above into its own values.",
+    accepts: ["nominal", "ordinal"],
+  },
+  detail3: {
+    label: "Fourth level",
+    required: false,
+    description: "Splits each part of the level above into its own values.",
+    accepts: ["nominal", "ordinal"],
+  },
+  value: {
+    label: "Values",
+    required: true,
+    description: "Measure summed per part. Only totals above zero have an area.",
+    accepts: ["quantitative"],
+  },
+};
+
+/** Formatting shared by the visuals that name their parts. */
+const partsFormat = (content: "all" | "category") => ({
+  labels: z
+    .strictObject({
+      show: z.boolean().optional().meta({ title: "Show labels" }),
+      content: z
+        .enum(["category", "value", "all"])
+        .optional()
+        .meta({ title: "Content", description: `Default: ${content}.` }),
+    })
+    .optional()
+    .meta({ title: "Detail labels" }),
+  format: numberFormat,
+  seriesColors: SeriesColorsSchema.optional(),
+  tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+});
+
+export const treemapWidget: WidgetDefinition = {
+  type: "treemap",
+  displayName: "Treemap",
+  description:
+    "Parts of a total as rectangles sized by a measure, split by one to four levels of categories.",
+  requiresDataset: true,
+  channels: levelChannels,
+  options: z.strictObject(partsFormat("all")),
+  defaultSize: { w: 6, h: 4 },
+};
+
+export const sunburstWidget: WidgetDefinition = {
+  type: "sunburst",
+  displayName: "Sunburst",
+  description:
+    "Parts of a total as rings, one per level of categories: each part is split by the ring around it. Suits levels of uneven depth.",
+  requiresDataset: true,
+  channels: levelChannels,
+  options: z.strictObject(partsFormat("category")),
+  defaultSize: { w: 5, h: 5 },
+};
+
+export const sankeyWidget: WidgetDefinition = {
+  type: "sankey",
+  displayName: "Sankey diagram",
+  description:
+    "How an amount flows from one place to another, as bands as wide as the amount. A name in both fields is one place, so flows can go through several steps, but not in a circle.",
+  requiresDataset: true,
+  channels: {
+    from: {
+      label: "From",
+      required: true,
+      description: "Where each flow starts.",
+      accepts: ["nominal", "ordinal"],
+    },
+    to: {
+      label: "To",
+      required: true,
+      description: "Where each flow ends.",
+      accepts: ["nominal", "ordinal"],
+    },
+    value: {
+      label: "Amount",
+      required: true,
+      description: "Measure summed per flow. Only totals above zero have a width.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject(partsFormat("category")),
+  defaultSize: { w: 6, h: 4 },
+};
+
+/** Formatting shared by the visuals that colour a measure. */
+const colorScaleFormat = {
+  colorScale: ColorScaleSchema.optional().meta({
+    title: "Colour scale",
+    description: "Default: a light to full shade of the first data colour.",
+  }),
+  format: numberFormat,
+  legend: LegendSchema.extend({
+    show: z.boolean().optional().meta({ title: "Show colour legend" }),
+  })
+    .optional()
+    .meta({ title: "Legend" }),
+};
+
+export const heatmapWidget: WidgetDefinition = {
+  type: "heatmap",
+  displayName: "Heatmap",
+  description: "A grid of two categories whose cells are coloured by an aggregated measure.",
+  requiresDataset: true,
+  channels: {
+    rows: {
+      label: "Rows",
+      required: true,
+      description: "One row per distinct value, in the order of the data.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    columns: {
+      label: "Columns",
+      required: true,
+      description: "One column per distinct value, in the order of the data.",
+      accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    },
+    values: {
+      label: "Values",
+      required: true,
+      description: "Measure aggregated in each cell.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Defaults to sum.",
+    }),
+    ...colorScaleFormat,
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    dataLabels: DataLabelsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
+};
+
+/** The measures of a radar chart, one axis each. A shape needs at least three. */
+const radarMeasures = Object.fromEntries(
+  ["value", "value2", "value3", "value4", "value5", "value6", "value7", "value8"].map(
+    (channel, i): [string, ChannelDefinition] => [
+      channel,
+      {
+        label: `Measure ${i + 1}`,
+        required: i < 3,
+        description: "Measure aggregated per series, drawn on its own axis.",
+        accepts: ["quantitative"],
+      },
+    ],
+  ),
+);
+
+export const radarChartWidget: WidgetDefinition = {
+  type: "radar-chart",
+  displayName: "Radar chart",
+  description: "Compare series across three to eight measures, one closed shape per series.",
+  requiresDataset: true,
+  channels: {
+    series: {
+      label: "Legend",
+      required: false,
+      description: "Field that draws one shape per distinct value. Without it, a single shape.",
+      accepts: ["nominal", "ordinal"],
+    },
+    ...radarMeasures,
+  },
+  options: z.strictObject({
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Defaults to sum.",
+    }),
+    max: z.number().positive().optional().meta({
+      title: "Maximum",
+      description:
+        "One maximum for every axis, for measures on the same scale; a higher value extends it. Default: a round number at or above the highest value of each measure.",
+    }),
+    fill: z.boolean().optional().meta({ title: "Fill shapes", description: "Default on." }),
+    format: numberFormat,
+    legend: LegendSchema.optional(),
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 5, h: 4 },
+};
+
+const mapName = z.string().min(1).max(100).optional().meta({
+  title: "Map",
+  description: 'Name of a map the app provides. Default: "world", its countries.',
+});
+
+export const regionMapWidget: WidgetDefinition = {
+  type: "region-map",
+  displayName: "Region map",
+  description:
+    "Countries of the world, or the regions of another map the app provides, coloured by an aggregated measure.",
+  requiresDataset: true,
+  channels: {
+    location: {
+      label: "Location",
+      required: true,
+      description:
+        "Country as an ISO 3166 code (ES, ESP) or an English name; for other maps, a region's name.",
+      accepts: ["nominal", "ordinal"],
+    },
+    value: {
+      label: "Values",
+      required: true,
+      description: "Measure aggregated per region.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    map: mapName,
+    aggregate: AggregateOperationSchema.optional().meta({
+      title: "Aggregation",
+      description: "Combines the rows of one region. Defaults to sum.",
+    }),
+    ...colorScaleFormat,
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 5 },
+};
+
+export const pinMapWidget: WidgetDefinition = {
+  type: "pin-map",
+  displayName: "Pin map",
+  description: "Places on a map by latitude and longitude, one pin per row.",
+  requiresDataset: true,
+  channels: {
+    latitude: {
+      label: "Latitude",
+      required: true,
+      description: "Decimal degrees, from -90 to 90.",
+      accepts: ["quantitative"],
+    },
+    longitude: {
+      label: "Longitude",
+      required: true,
+      description: "Decimal degrees, from -180 to 180.",
+      accepts: ["quantitative"],
+    },
+    label: {
+      label: "Label",
+      required: false,
+      description: "Name of each place.",
+      accepts: ["nominal", "ordinal"],
+    },
+    series: {
+      label: "Legend",
+      required: false,
+      description: "Field that gives pins one colour per distinct value.",
+      accepts: ["nominal", "ordinal"],
+    },
+    size: {
+      label: "Size",
+      required: false,
+      description: "Measure mapped to the area of each pin.",
+      accepts: ["quantitative"],
+    },
+  },
+  options: z.strictObject({
+    map: mapName,
+    points: pointsFormat,
+    labels: z
+      .strictObject({
+        show: z.boolean().optional().meta({
+          title: "Show labels",
+          description: "Default off. Labels that would overlap are left out.",
+        }),
+      })
+      .optional()
+      .meta({ title: "Detail labels" }),
+    format: numberFormat,
+    legend: LegendSchema.optional(),
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 5 },
+};
+
+export const timelineWidget: WidgetDefinition = {
+  type: "timeline",
+  displayName: "Timeline",
+  description:
+    "One bar per row from a start date to an end date (Gantt), to see what runs when and what ends soon.",
+  requiresDataset: true,
+  channels: {
+    label: {
+      label: "Items",
+      required: true,
+      description: "Names each bar. Every row gets its own bar, in the order of the data.",
+      accepts: ["nominal", "ordinal", "quantitative"],
+    },
+    start: {
+      label: "Start date",
+      required: true,
+      description: "When the item starts.",
+      accepts: ["temporal"],
+    },
+    end: {
+      label: "End date",
+      required: true,
+      description: "When the item ends; a date without a time is included. Empty: no end date.",
+      accepts: ["temporal"],
+    },
+    series: {
+      label: "Legend",
+      required: false,
+      description: "Field that gives bars one colour per distinct value.",
+      accepts: ["nominal", "ordinal"],
+    },
+  },
+  options: z.strictObject({
+    today: z
+      .boolean()
+      .optional()
+      .meta({ title: "Today line", description: "Default on; the dates shown then reach today." }),
+    legend: LegendSchema.optional(),
+    seriesColors: SeriesColorsSchema.optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 5 },
+};
+
+const priceChannel = (label: string): ChannelDefinition => ({
+  label,
+  required: true,
+  description: `${label} of the period.`,
+  accepts: ["quantitative"],
+});
+
+export const candlestickChartWidget: WidgetDefinition = {
+  type: "candlestick-chart",
+  displayName: "Candlestick chart",
+  description: "Opening, highest, lowest and closing price per period, one candle per row.",
+  requiresDataset: true,
+  channels: {
+    date: {
+      label: "Date",
+      required: true,
+      description:
+        "Period of each candle. Candles are put in order; periods without one take no room.",
+      accepts: ["temporal"],
+    },
+    open: priceChannel("Opening price"),
+    high: priceChannel("Highest price"),
+    low: priceChannel("Lowest price"),
+    close: priceChannel("Closing price"),
+  },
+  options: z.strictObject({
+    candles: z
+      .strictObject({
+        riseColor: color("Rise colour", "Rising candles are hollow."),
+        fallColor: color("Fall colour", "Falling candles are filled."),
+      })
+      .optional()
+      .meta({ title: "Candles" }),
+    legend: z
+      .strictObject({ show: z.boolean().optional().meta({ title: "Show legend" }) })
+      .optional()
+      .meta({ title: "Legend" }),
+    xAxis: AxisSchema("X-axis").optional(),
+    yAxis: AxisSchema("Y-axis").optional(),
+    tooltip: z.boolean().optional().meta({ title: "Tooltips" }),
+  }),
+  defaultSize: { w: 6, h: 4 },
 };
 
 export const kpiWidget: WidgetDefinition = {
@@ -544,7 +1095,11 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     const c = widget.encoding?.[channel];
     return c ? (c.title ?? c.field.replaceAll("_", " ")) : undefined;
   };
-  const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" and ");
+  const join = (...parts: (string | undefined)[]) => {
+    const named = parts.filter(Boolean);
+    const last = named.pop();
+    return named.length ? `${named.join(", ")} and ${last}` : (last ?? "");
+  };
   const by = (measure: string | undefined, ...dims: (string | undefined)[]) =>
     measure && dims[0] ? `${measure} by ${join(...dims)}` : undefined;
   const aggregated = (field: string | undefined) => {
@@ -559,6 +1114,11 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
     case "bar-chart":
       title = by(name("y"), name("x"), name("series"));
       break;
+    case "histogram":
+      title = name("measure")
+        ? by(aggregated(name("measure")), name("value"))
+        : name("value") && `Distribution of ${name("value")}`;
+      break;
     case "combo-chart":
       title = by(join(name("y"), name("y2")) || undefined, name("x"));
       break;
@@ -566,9 +1126,39 @@ export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" |
       title = name("y") && name("x") ? `${name("y")} vs ${name("x")}` : undefined;
       break;
     case "pie-chart":
+    case "funnel-chart":
+    case "waterfall-chart":
+    case "box-plot":
       title = by(name("value"), name("category"));
       break;
+    case "treemap":
+    case "sunburst":
+      title = by(name("value"), name("category"), name("detail"), name("detail2"), name("detail3"));
+      break;
+    case "sankey":
+      title = by(name("value"), name("from"), name("to"));
+      break;
+    case "region-map":
+      title = by(name("value"), name("location"));
+      break;
+    case "pin-map":
+      title = by(name("size"), name("label") ?? name("series")) ?? name("label") ?? name("size");
+      break;
+    case "timeline":
+      title = by(name("label"), name("series")) ?? name("label");
+      break;
+    case "candlestick-chart":
+      title = by(name("close"), name("date"));
+      break;
+    case "radar-chart": {
+      const measures = Object.keys(radarMeasures).flatMap((c) => name(c) ?? []);
+      if (measures.length < 3) break;
+      const list = join(...measures);
+      title = name("series") ? `${list} by ${name("series")}` : list;
+      break;
+    }
     case "matrix":
+    case "heatmap":
       title = by(name("values"), name("rows"), name("columns"));
       break;
     case "kpi":
@@ -589,9 +1179,22 @@ export const builtinWidgets: WidgetRegistry = createWidgetRegistry([
   lineChartWidget,
   areaChartWidget,
   barChartWidget,
+  histogramWidget,
+  boxPlotWidget,
   comboChartWidget,
   scatterChartWidget,
   pieChartWidget,
+  funnelChartWidget,
+  waterfallChartWidget,
+  treemapWidget,
+  sunburstWidget,
+  sankeyWidget,
+  heatmapWidget,
+  radarChartWidget,
+  regionMapWidget,
+  pinMapWidget,
+  timelineWidget,
+  candlestickChartWidget,
   kpiWidget,
   tableWidget,
   matrixWidget,

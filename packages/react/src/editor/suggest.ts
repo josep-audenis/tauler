@@ -16,6 +16,21 @@ export function encodingTypeOf(type: LogicalType): EncodingType {
   return "nominal";
 }
 
+/** Field names that say what a channel holds. The default map has countries. */
+const FIELD_HINTS: Record<string, RegExp> = {
+  location: /country/i,
+  latitude: /(^|_)lat(_|$)|latitude/i,
+  longitude: /(^|_)(lon|lng|long)(_|$)|longitude/i,
+  from: /(^|_)from(_|$)|source|origin/i,
+  to: /(^|_)to(_|$)|target|dest/i,
+  start: /start|begin|from/i,
+  end: /end|expir|until|due/i,
+  open: /open(?!.*interest)/i,
+  high: /high/i,
+  low: /(^|[^A-Za-z])(low|LOW)|Low/,
+  close: /close/i,
+};
+
 /**
  * Bind each required channel to the first unused field whose type it accepts, preferring time for
  * x. A new chart shows something immediately; the user (or agent) refines it in the field wells.
@@ -33,15 +48,24 @@ export function suggestEncoding(
     const candidates = frame.fields.filter(
       (f) => !used.has(f.name) && accepts.includes(encodingTypeOf(f.type)),
     );
-    // Lines and scatters read time on x; bars and pies compare categories.
-    const preferred =
+    // Lines and scatters read time on x; bars, pies and heatmaps compare categories.
+    const preferred: EncodingType[] =
       channel === "x" && ["line-chart", "area-chart", "scatter-chart"].includes(def.type)
-        ? "temporal"
-        : channel === "x" || channel === "category"
-          ? "nominal"
-          : undefined;
+        ? ["temporal"]
+        : ["x", "category", "location", "label"].includes(channel)
+          ? ["nominal"]
+          : def.type === "heatmap" && channel !== "values"
+            ? ["nominal", "temporal"]
+            : [];
+    const hint = FIELD_HINTS[channel];
+    const hinted = hint && candidates.find((f) => hint.test(f.name));
+    // Any other number would be a wrong place or price.
+    if (!hinted && ["latitude", "longitude", "open", "high", "low", "close"].includes(channel))
+      continue;
     const pick =
-      (preferred && candidates.find((f) => encodingTypeOf(f.type) === preferred)) || candidates[0];
+      hinted ??
+      preferred.flatMap((t) => candidates.filter((f) => encodingTypeOf(f.type) === t))[0] ??
+      candidates[0];
     if (pick) {
       used.add(pick.name);
       encoding[channel] = { field: pick.name };

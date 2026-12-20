@@ -1,5 +1,59 @@
 # @tauler/core
 
+## 0.11.0
+
+### Minor Changes
+
+- b8f4bf7: Box plot (`box-plot`): median, quartiles, whiskers and outliers per category, worked out from the rows. Many
+  outliers are drawn as few dots, and a note says when the row limit cut the data.
+- 507d891: Candlestick chart (`candlestick-chart`): opening, highest, lowest and closing price per period. Rises
+  are hollow and falls filled; when there are too many for the width they are drawn alike and a note says
+  so. Rows without a date or a complete set of prices are counted under it.
+- bcccad5: Funnel chart (`funnel-chart`): the stages of a process in data order, each labelled with its value
+  and the percentage kept from the stage before it. Pie slices now follow the data's order even when a
+  category's first value is empty.
+- 929cb9a: Heatmap (`heatmap`): a grid of two categories coloured by an aggregated measure, with a colour scale,
+  its legend and optional values in the cells; a click sets a variable from the row or the column. The
+  editor's click settings no longer offer a chart's measures, which a click cannot pick.
+- a05e7c4: `bin` transform: groups a number into equal ranges, by how many or by width, with round limits and the empty
+  ranges included. Histogram (`histogram`): one touching bar per range, counting rows or aggregating a measure.
+  Rows without a number, and datasets cut at the row limit, are noted under it.
+- 1ffd914: Charts with tens of thousands of categories draw in a fraction of a second instead of several. Pie, funnel, waterfall, box plot, treemap,
+  sunburst and radar charts draw at most 1000 parts, and line, area, bar and scatter charts at most 1000 series,
+  and pin maps the pins of 1000 groups; a note under the chart says so. The option builders have the same limits,
+  without the note. Pies, waterfalls, treemaps and sunbursts draw the others as one, "500 more". A bar chart with the
+  same ID column as category and as series is still slow. Formatting numbers is faster everywhere.
+
+  Treemaps now count what they leave out under the chart, as sunbursts do. A box plot with its axis limits the
+  wrong way round keeps its outliers. A measure of a `bin` transform called `<field>_from` or `<field>_to`
+  silently replaced that limit and is now an error, `MEASURE_NAME_TAKEN`.
+- a373a0f: Pin map (`pin-map`): one circle per row at its latitude and longitude, with optional label, colour and
+  size, and click to filter. Rows with missing or impossible coordinates are counted under the map.
+- c0856b8: Radar chart (`radar-chart`): one shape per series across three to eight measures, each on its own axis
+  or all on one maximum; a click on a shape sets a variable from its series.
+- bf7f040: Region map (`region-map`): countries of the world coloured by an aggregated measure, matched by ISO code
+  or English name, with a colour legend, unmatched values listed and click to filter. Borders come from
+  Natural Earth and load only with the first map; `mapRenderers()` adds other maps or replaces it.
+- 3c034f7: Sankey diagram (`sankey`): how an amount flows between places, in one or more steps. A message names the loop
+  when flows go in a circle, and what is not drawn is counted.
+- e1e2d04: Sunburst (`sunburst`): parts of a total as rings, one per level of categories. It takes up to four levels, and
+  so does the treemap now, with the new channels `detail2` and `detail3`. Existing treemaps stay as they are.
+- 746a59c: Timeline (`timeline`): one bar per row from a start to an end date (Gantt), with an optional colour
+  group, a line for today, open-ended bars and click to filter. Rows with missing, unreadable or
+  reversed dates are counted under it. Long lists render only the rows in view and work from the keyboard.
+- 30118ce: Treemap (`treemap`): a measure split by one or two levels of categories, drawn as rectangles; a click
+  sets a variable from either level.
+- b8bc5c3: Waterfall chart (`waterfall-chart`): rises and falls in the order of the data, each from where the last one
+  ended, with an optional total at the end. Rises are hollow, falls filled and the total striped.
+
+## 0.10.0
+
+### Minor Changes
+
+- c707168: Date-range slicer presets now include last month, last quarter, last year, this quarter, and the
+  next 30 and 90 days. The preset that was labelled "This month" is now "Month to date", which is
+  what it selects.
+
 ## 0.9.0
 
 ### Minor Changes

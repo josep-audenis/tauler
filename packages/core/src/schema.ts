@@ -53,6 +53,19 @@ export const AggregateOperationSchema = z.enum([
   "last",
 ]);
 
+const MeasuresSchema = z
+  .array(
+    z.strictObject({
+      field: z.string().min(1).optional(),
+      operation: AggregateOperationSchema,
+      as: z.string().min(1),
+    }),
+  )
+  .min(1);
+
+/** Most ranges a `bin` transform makes. */
+export const MAX_BINS = 1000;
+
 /** Declarative, serializable, source-independent transforms applied to a dataset's result. */
 export const TransformSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("select"), fields: z.array(z.string().min(1)).min(1) }),
@@ -115,15 +128,29 @@ export const TransformSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("aggregate"),
     groupBy: z.array(z.string().min(1)),
-    measures: z
-      .array(
-        z.strictObject({
-          field: z.string().min(1).optional(),
-          operation: AggregateOperationSchema,
-          as: z.string().min(1),
-        }),
-      )
-      .min(1),
+    measures: MeasuresSchema,
+  }),
+  /**
+   * Group rows into equal ranges of a number: one row per range, lowest first and empty ranges
+   * included, with its limits in `<field>_from` and `<field>_to`.
+   */
+  z.strictObject({
+    type: z.literal("bin"),
+    field: z.string().min(1),
+    bins: z
+      .int()
+      .min(2)
+      .max(MAX_BINS)
+      .optional()
+      .describe("At most this many ranges, with round limits. Default 10."),
+    width: z
+      .number()
+      .positive()
+      .optional()
+      .describe("Exact width of each range, used instead of bins. Limits are its multiples."),
+    measures: MeasuresSchema.optional().describe(
+      'Computed per range. Default: the number of rows, as "count".',
+    ),
   }),
 ]);
 

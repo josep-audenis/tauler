@@ -22,6 +22,11 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 15    | Data: distinct count, date periods, Top N + Other, contains                    | **Done**             |
 | 16    | Slicers: value labels, counts, relative date presets, number ranges            | **Done**             |
 | 17    | KPI comparison, formats, automatic titles, field groups, cancel, palette drag  | **Done**             |
+| 18    | Everyday charts: funnel, treemap, heatmap, radar                               | **Done**             |
+| 19    | Maps: region map, pin map, zoom and pan                                        | **Done**             |
+| 20    | Histogram, waterfall and box plot                                              | **Done**             |
+| 21    | Sankey, sunburst and deeper treemaps                                           | **Done**             |
+| 22    | Timeline (Gantt) and candlestick                                               | **Done**             |
 
 ## Done
 
@@ -137,6 +142,82 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   address over HTTP; no payloads or data.
 - **MCP resources** (`tauler://document`, `tauler://schema/*`) and **prompts** (`build_dashboard`,
   `review_dashboard`).
+
+### Phase 20: distribution and change
+
+- **`bin` transform**: groups a number into equal ranges, by how many (with round limits) or by width. A value
+  on a limit belongs to the range that starts there, ranges without rows are kept, and values that are no
+  finite number share one last row. It runs in memory, after what the database can do.
+- **Histogram** (`histogram`): touching bars over those ranges, counting rows or aggregating a measure. It is a
+  type of its own because it needs one number from the raw rows, not a category and a total.
+- **Waterfall chart** (`waterfall-chart`): rises, falls and an optional total, in the order of the data and
+  across zero. Rises are hollow, falls filled and the total striped.
+- **Box plot** (`box-plot`): median, interpolated quartiles, whiskers up to 1.5 times the box and outliers, from
+  the raw rows.
+- Rows without a number are counted under the three charts, and a note says when the row limit cut the data.
+- Left out: filtering by clicking a histogram's bar (a click sets one variable, a range needs two), working out
+  ranges or quartiles in the database, a density curve or several series in a histogram, subtotals inside a
+  waterfall, other whisker rules, horizontal versions, and text alternatives for screen readers.
+
+### Phase 21: flows and hierarchies
+
+- **Sankey diagram** (`sankey`): bands as wide as the amount that flows from one place to another. Flows that
+  go in a circle cannot be drawn: the widget names the places instead. At most 500 flows between 100 places
+  are drawn, the largest, and a note says so.
+- **Sunburst** (`sunburst`): one to four levels of categories as rings. Without a variable to set, a click zooms
+  in on a part and the centre goes back. **Treemaps** take the same four levels.
+- Rows whose last levels are empty end where they are: empty rings in a sunburst, a rectangle of their own in
+  a treemap. Totals of zero or less and rows without a number are counted under the charts.
+- **Many categories:** pie, funnel, waterfall, box plot, treemap, sunburst and radar charts draw at most 1000
+  parts, and line, area, bar and scatter charts at most 1000 series, and pin maps 1000 groups. A note says so. With 20,000 IDs as
+  categories they took 1 to 7 seconds, and now take at most 0.2 (a pin map with 20,000 groups: 10 seconds, now 0.4).
+- A measure of a `bin` transform with the name of one of its limits is an error (`MEASURE_NAME_TAKEN`), and a
+  box plot with its axis limits the wrong way round keeps its outliers.
+- Left out: flows that go back in a sankey, vertical sankeys, moving bars or choosing their order and column, colour by
+  a measure, saving the zoom of a sunburst, zooming a treemap, clicking or zooming from the keyboard, text
+  alternatives for screen readers, and a limit for the categories of bar, combo and heatmap charts: the same ID as
+  category and series is still slow.
+
+### Phase 22: time
+
+- **Timeline** (`timeline`): one bar per row from a start to an end date, coloured by an optional
+  group, with a line for today that can be turned off. Items without an end date are striped and point
+  on. Rows whose dates are missing, unreadable or reversed are counted and named, never dropped silently.
+- It is an HTML table, not an ECharts series, so names and dates are text for screen readers and lists of
+  thousands of rows render only what is in view. The list is one Tab stop with arrow keys inside.
+- **Candlestick chart** (`candlestick-chart`): opening, highest, lowest and closing price per period.
+  Rises are hollow and falls filled. With more candles than fit (about 100 in half a page) they are drawn
+  alike, in one colour, and a note says so. Rows that make no candle are counted.
+- A date without a time is the same calendar day in every time zone, and an end date includes its day.
+- Left out: several bars on one line, dependencies, milestones and progress inside a bar, editing dates by
+  dragging, zooming the dates, sorting or highlighting what ends soon in the widget (sort the dataset),
+  hiding a group by clicking the timeline's legend, zooming candles, trading volume and moving averages, combining candles into
+  longer periods, and a text alternative for candlesticks.
+
+### Phase 19: maps
+
+- **Region map** (`region-map`): countries coloured by an aggregated measure, matched by ISO code,
+  English name or a short alias list. Values that match nothing are listed; countries without data
+  are hatched, so they never look like a zero.
+- **Pin map** (`pin-map`): one circle per row at its latitude and longitude, with optional label,
+  colour and size. Rows that cannot be placed are counted, never drawn at 0, 0.
+- Borders from Natural Earth, bundled and loaded with the first map. Apps add or replace maps in
+  code with `mapRenderers()`; documents name a map and never carry one.
+- Zoom and pan with buttons that work from the keyboard, or by dragging with a mouse. In the
+  viewer, the wheel and touch always scroll the page. Screen readers get a list of places and values.
+- Left out: provinces or states in the built-in map, country names in languages other than English,
+  address lookup, street or satellite tiles, grouping nearby pins, colouring pins by a measure,
+  pinch zoom, saving the zoom in the document, and clicking regions or pins from the keyboard
+  (slicers do that). Text alternatives for the other charts are still missing.
+
+### Phase 18: everyday charts
+
+- **Funnel** (`funnel-chart`), **treemap** (`treemap`, one or two levels), **heatmap** (`heatmap`,
+  two categories coloured by a measure) and **radar chart** (`radar-chart`, three to eight measures).
+- Each has automatic titles, `theme.labels`, suggested fields, click-to-filter and selection
+  highlight. The editor offers only categories as click channels.
+- Measured again and not kept: loading the new charts apart from the rest. It saves about 25 kB
+  gzip for dashboards without them and costs about 5 kB for dashboards with them.
 
 ### Phase 17: KPIs, formats and editing
 
@@ -274,8 +355,8 @@ execution in documents.
 - Transforms that are not pushed down run in memory (rename, aggregate and join through row
   objects); joins are in-memory hash joins
   capped at the engine row limit. Large datasets should be filtered or aggregated at the source.
-- ECharts is one 575 kB (196 kB gzip) chunk covering every built-in chart type; it is not split
-  per chart type.
+- ECharts is 726 kB (247 kB gzip) covering every built-in chart type except maps; it is
+  not split per chart type.
 - Tables show at most 10,000 rows (200 by default); row heights are assumed equal when windowing.
 - Gateway destinations (PostgreSQL/MongoDB hosts, REST base URLs, JSON/CSV `url`) come from the
   operator's config and are trusted; there is no DNS/IP allowlist against a config that points at
@@ -290,7 +371,7 @@ execution in documents.
 - Studio keeps imported files in one browser (IndexedDB); a document exported from it needs the
   same files re-imported, or a host resolver for its `file:` refs, elsewhere.
 - Bundle sizes: viewer example ~890 kB, Studio ~960 kB minified; no code splitting yet.
-- E2E covers one Chromium workflow; no cross-browser or touch-drag runs.
+- E2E covers a few Chromium workflows; no cross-browser or touch-drag runs.
 - Markdown text boxes support CommonMark only (no tables or other GitHub extensions) and never
   show images.
 - The MCP server edits one file per process. Over HTTP all clients share one bearer token, one

@@ -34,7 +34,7 @@ protocol that does not assume SQL, and React components that render it. The same
 visual editor, a script, a CLI or an AI agent.
 
 > [!NOTE]
-> **Early development (v0.9).** The core, data layer, database adapters, gateway,
+> **Early development (v0.11).** The core, data layer, database adapters, gateway,
 > React viewer and editor, Tauler Studio, CLI and MCP server work end to end (some as a first
 > cut). The [docs site and playground](https://tauler.josepaudenis.com) are live; the gateway
 > Docker image is built but not published yet. Packages are on npm under `@tauler/*`; APIs may
@@ -66,11 +66,11 @@ and with AI bolted on. Tauler starts from the document instead.
   no React.
 - [`@tauler/data`](packages/data): `DataFrame` with type inference; adapter protocol; `memory`,
   `json`, `csv` and `rest` adapters; `createHttpProvider` (gateway client); adapter contract
-  checks; declarative transforms (select, rename, filter, sort, limit, aggregate, calculate with a
+  checks; declarative transforms (select, rename, filter, sort, limit, aggregate, bin, calculate with a
   safe expression language, join across sources) with adapter push-down; a data engine with
   timeouts, cancellation, row limits and connection reuse.
 - [`@tauler/react`](packages/react): `<DashboardViewer>` with CSS-grid layout, report pages,
-  line/area/bar/combo/scatter/pie charts (ECharts), KPI, gauge, table, matrix (pivot), text and
+  line/area/bar/histogram/box-plot/combo/scatter/pie/funnel/waterfall/radar/candlestick charts, treemaps, sunbursts, sankey diagrams, heatmaps, country maps and pin maps (ECharts), timelines, KPI, gauge, table, matrix (pivot), text and
   slicers (including date ranges); variables with cross-filtering on click and highlight of the
   selection; Power BI-style formatting, colour scales and report themes;
   per-widget loading and error states. `@tauler/react/editor`: `<DashboardEditor>` with a

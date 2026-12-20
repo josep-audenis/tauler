@@ -10,6 +10,19 @@ export function valueText(value: unknown, labels: ValueLabels = {}, empty = "(Bl
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+/** Making a formatter takes far longer than using it, and a chart formats every value. */
+const formatters = new Map<string, Intl.NumberFormat>();
+
+function numberFormatter(options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = JSON.stringify(options);
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(undefined, options);
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /** Format a number per a document NumberFormat. Non-numbers fall back to cell text ("—" if empty). */
 export function formatNumber(
   value: unknown,
@@ -36,7 +49,7 @@ export function formatNumber(
           ? { notation: "compact", ...digits }
           : digits;
   if (format.compact) options.notation = "compact";
-  return `${format.prefix ?? ""}${new Intl.NumberFormat(undefined, options).format(value)}${format.suffix ?? ""}`;
+  return `${format.prefix ?? ""}${numberFormatter(options).format(value)}${format.suffix ?? ""}`;
 }
 
 /** Categorical palette: distinct in hue and lightness, readable on light and dark surfaces. */
@@ -64,17 +77,10 @@ const darkPalette = [
 
 /** Expand shorthand hex before reading the RGB channels. */
 export function rgbHex(color: string) {
-  return color.length === 4
-    ? "#" +
-        color
-          .slice(1)
-          .split("")
-          .map((digit) => digit + digit)
-          .join("")
-    : color.slice(0, 7);
+  return color.length === 4 ? color.replace(/[^#]/g, "$&$&") : color.slice(0, 7);
 }
 
-/** Choose light or dark text against a #rrggbb background using relative luminance. */
+/** Text colour readable on a #rgb or #rrggbb background: whichever of white or dark text has more WCAG contrast (crossover near luminance 0.2). */
 export function textOn(background: string): string {
   const hex = rgbHex(background);
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -87,10 +93,11 @@ export function textOn(background: string): string {
 export interface ResolvedTheme {
   dark: boolean;
   palette: string[];
+  /** Opaque widget background, for outlines that keep text and marks apart. */
+  surface: string;
   text: string;
   mutedText: string;
   gridline: string;
-  surface?: string;
   fontFamily: string | undefined;
   labels: ValueLabels;
 }
@@ -102,7 +109,12 @@ export function resolveTheme(theme: Theme | undefined, dark: boolean): ResolvedT
     text: theme?.text ?? (dark ? "#f5f2ec" : "#17211f"),
     mutedText: theme?.mutedText ?? (dark ? "#b1beb9" : "#5c6762"),
     gridline: dark ? "#394a44" : "#dedfd8",
-    surface: theme?.surface ?? (dark ? "#1d2b27" : "#fffefa"),
+    surface:
+      theme?.surface && theme.surface !== "transparent"
+        ? theme.surface
+        : dark
+          ? "#1d2b27"
+          : "#fffefa",
     fontFamily: theme?.fontFamily,
     labels: theme?.labels ?? {},
   };

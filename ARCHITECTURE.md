@@ -137,7 +137,7 @@ emits all of it with the options as JSON Schema — what an agent needs to confi
 without reading frontend code.
 
 Renderers live in `@tauler/react` as a plain `Record<type, Component>`. Built-ins: `line-chart`,
-`area-chart`, `bar-chart`, `combo-chart`, `scatter-chart`, `pie-chart`, `kpi`, `gauge`, `table`,
+`area-chart`, `bar-chart`, `histogram`, `box-plot`, `combo-chart`, `scatter-chart`, `pie-chart`, `funnel-chart`, `waterfall-chart`, `treemap`, `sunburst`, `sankey`, `heatmap`, `radar-chart`, `region-map`, `pin-map`, `timeline`, `candlestick-chart`, `kpi`, `gauge`, `table`,
 `matrix`, `text`, `slicer`. Renderers
 receive the current `variables` and a `setVariable` callback, which is how slicers and click
 interactions filter other visuals. Hosts add their own by passing
@@ -208,7 +208,7 @@ DashboardViewer ──runDataset(doc, id, {signal})──▶ DatasetProvider
   structured errors (`QUERY_FAILED`, `QUERY_TIMEOUT`, `QUERY_CANCELLED`, `INVALID_QUERY`,
   `INVALID_FIELD_REFERENCE`, …), never echoing connection config.
 - **Transforms**: an adapter's optional `pushDown` folds the leading ones into the native query
-  (PostgreSQL, MongoDB); the rest run in memory (filter, sort, limit, select and calculate on
+  (PostgreSQL, MongoDB); the rest run in memory (filter, sort, limit, select, calculate and bin on
   columns; rename, aggregate and join on row objects). `calculate` evaluates a safe
   expression (AST walker, no eval); `join` runs the other dataset and hash-joins it
   ([ADR-0011](docs/adr/0011-analytics.md)).

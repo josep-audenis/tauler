@@ -1,10 +1,23 @@
 // @vitest-environment jsdom
 import {
   barChartWidget,
+  boxPlotWidget,
+  candlestickChartWidget,
   createDashboard,
+  funnelChartWidget,
+  heatmapWidget,
+  histogramWidget,
   kpiWidget,
   lineChartWidget,
   optionsJsonSchema,
+  pinMapWidget,
+  radarChartWidget,
+  regionMapWidget,
+  sankeyWidget,
+  sunburstWidget,
+  timelineWidget,
+  treemapWidget,
+  waterfallChartWidget,
 } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -87,6 +100,109 @@ describe("suggestEncoding", () => {
       field: "region",
     });
     expect(suggestEncoding(lineChartWidget, fromRows(complete.slice(1))).series).toBeUndefined();
+  });
+  it("binds a category and a measure for charts of one number per category", () => {
+    for (const def of [
+      funnelChartWidget,
+      treemapWidget,
+      sunburstWidget,
+      waterfallChartWidget,
+      boxPlotWidget,
+    ])
+      expect(suggestEncoding(def, frame)).toEqual({
+        category: { field: "region" },
+        value: { field: "revenue" },
+      });
+  });
+  it("binds the ends of a flow by field name", () => {
+    const row = { total: 1, stopover: "x", destination: "y", factor: "z", source: "w" };
+    expect(suggestEncoding(sankeyWidget, fromRows([row]))).toEqual({
+      from: { field: "source" },
+      to: { field: "destination" },
+      value: { field: "total" },
+    });
+  });
+  it("binds only a number for histograms", () => {
+    expect(suggestEncoding(histogramWidget, frame)).toEqual({ value: { field: "revenue" } });
+  });
+  it("binds text and dates before numbers for heatmaps", () => {
+    const days = fromRows([{ visits: 3, hour: 9, day: "2026-01-01", region: "north" }]);
+    expect(suggestEncoding(heatmapWidget, days)).toEqual({
+      rows: { field: "region" },
+      columns: { field: "day" },
+      values: { field: "visits" },
+    });
+  });
+  it("binds the field named like a country for region maps", () => {
+    const sales = fromRows([{ region: "EMEA", revenue: 3, ship_country: "ES" }]);
+    expect(suggestEncoding(regionMapWidget, sales)).toEqual({
+      location: { field: "ship_country" },
+      value: { field: "revenue" },
+    });
+    const plain = fromRows([{ place: "ES", revenue: 3 }]);
+    expect(suggestEncoding(regionMapWidget, plain).location).toEqual({ field: "place" });
+  });
+  it("binds only fields named like coordinates for pin maps", () => {
+    const shops = fromRows([{ sales: 3, platform: 1, store_lat: 41.4, store_lng: 2.2 }]);
+    expect(suggestEncoding(pinMapWidget, shops)).toEqual({
+      latitude: { field: "store_lat" },
+      longitude: { field: "store_lng" },
+    });
+    expect(suggestEncoding(pinMapWidget, frame)).toEqual({});
+  });
+
+  it("tells the start from the end of a timeline by field name", () => {
+    const row = { id: 7, signed: "2025-12-01", ends_on: "2026-12-31", start_date: "2026-01-01" };
+    expect(suggestEncoding(timelineWidget, fromRows([{ ...row, contract: "Acme" }]))).toEqual({
+      label: { field: "contract" },
+      start: { field: "start_date" },
+      end: { field: "ends_on" },
+    });
+  });
+
+  it("binds only fields named like prices for candlesticks", () => {
+    const row = {
+      volume: 9,
+      flow: 1,
+      day_low: 2,
+      adj_close: 4,
+      high: 5,
+      Open: 3,
+      day: "2026-01-01",
+    };
+    expect(suggestEncoding(candlestickChartWidget, fromRows([row]))).toEqual({
+      date: { field: "day" },
+      open: { field: "Open" },
+      high: { field: "high" },
+      low: { field: "day_low" },
+      close: { field: "adj_close" },
+    });
+    const capitals = {
+      DATE: "2026-01-01",
+      OPEN_INTEREST: 9,
+      FLOW: 8,
+      OPEN: 1,
+      HIGH: 2,
+      LOW: 3,
+      CLOSE: 4,
+    };
+    expect(suggestEncoding(candlestickChartWidget, fromRows([capitals]))).toEqual({
+      date: { field: "DATE" },
+      open: { field: "OPEN" },
+      high: { field: "HIGH" },
+      low: { field: "LOW" },
+      close: { field: "CLOSE" },
+    });
+    expect(suggestEncoding(candlestickChartWidget, frame)).toEqual({ date: { field: "month" } });
+  });
+
+  it("binds three different measures for radar charts", () => {
+    const scores = fromRows([{ name: "a", quality: 3, price: 4, delivery: 5, support: 2 }]);
+    expect(suggestEncoding(radarChartWidget, scores)).toEqual({
+      value: { field: "quality" },
+      value2: { field: "price" },
+      value3: { field: "delivery" },
+    });
   });
   it("puts time on x for lines and a category on x for bars", () => {
     expect(suggestEncoding(lineChartWidget, frame)).toEqual({
@@ -254,5 +370,22 @@ describe("report features in the editor", () => {
     await waitFor(() =>
       expect(dash.document.widgets.total?.interactions?.click?.variable).toBe("region"),
     );
+    for (const type of ["sankey", "sunburst"]) {
+      fireEvent.change(screen.getByLabelText("Visual type"), { target: { value: type } });
+      expect(dash.document.widgets.total?.type).toBe(type);
+      expect(screen.getByLabelText("Set variable")).toBeTruthy();
+    }
+  });
+
+  it("offers only categories, not measures, for a chart's click filter", async () => {
+    const dash = setup();
+    await screen.findByText("250");
+    act(() => {
+      dash.execute({ type: "variable.add", payload: { id: "region", type: "string" } });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Heatmap" }));
+    fireEvent.change(await screen.findByLabelText("Set variable"), { target: { value: "region" } });
+    const from = await screen.findByLabelText<HTMLSelectElement>("From");
+    expect([...from.options].map((o) => o.text)).toEqual(["rows", "columns"]);
   });
 });

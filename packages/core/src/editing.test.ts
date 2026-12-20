@@ -25,6 +25,82 @@ describe("autoTitle", () => {
       autoTitle({ type: "pie-chart", encoding: enc({ category: "status", value: "n" }) }),
     ).toBe("N by status");
     expect(
+      autoTitle({ type: "funnel-chart", encoding: enc({ category: "stage", value: "deals" }) }),
+    ).toBe("Deals by stage");
+    expect(
+      autoTitle({
+        type: "treemap",
+        encoding: enc({ category: "family", detail: "product", value: "revenue" }),
+      }),
+    ).toBe("Revenue by family and product");
+    const levels = {
+      category: "family",
+      detail: "product",
+      detail2: "size",
+      detail3: "colour",
+      value: "revenue",
+    };
+    for (const type of ["treemap", "sunburst"])
+      expect(autoTitle({ type, encoding: enc(levels) })).toBe(
+        "Revenue by family, product, size and colour",
+      );
+    expect(
+      autoTitle({
+        type: "heatmap",
+        encoding: enc({ rows: "weekday", columns: "hour", values: "visits" }),
+      }),
+    ).toBe("Visits by weekday and hour");
+    expect(
+      autoTitle({
+        type: "region-map",
+        encoding: enc({ location: "country", value: "revenue" }),
+        options: { aggregate: "avg" },
+      }),
+    ).toBe("Revenue by country");
+    const place = { latitude: "lat", longitude: "lon" };
+    expect(
+      autoTitle({ type: "pin-map", encoding: enc({ ...place, label: "shop", size: "revenue" }) }),
+    ).toBe("Revenue by shop");
+    expect(autoTitle({ type: "pin-map", encoding: enc({ ...place, label: "shop" }) })).toBe("Shop");
+    expect(autoTitle({ type: "pin-map", encoding: enc(place) })).toBeUndefined();
+    const steps = { category: "step", value: "cash" };
+    expect(autoTitle({ type: "waterfall-chart", encoding: enc(steps) })).toBe("Cash by step");
+    const flows = { from: "department", to: "project", value: "budget" };
+    expect(autoTitle({ type: "sankey", encoding: enc(flows) })).toBe(
+      "Budget by department and project",
+    );
+    const spread = { category: "team", value: "days_open" };
+    expect(autoTitle({ type: "box-plot", encoding: enc(spread) })).toBe("Days open by team");
+    const ages = { value: "customer_age" };
+    expect(autoTitle({ type: "histogram", encoding: enc(ages) })).toBe(
+      "Distribution of customer age",
+    );
+    expect(
+      autoTitle({
+        type: "histogram",
+        encoding: enc({ ...ages, measure: "revenue" }),
+        options: { aggregate: "avg" },
+      }),
+    ).toBe("Average revenue by customer age");
+    expect(autoTitle({ type: "histogram", encoding: {} })).toBeUndefined();
+    const contract = { label: "contract", start: "starts", end: "ends" };
+    expect(autoTitle({ type: "timeline", encoding: enc({ ...contract, series: "status" }) })).toBe(
+      "Contract by status",
+    );
+    expect(autoTitle({ type: "timeline", encoding: enc(contract) })).toBe("Contract");
+    const prices = { date: "day", open: "open", high: "high", low: "low", close: "close" };
+    expect(autoTitle({ type: "candlestick-chart", encoding: enc(prices) })).toBe("Close by day");
+    const measures = { value: "quality", value2: "price", value3: "delivery" };
+    expect(autoTitle({ type: "radar-chart", encoding: enc(measures) })).toBe(
+      "Quality, price and delivery",
+    );
+    expect(
+      autoTitle({ type: "radar-chart", encoding: enc({ series: "supplier", ...measures }) }),
+    ).toBe("Quality, price and delivery by supplier");
+    expect(
+      autoTitle({ type: "radar-chart", encoding: enc({ value: "quality", value2: "price" }) }),
+    ).toBeUndefined();
+    expect(
       autoTitle({
         type: "kpi",
         encoding: enc({ value: "contracts" }),

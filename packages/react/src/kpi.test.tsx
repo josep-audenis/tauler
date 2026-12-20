@@ -22,6 +22,10 @@ describe("number formats", () => {
     });
     expect(short).toMatch(/1[.,]23?\s?M/);
     expect(short).toMatch(/\$/);
+    const [euros, dollars] = ["EUR", "USD"].map((currency) =>
+      formatNumber(5, { style: "currency", currency }),
+    );
+    expect([euros, dollars]).toEqual([expect.stringContaining("€"), expect.stringContaining("$")]);
     const date = formatNumber("2026-03-05", { style: "date" });
     expect(date).toMatch(/2026/);
     expect(date).not.toBe("2026-03-05");

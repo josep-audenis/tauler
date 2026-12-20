@@ -1,5 +1,38 @@
 # @tauler/data
 
+## 0.11.0
+
+### Minor Changes
+
+- a05e7c4: `bin` transform: groups a number into equal ranges, by how many or by width, with round limits and the empty
+  ranges included. Histogram (`histogram`): one touching bar per range, counting rows or aggregating a measure.
+  Rows without a number, and datasets cut at the row limit, are noted under it.
+
+### Patch Changes
+
+- Updated dependencies [b8f4bf7]
+- Updated dependencies [507d891]
+- Updated dependencies [bcccad5]
+- Updated dependencies [929cb9a]
+- Updated dependencies [a05e7c4]
+- Updated dependencies [1ffd914]
+- Updated dependencies [a373a0f]
+- Updated dependencies [c0856b8]
+- Updated dependencies [bf7f040]
+- Updated dependencies [3c034f7]
+- Updated dependencies [e1e2d04]
+- Updated dependencies [746a59c]
+- Updated dependencies [30118ce]
+- Updated dependencies [b8bc5c3]
+  - @tauler/core@0.11.0
+
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies [c707168]
+  - @tauler/core@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

@@ -60,6 +60,7 @@ A dataset may list declarative transforms, applied in order:
 | `calculate` | `{ "type": "calculate", "as": "margin", "expression": "(revenue - cost) / revenue" }`                                       |
 | `join`      | `{ "type": "join", "dataset": "customers", "on": [{ "left": "customer", "right": "id" }], "how": "left" }`                  |
 | `top`       | `{ "type": "top", "field": "region", "by": "revenue", "count": 5, "other": "Other" }`                                       |
+| `bin`       | `{ "type": "bin", "field": "age", "width": 10 }`                                                                            |
 
 Filter operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `isNull`, `notNull`, and
 `contains` (case-insensitive text match; never matches empty values). Aggregate operations: `sum`,
@@ -78,6 +79,40 @@ Use it after an `aggregate`, so there is one row per category:
 ```
 
 Rows come out highest first, with "Other" last. Category values become text.
+
+**Ranges.** `bin` groups a number into equal ranges and gives one row per range, lowest first, with its
+limits in `<field>_from` and `<field>_to`. Choose one of:
+
+- `bins`: at most this many ranges (2 to 1000, default 10). Their width is 1, 2 or 5 times a power of ten,
+  so the limits are round and there are often fewer.
+- `width`: the exact width. Limits are multiples of it. It is used instead of `bins` when both are there.
+
+`measures` works as in `aggregate`; without it, each range gets its number of rows as `count`.
+
+```json
+{
+  "type": "bin",
+  "field": "age",
+  "width": 10,
+  "measures": [
+    { "operation": "count", "as": "customers" },
+    { "field": "revenue", "operation": "avg", "as": "revenue" }
+  ]
+}
+```
+
+- **A value on a limit belongs to the range that starts there**: 20 is in 20 to 30, not in 10 to 20. The highest
+  value is no exception, so ratings from 1 to 5 with a width of 1 keep five separate ranges.
+- **Ranges without rows are kept**, from the one with the lowest value to the one with the highest. They count
+  0; their sum, average, lowest and highest are empty.
+- **Empty values, text, `NaN` and infinities** belong to no range. When there are any, they share one last row
+  whose limits are empty. Filter with `notNull` on `<field>_from` to drop it.
+- One single value gets one range: as wide as `width`, or 1 wide (wider for numbers too large to tell 1 apart).
+- A `width` that would make more than 1000 ranges, or ranges too narrow for the precision of the numbers, fails
+  with `BIN_WIDTH_TOO_SMALL`.
+- A measure cannot be called `<field>_from` or `<field>_to`: that fails with `MEASURE_NAME_TAKEN`.
+
+To draw a distribution, the [histogram](./documents) does this by itself from the rows.
 
 **Periods.** `date_trunc('quarter', signed)` turns a date into the first day of its year, quarter
 or month (`'year'`, `'quarter'`, `'month'`), so grouping by it gives one row per period that still
@@ -100,8 +135,8 @@ To make a click on a period filter other visuals, give the chart a click interac
 ]
 ```
 
-The PostgreSQL adapter pushes `countDistinct` down as `count(distinct …)`; `contains` and `top`
-run in memory.
+The PostgreSQL adapter pushes `countDistinct` down as `count(distinct …)`; `contains`, `top` and
+`bin` run in memory.
 
 ## Calculated fields
 
@@ -148,6 +183,6 @@ Adapters that support it run the leading transforms in the database instead of i
   `$limit` stages.
 
 Push-down stops at the first transform the database would treat differently, and everything after
-it runs in memory, so the result is the same either way. Calculated fields and joins always run in
+it runs in memory, so the result is the same either way. Calculated fields, ranges and joins always run in
 memory. One difference: a mistyped field in a pushed MongoDB filter matches nothing instead of
 reporting `INVALID_FIELD_REFERENCE`.

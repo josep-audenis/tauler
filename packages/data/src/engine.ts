@@ -7,6 +7,7 @@ import {
   issue,
   isUnset,
   isVariableRef,
+  MAX_BINS,
   pointer,
   resolveVariables,
   type TaulerIssue,
@@ -15,7 +16,7 @@ import {
 } from "@tauler/core";
 import type { AnyAdapter, SourceDescription } from "./adapter.js";
 import { type DataFrame, sliceFrame } from "./frame.js";
-import { applyTransforms, JoinTooLargeError, TransformError } from "./transforms.js";
+import { applyTransforms, BinWidthError, JoinTooLargeError, TransformError } from "./transforms.js";
 
 export const DEFAULT_MAX_ROWS = 100_000;
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -195,6 +196,14 @@ export function createDataEngine(options: DataEngineOptions): DataEngine {
       return [
         issue("JOIN_TOO_LARGE", error.message, `${path}/transforms/${error.index}`, {
           maxRows: error.maxRows,
+        }),
+      ];
+    }
+    if (error instanceof BinWidthError) {
+      return [
+        issue("BIN_WIDTH_TOO_SMALL", error.message, `${path}/transforms/${error.index}`, {
+          width: error.width,
+          maxBins: MAX_BINS,
         }),
       ];
     }
