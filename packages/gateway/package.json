@@ -43,7 +43,7 @@
   "dependencies": {
     "@tauler/core": "workspace:^",
     "@tauler/data": "workspace:^",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -74,7 +74,7 @@
     "@tauler/mongodb": "workspace:*",
     "@tauler/postgres": "workspace:*",
     "@types/pg": "^8.15.0",
-    "mongodb": "^7.10.0",
+    "mongodb": "^7.10.1",
     "pg": "^8.16.0"
   }
 }
