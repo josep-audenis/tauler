@@ -5,6 +5,7 @@ import { demo, docs, repository as repo, sections } from "../../../../docs/brand
 import CommandFigure from "./CommandFigure.vue";
 import DashboardStack from "./DashboardStack.vue";
 import DataFigure from "./DataFigure.vue";
+import FilmFigure from "./FilmFigure.vue";
 import ReportFigure from "./ReportFigure.vue";
 import WidgetExample from "./WidgetExample.vue";
 import "../../../../docs/brand/mast.css";
@@ -74,6 +75,7 @@ onUnmounted(() => observer?.disconnect());
         </div>
         <DashboardStack />
       </section>
+      <FilmFigure />
       <section class="measure principles" aria-label="Framework features">
         <a href="#charts">
           <svg viewBox="0 0 36 36" aria-hidden="true">

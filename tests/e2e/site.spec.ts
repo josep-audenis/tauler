@@ -237,3 +237,21 @@ test("demo pages draw their visuals and share the region filter", async ({ page 
   await expect(map.getByRole("img", { name: "Map, 4 places with data" })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("the film plays silently while in view, and waits with reduced motion", async ({ page }) => {
+  const film = page.locator("#film video");
+  const paused = () => film.evaluate((video: HTMLVideoElement) => video.paused);
+  await openLanding(page);
+  expect(await paused()).toBe(true);
+  await film.scrollIntoViewIfNeeded();
+  await expect.poll(paused).toBe(false);
+  await expect(film).toHaveJSProperty("muted", true);
+  await page.locator("footer").scrollIntoViewIfNeeded();
+  await expect.poll(paused).toBe(true);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openLanding(page);
+  await film.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  expect(await paused()).toBe(true);
+});
