@@ -11,7 +11,8 @@ In the demo, choose **Edit dashboard** to change a chart, then **Export JSON** t
 your version. Resetting or reloading clears your edits. Studio saves your work separately
 in this browser. To connect a database, use the [gateway](./gateway#tauler-studio).
 
-In Studio, choose **Import a file** or **Use sample**, then pick a chart on the canvas.
+In Studio, drop a CSV or JSON file anywhere on the window, or choose **Import a file** or
+**Use sample**. Then pick a chart on the canvas.
 Select a dataset to preview its rows and add transforms. Select a chart to change its
 fields under **Data** or customize its appearance under **Format**. On a small screen,
 switch between **Visuals**, **Canvas** and **Settings** to reach those controls.

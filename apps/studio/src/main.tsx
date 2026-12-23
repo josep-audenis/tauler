@@ -4,7 +4,7 @@ import { useDashboardDocument } from "@tauler/react";
 import { DashboardEditor, friendlyId } from "@tauler/react/editor";
 import "@tauler/react/styles.css";
 import "@tauler/react/editor.css";
-import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { docs } from "../../../docs/brand/navigation.js";
 import logo from "../../../docs/brand/tauler-lockup.svg";
@@ -66,12 +66,16 @@ function download(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
+/** Visuals and fields are dragged inside the editor too; only files from outside are imports. */
+const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
+
 function Studio() {
   const [dashboard] = useState(loadInitial);
   const doc = useDashboardDocument(dashboard);
   const [panel, setPanel] = useState("Canvas");
   const [saveState, setSaveState] = useState("Local workspace");
   const [notice, setNotice] = useState("");
+  const [dropping, setDropping] = useState(false);
   const [gateway, setGateway] = useState<GatewayConnection | null>(null);
   const provider = useMemo(
     () =>
@@ -164,7 +168,30 @@ function Studio() {
   }
 
   async function onDataFile(file: File | undefined) {
-    if (file) await importData(file.name, await file.text());
+    if (!file) return;
+    try {
+      await importData(file.name, await file.text());
+    } catch {
+      setNotice(`Could not read ${file.name} or save it in this browser.`);
+    }
+  }
+
+  function onDragOver(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setDropping(true);
+  }
+
+  function onDrop(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    setDropping(false);
+    const [file, ...others] = e.dataTransfer.files;
+    if (others.length > 0) setNotice("Drop one file at a time.");
+    else if (file && !/\.(csv|json)$/i.test(file.name))
+      setNotice(`Cannot import ${file.name}. Drop a CSV or JSON file.`);
+    else void onDataFile(file);
   }
 
   async function onDocFile(file: File | undefined) {
@@ -184,6 +211,12 @@ function Studio() {
   const pickData = () => dataInput.current?.click();
   const toolbar = (
     <>
+      {dropping && (
+        <div className="studio-drop">
+          <Icon name="upload" />
+          Drop a CSV or JSON file to import it
+        </div>
+      )}
       {notice && (
         <div className="studio-notice" role="status">
           <span>{notice}</span>
@@ -299,7 +332,16 @@ function Studio() {
   );
 
   return (
-    <div className="studio editor-shell" data-panel={panel}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: dropping a file is a shortcut; the Import data button does the same from the keyboard.
+    <div
+      className="studio editor-shell"
+      data-panel={panel}
+      onDragEnter={onDragOver}
+      onDragOver={onDragOver}
+      // Without a related target the drag left the window or was cancelled.
+      onDragLeave={(e) => !e.relatedTarget && setDropping(false)}
+      onDrop={onDrop}
+    >
       <EditorPanels panel={panel} setPanel={setPanel} />
       <DashboardEditor
         className="studio-editor"

@@ -60,6 +60,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   hold a `file:` connection ref), localStorage autosave, open/export/new. Studio and the demo
   share an illustrated visual picker and switchable editor panels on narrow screens.
   Studio includes quick actions for importing data and adding the first visual on each page.
+  Dropping a CSV or JSON file anywhere on the window imports it.
 - Built-in visuals share responsive styling, chart transitions with reduced motion support,
   interactive date trends for KPIs and local table sorting. Viewer charts and grids expand
   into a dialog that keeps the dashboard's active filters.

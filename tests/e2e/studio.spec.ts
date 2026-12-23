@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 // Semicolon CSV with comma decimals, as exported by Catalan/Spanish-locale spreadsheets.
@@ -189,6 +189,85 @@ test("studio preserves custom themes and lets users dismiss import errors", asyn
   await page.getByRole("button", { name: "Dismiss message" }).click();
   await expect(page.getByText(/Could not read broken.json/)).toBeHidden();
   expect((await storedDocument(page)).datasets).toEqual({});
+});
+
+/** Drag files from outside the browser over the canvas. Through CDP, so the events are trusted. */
+async function dragFiles(page: Page, ...paths: string[]) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: "dragEnter" | "dragOver" | "drop") =>
+    cdp.send("Input.dispatchDragEvent", {
+      type,
+      x: 700,
+      y: 450,
+      data: { items: [], files: paths, dragOperationsMask: 1 },
+    });
+  await send("dragEnter");
+  await send("dragOver");
+  return () => send("drop");
+}
+
+test("a CSV dropped on the window is imported in one undo step", async ({ page }, testInfo) => {
+  await page.goto("/playground/");
+  const path = testInfo.outputPath("sales.csv");
+  await writeFile(path, CSV);
+  const overlay = page.locator(".studio-drop");
+
+  const drop = await dragFiles(page, path);
+  await expect(overlay).toHaveText("Drop a CSV or JSON file to import it");
+  // Leaving the window (no related target) puts Studio back; CDP cannot move a drag outside it.
+  await overlay.dispatchEvent("dragleave");
+  await expect(overlay).toHaveCount(0);
+
+  await drop();
+  await expect(overlay).toHaveCount(0);
+  await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
+  await expect
+    .poll(async () => Object.keys((await storedDocument(page))?.datasets ?? {}).length)
+    .toBe(1);
+
+  const undo = page.getByRole("button", { name: "Undo" });
+  await undo.click();
+  await expect.poll(() => storedDocument(page)).toMatchObject({ sources: {}, datasets: {} });
+  await expect(undo).toBeDisabled();
+});
+
+test("files Studio cannot import are refused without leaving the page", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/playground/");
+  const [text, csv] = [testInfo.outputPath("notes.txt"), testInfo.outputPath("sales.csv")];
+  await writeFile(text, "notes");
+  await writeFile(csv, CSV);
+  // The browser opens a dropped file in place of the page unless the drop's default is prevented.
+  await page.evaluate(() =>
+    window.addEventListener("drop", (e) => {
+      document.body.dataset.prevented = String(e.defaultPrevented);
+    }),
+  );
+
+  await (await dragFiles(page, text))();
+  await expect(page.getByText("Cannot import notes.txt. Drop a CSV or JSON file.")).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-prevented", "true");
+  await (await dragFiles(page, csv, text))();
+  await expect(page.getByText("Drop one file at a time.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+});
+
+test("dragging a visual onto the canvas still places it", async ({ page }) => {
+  await page.goto("/playground/");
+  await page
+    .getByTestId("import-data")
+    .setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+  await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
+
+  await page.getByRole("button", { name: "Line chart", exact: true }).hover();
+  await page.mouse.down();
+  await page.mouse.move(700, 440, { steps: 4 });
+  await page.mouse.move(700, 450);
+  await expect(page.locator(".studio-drop")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.locator('[data-widget-id="line-chart-1"] svg')).toBeVisible();
+  await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
 });
 
 /** WCAG contrast of an element's text against everything painted behind it. */

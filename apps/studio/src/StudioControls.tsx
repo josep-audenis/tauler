@@ -121,7 +121,7 @@ export function CanvasStart({ hasData, onImport, onSample, add }: StartProps) {
           <h1>
             Start with <em>data.</em>
           </h1>
-          <p>Import a CSV or JSON file, or explore Studio with sample data.</p>
+          <p>Drop a CSV or JSON file here, import one, or explore Studio with sample data.</p>
           <div className="studio-choices">
             <button type="button" className="studio-primary" onClick={onImport}>
               <Icon name="upload" />
