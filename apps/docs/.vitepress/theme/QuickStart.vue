@@ -33,7 +33,7 @@ import { demo } from "../../../../docs/brand/navigation.js";
         </g>
       </svg>
       <strong>Studio playground <span aria-hidden="true">→</span></strong>
-      Import a CSV or JSON file and build your own report.
+      Drop in a CSV or JSON file and build your own report.
     </a>
   </div>
 </template>

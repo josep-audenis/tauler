@@ -86,8 +86,8 @@ and with AI bolted on. Tauler starts from the document instead.
 
 ### Apps and examples
 
-- [`apps/studio`](apps/studio): Tauler Studio, a browser-only visual editor. Import CSV/JSON,
-  build and format visuals, autosave, export.
+- [`apps/studio`](apps/studio): Tauler Studio, a browser-only visual editor. Drop or import
+  CSV/JSON, build and format visuals, autosave, export.
 - [`examples/gateway`](examples/gateway): a two-page report on PostgreSQL and MongoDB through the
   gateway, with a slicer that reaches SQL as a parameter, edited in the browser.
 - [`examples/basic-dashboard`](examples/basic-dashboard): local JSON file → adapter → document →
