@@ -391,6 +391,30 @@ describe("report features in the editor", () => {
     }
   });
 
+  it("shows a field's label in the list, the wells and the visual it is bound to", async () => {
+    const dash = setup();
+    act(() => {
+      const fieldInfo = { revenue: { label: "Net sales" } };
+      dash.execute({ type: "dataset.update", payload: { id: "sales", changes: { fieldInfo } } });
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^sales/ }));
+    const list = await screen.findByRole("list", { name: "Fields of sales" });
+    expect(within(list).getByText("Net sales").title).toMatch(/^revenue\n/);
+    expect(within(list).getByText("region")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Bar chart" }));
+    const y = await screen.findByLabelText<HTMLSelectElement>("Y-axis");
+    expect([y.value, y.selectedOptions[0]?.text]).toEqual(["revenue", "Net sales · integer"]);
+    const added = () => Object.values(dash.document.widgets).find((w) => w.type === "bar-chart");
+    expect(added()).toMatchObject({
+      title: "Net sales by region",
+      encoding: { y: { field: "revenue", title: "Net sales" } },
+    });
+    fireEvent.change(y, { target: { value: "month" } });
+    expect(added()?.encoding?.y).toEqual({ field: "month" });
+    expect(added()?.title).toBe("Month by region");
+  });
+
   it("offers only categories, not measures, for a chart's click filter", async () => {
     const dash = setup();
     await screen.findByText("250");

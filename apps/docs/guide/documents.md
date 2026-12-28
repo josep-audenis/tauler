@@ -38,7 +38,8 @@ A dashboard is one JSON object, versioned by an integer `schemaVersion` (current
 }
 ```
 
-- **Maps keyed by id**, so JSON Pointers such as `/widgets/regions/encoding/y/field` stay stable.
+- **Maps keyed by id**, so JSON Pointers such as `/widgets/regions/encoding/y/field` stay stable. These ids
+  start with a letter; the dashboard's own `id` may start with a digit, so it can be a UUID.
 - **Strict objects:** unknown keys are errors, so a typo fails loudly.
 - **No secrets, no URLs:** a source names an adapter and a `connectionRef`; the host resolves it.
 - **Portable visuals:** widgets use Vega-Lite-style encodings, never chart-library options.

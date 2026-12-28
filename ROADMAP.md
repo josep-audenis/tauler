@@ -230,7 +230,8 @@ From [#27](https://github.com/josep-audenis/tauler/issues/27):
   `columnFormats`; a `description` on every widget.
 - `autoTitle()`: titles built from a widget's fields; the editor keeps them in step until the user
   types one.
-- Dataset `fieldInfo`: groups and hints for fields in the editor.
+- Dataset `fieldInfo`: groups and hints for fields in the editor. Labels added later, from
+  [#68](https://github.com/josep-audenis/tauler/issues/68).
 - `beginEdit()`: Cancel for an edit mode. Dragging visuals from the palette onto the canvas.
 - Not done: automatic KPI context lines, table page size and picking empty values in a slicer.
 - Left to hosts: per-user data access, a dashboard switcher and converting their saved format.
@@ -252,7 +253,8 @@ From [#27](https://github.com/josep-audenis/tauler/issues/27):
 
 - `countDistinct` aggregate (pushed down to PostgreSQL as `count(distinct …)`).
 - `date_trunc('year' | 'quarter' | 'month', date)` and `quarter(date)` for grouping by period;
-  a click on a period filters other datasets through a period field and an `eq` filter.
+  a click on a period filters other datasets through a period field and an `eq` filter. `'week'`
+  (from Monday) and `'day'` added later, from [#68](https://github.com/josep-audenis/tauler/issues/68).
 - `top` transform: keep the top N rows by a measure and merge the rest into "Other".
 - `contains` for filters (case-insensitive) and colour rules; colour rules also match text
   with `eq`.

@@ -116,13 +116,23 @@ const FUNCTIONS: Record<string, [number, number, (args: Value[]) => Value]> = {
 };
 
 /** Units date_trunc() accepts, for its parse-time check. */
-const DATE_UNITS = ["year", "quarter", "month"];
+const DATE_UNITS = ["year", "quarter", "month", "week", "day"];
 
-/** The first day of the date's year, quarter or month, as an ISO date ("2026-04-01"). */
+/** The first day of the date's year, quarter, month or week, or the day itself ("2026-04-01"). */
 function truncateDate(unit: Value, d: Value): Value {
   const year = datePart(d, 0, 4);
   const month = datePart(d, 5, 7);
-  if (year === null || month === null || typeof unit !== "string") return null;
+  const day = datePart(d, 8, 10);
+  if (year === null || month === null || day === null || typeof unit !== "string") return null;
+  if (unit === "week" || unit === "day") {
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
+    // A day that does not exist, such as February 31, would roll over into the next month.
+    if (date.getUTCMonth() !== month - 1) return null;
+    // Weeks start on Monday, as in ISO 8601 and PostgreSQL's date_trunc.
+    if (unit === "week") date.setUTCDate(day - ((date.getUTCDay() + 6) % 7));
+    return date.toISOString().slice(0, 10);
+  }
   const first =
     unit === "year"
       ? 1

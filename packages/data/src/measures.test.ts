@@ -123,8 +123,23 @@ describe("date periods", () => {
     expect(run("date_trunc('month', ts)", row)).toBe("2026-11-01");
     expect(run("quarter(d)", row)).toBe(3);
     expect(run("date_trunc('month', d)", { d: null })).toBeNull();
-    expect(run("date_trunc(u, d)", { u: "week", d: "2026-08-17" })).toBeNull();
-    expect(() => parseExpression("date_trunc('week', d)")).toThrow(/'year', 'quarter', 'month'/);
+    expect(run("date_trunc(u, d)", { u: "decade", d: "2026-08-17" })).toBeNull();
+    expect(() => parseExpression("date_trunc('decade', d)")).toThrow(
+      /'year', 'quarter', 'month', 'week', 'day'/,
+    );
+  });
+
+  it("truncate dates to the Monday of their week, or to the day", () => {
+    const week = (d: string) => run("date_trunc('week', d)", { d });
+    expect(week("2026-08-17")).toBe("2026-08-17"); // a Monday
+    expect(week("2026-08-23T23:10:00Z")).toBe("2026-08-17"); // the Sunday after
+    expect(week("2026-08-24")).toBe("2026-08-24");
+    expect(week("2027-01-01")).toBe("2026-12-28"); // across a year
+    expect(week("2028-03-01")).toBe("2028-02-28"); // across a leap day
+    expect(run("date_trunc('day', ts)", { ts: "2026-11-30T23:10:00Z" })).toBe("2026-11-30");
+    for (const d of ["2026-02-31", "2026-13-01", "soon", null])
+      for (const unit of ["week", "day"])
+        expect(run("date_trunc(unit, d)", { unit, d })).toBeNull();
   });
 
   it("group rows by quarter as dates", () => {

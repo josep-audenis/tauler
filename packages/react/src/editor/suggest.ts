@@ -38,6 +38,7 @@ const FIELD_HINTS: Record<string, RegExp> = {
 export function suggestEncoding(
   def: WidgetDefinition,
   frame: DataFrame | undefined,
+  info?: FieldInfo,
 ): Record<string, EncodingChannel> {
   if (!frame) return {};
   const used = new Set<string>();
@@ -68,7 +69,7 @@ export function suggestEncoding(
       candidates[0];
     if (pick) {
       used.add(pick.name);
-      encoding[channel] = { field: pick.name };
+      encoding[channel] = bindField(pick.name, info);
     }
   }
   const x = encoding.x?.field;
@@ -81,7 +82,7 @@ export function suggestEncoding(
     const group = frame.fields.find(
       (f) => !used.has(f.name) && f.type === "string" && separatesDates(frame, x, f.name),
     );
-    if (group) encoding.series = { field: group.name };
+    if (group) encoding.series = bindField(group.name, info);
   }
   return encoding;
 }
@@ -109,6 +110,22 @@ function separatesDates(frame: DataFrame, x: string, category: string) {
 }
 
 type FieldInfo = NonNullable<DashboardDocument["datasets"][string]["fieldInfo"]>;
+
+/**
+ * A channel bound to `field`, titled with the field's label, so that charts and automatic titles
+ * show it. Keeps the rest of the `previous` channel, but not a title that was the old field's label.
+ */
+export function bindField(
+  field: string,
+  info: FieldInfo | undefined,
+  previous?: EncodingChannel,
+  previousInfo = info,
+): EncodingChannel {
+  const { title, ...rest } = previous ?? {};
+  const typed = previous && title !== previousInfo?.[previous.field]?.label ? title : undefined;
+  const shown = typed ?? info?.[field]?.label;
+  return { ...rest, field, ...(shown === undefined ? {} : { title: shown }) };
+}
 
 /**
  * Fields in groups for pickers: groups in order of first appearance, then fields without a
