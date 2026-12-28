@@ -9,25 +9,30 @@ export interface PageBarProps {
   editable: boolean;
 }
 
+/** Adds an empty page and opens it. */
+export function addPage(
+  doc: DashboardDocument,
+  run: PageBarProps["run"],
+  onSelect: PageBarProps["onSelect"],
+) {
+  // The first "add" turns a single-page report into two pages: the existing one and a new one.
+  const taken = (doc.pages ?? []).map((p) => p.id);
+  const commands: Command[] = [];
+  if (taken.length === 0) {
+    commands.push({ type: "page.add", payload: { id: "page1", title: "Page 1" } });
+    taken.push("page1");
+  }
+  let n = taken.length + 1;
+  while (taken.includes(`page${n}`)) n++;
+  const id = `page${n}`;
+  commands.push({ type: "page.add", payload: { id, title: `Page ${taken.length + 1}` } });
+  if (run("Added page", commands)) onSelect(id);
+}
+
 /** Page tabs above the canvas: switch, add, rename (double-click) and remove empty pages. */
 export function PageBar({ doc, page, onSelect, run, editable }: PageBarProps) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const pages = doc.pages ?? [];
-
-  function add() {
-    // The first "add" turns a single-page report into two pages: the existing one and a new one.
-    const taken = pages.map((p) => p.id);
-    const commands: Command[] = [];
-    if (pages.length === 0) {
-      commands.push({ type: "page.add", payload: { id: "page1", title: "Page 1" } });
-      taken.push("page1");
-    }
-    let n = taken.length + 1;
-    while (taken.includes(`page${n}`)) n++;
-    const id = `page${n}`;
-    commands.push({ type: "page.add", payload: { id, title: `Page ${taken.length + 1}` } });
-    if (run("Added page", commands)) onSelect(id);
-  }
 
   if (pages.length === 0 && !editable) return null;
   return (
@@ -74,7 +79,12 @@ export function PageBar({ doc, page, onSelect, run, editable }: PageBarProps) {
       )}
       {editable && (
         <>
-          <button type="button" className="tauler-link" onClick={add} aria-label="Add page">
+          <button
+            type="button"
+            className="tauler-link"
+            onClick={() => addPage(doc, run, onSelect)}
+            aria-label="Add page"
+          >
             + Page
           </button>
           {page && pages.length > 1 && (

@@ -19,6 +19,7 @@
   background: var(--te-bg);
   color: var(--te-text);
   font: 12px / 1.4 var(--te-font);
+  outline: none;
 }
 
 .tauler-editor[data-theme="dark"] {
@@ -158,6 +159,192 @@
 
 .tauler-spacer {
   flex: 1;
+}
+
+/* Between toolbar and status bar: the ribbon, then the panes or the preview */
+.tauler-editor-workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tauler-editor-workspace > main,
+.tauler-editor-body {
+  flex: 1;
+}
+
+/* Ribbon */
+.tauler-ribbon {
+  flex: none;
+  border-bottom: 1px solid var(--te-border);
+  background: var(--te-panel);
+}
+
+.tauler-ribbon[hidden] {
+  display: none;
+}
+
+.tauler-ribbon-bar {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 10px 0;
+}
+
+.tauler-ribbon-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.tauler-editor .tauler-ribbon button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-color: transparent;
+  background: none;
+  white-space: nowrap;
+}
+
+.tauler-editor .tauler-ribbon button:hover:not(:disabled) {
+  background: var(--te-bg);
+}
+
+.tauler-editor .tauler-ribbon button[aria-pressed="true"]:not(:disabled) {
+  border-color: var(--te-accent);
+  background: var(--te-accent-soft);
+}
+
+.tauler-editor .tauler-ribbon .tauler-ribbon-tabs button {
+  padding: 0 12px;
+  border-radius: 4px 4px 0 0;
+  border-bottom: 2px solid transparent;
+}
+
+.tauler-editor .tauler-ribbon .tauler-ribbon-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--te-accent);
+  font-weight: 600;
+}
+
+.tauler-ribbon svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tauler-ribbon-panel {
+  display: flex;
+  overflow-x: auto;
+  padding: 6px 0 4px;
+  scrollbar-width: thin;
+}
+
+.tauler-ribbon-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-right: 1px solid var(--te-border);
+}
+
+.tauler-ribbon-rows {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 60px;
+}
+
+.tauler-ribbon-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tauler-ribbon-caption {
+  color: var(--te-muted);
+  font-size: 11px;
+}
+
+.tauler-editor .tauler-ribbon .tauler-ribbon-large {
+  flex-direction: column;
+  gap: 4px;
+  min-width: 60px;
+  height: 60px;
+}
+
+.tauler-ribbon-large svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.5;
+}
+
+.tauler-ribbon-visuals {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, 28px);
+  gap: 4px;
+}
+
+.tauler-editor .tauler-ribbon .tauler-ribbon-visuals button {
+  justify-content: flex-start;
+}
+
+/* The format pane's rows, in line */
+.tauler-editor .tauler-ribbon .tauler-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+}
+
+.tauler-ribbon .tauler-row-control {
+  flex: none;
+  gap: 2px;
+}
+
+.tauler-editor .tauler-ribbon .tauler-row .tauler-row-control > :is(input, select) {
+  width: auto;
+  height: 28px;
+  min-height: 0;
+  padding-block: 0;
+  box-sizing: border-box;
+}
+
+.tauler-editor .tauler-ribbon .tauler-row .tauler-row-control > input[type="number"] {
+  width: 76px;
+}
+
+.tauler-editor .tauler-ribbon .tauler-row .tauler-row-control > input[type="color"] {
+  width: 28px;
+  padding: 2px;
+}
+
+/* The swatch is enough here; the inspector also takes a hex value. */
+.tauler-ribbon input[type="color"] + input {
+  display: none;
+}
+
+.tauler-editor .tauler-ribbon .tauler-reset {
+  min-width: 18px;
+  padding: 0 4px;
+}
+
+.tauler-ribbon-group:disabled {
+  opacity: 0.55;
 }
 
 /* Three-pane body */

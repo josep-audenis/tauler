@@ -182,6 +182,11 @@ slots without changing editor behavior or accessibility. `emptyCanvas` may recei
 callback, which is absent when `canAddWidgets` is disabled. The optional `onDatasetOpen`
 callback lets narrow layouts reveal the preview drawer when a dataset is selected.
 
+The ribbon under the toolbar is data: tabs of captioned groups of items, each a button or a
+rendered control that gets a `RibbonContext` and changes the document through `run`. Its value
+controls come from the same JSON Schema as the format pane. Hosts pass `ribbon={false}` to hide it
+or their own tabs, built from `defaultRibbonTabs` and `ribbonItems`, to replace it.
+
 ## Data layer (`@tauler/data`)
 
 ```

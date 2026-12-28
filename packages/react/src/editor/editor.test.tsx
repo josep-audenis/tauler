@@ -22,15 +22,24 @@ import {
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { DashboardEditor, type JsonSchema, SchemaForm, suggestEncoding } from "./index.js";
+import {
+  DashboardEditor,
+  defaultRibbonTabs,
+  type JsonSchema,
+  ribbonItems,
+  SchemaForm,
+  suggestEncoding,
+} from "./index.js";
 
-beforeAll(() => {
+beforeAll(async () => {
+  // The first chart loads ECharts, which can take seconds: not on the time limit of some test.
+  await import("../echartsRuntime.js");
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
     disconnect() {}
   };
-});
+}, 60_000);
 afterEach(cleanup);
 
 const rows = [
@@ -339,6 +348,87 @@ describe("DashboardEditor", () => {
     fireEvent.blur(width);
     expect(dash.revision).toBe(before);
     expect(screen.getByRole("status").textContent).toMatch(/failed/);
+  });
+});
+
+describe("the ribbon", () => {
+  const group = (name: string) => within(screen.getByRole("group", { name }));
+  const button = (scope: ReturnType<typeof group>, name: string) =>
+    scope.getByRole<HTMLButtonElement>("button", { name });
+
+  it("formats the selected visual, and resets a toggle pressed twice", async () => {
+    const dash = setup();
+    const bold = () => button(group("Title"), "Bold title");
+    expect(bold().matches(":disabled")).toBe(true);
+    fireEvent.focus(await screen.findByRole("region", { name: "Total" }));
+    expect(bold().matches(":disabled")).toBe(false);
+    fireEvent.click(bold());
+    const size = group("Title").getByLabelText("Size");
+    fireEvent.change(size, { target: { value: "24" } });
+    fireEvent.blur(size);
+    fireEvent.click(button(group("Frame"), "Shadow"));
+    expect(dash.document.widgets.total?.style).toEqual({
+      title: { fontWeight: "bold", fontSize: 24 },
+      shadow: true,
+    });
+    expect(bold().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(bold());
+    expect(dash.document.widgets.total?.style?.title).toEqual({ fontSize: 24 });
+  });
+
+  it("duplicates and deletes the selected visual, then undoes from where focus lands", async () => {
+    const dash = setup();
+    fireEvent.focus(await screen.findByRole("region", { name: "Total" }));
+    fireEvent.click(button(group("Visual"), "Duplicate"));
+    expect(Object.keys(dash.document.widgets)).toHaveLength(2);
+    fireEvent.click(button(group("Visual"), "Delete"));
+    expect(Object.keys(dash.document.widgets)).toEqual(["total"]);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "z", ctrlKey: true });
+    expect(Object.keys(dash.document.widgets)).toHaveLength(2);
+  });
+
+  it("moves between tabs with the arrow keys, inserts and edits the theme", () => {
+    const dash = setup();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Home" }), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Insert" }));
+    fireEvent.click(button(group("Page"), "Blank page"));
+    fireEvent.click(button(group("Visuals"), "Text box"));
+    expect(dash.document.layout.items.find((i) => i.widgetId === "text-1")?.page).toBe("page2");
+    fireEvent.click(screen.getByRole("tab", { name: "Design" }));
+    fireEvent.change(group("Theme").getByLabelText("Mode"), { target: { value: "dark" } });
+    expect(dash.document.theme?.mode).toBe("dark");
+  });
+
+  it("collapses to its tabs, and opens again on a tab", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Ribbon controls" }));
+    expect(screen.queryByRole("group", { name: "Title" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Home" }));
+    expect(screen.getByRole("group", { name: "Title" })).toBeTruthy();
+  });
+
+  it("follows permissions, takes the host's tabs and can be hidden", () => {
+    const { dash, provider } = emptySetup();
+    const editor = (props: object) => (
+      <DashboardEditor dashboard={dash} provider={provider} {...props} />
+    );
+    const { rerender } = render(
+      editor({ permissions: { canAddWidgets: false, canEditLayout: false } }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Insert" }));
+    expect(button(group("Visuals"), "Text box").matches(":disabled")).toBe(true);
+    expect(button(group("Page"), "Blank page").matches(":disabled")).toBe(true);
+
+    const onClick = vi.fn();
+    const rows = [[{ key: "ping", label: "Ping", onClick }, ribbonItems.newPage]];
+    const own = { key: "own", label: "Own", groups: [{ label: "Mine", rows }] };
+    rerender(editor({ ribbon: [own, ...defaultRibbonTabs] }));
+    fireEvent.click(screen.getByRole("tab", { name: "Own" }));
+    fireEvent.click(button(group("Mine"), "Ping"));
+    expect(onClick.mock.calls[0]?.[0]).toMatchObject({ selected: null, dashboard: dash });
+
+    rerender(editor({ ribbon: false }));
+    expect(screen.queryByRole("tablist", { name: "Ribbon" })).toBeNull();
   });
 });
 

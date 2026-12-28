@@ -124,8 +124,10 @@ export function Canvas({
     };
   }, [drag, columns, run]);
 
-  function start(e: PointerEvent, item: LayoutItem, mode: Drag["mode"]) {
+  function start(e: PointerEvent<HTMLElement>, item: LayoutItem, mode: Drag["mode"]) {
     if (e.button !== 0 || !root.current) return;
+    // First, so a value being typed in a panel commits to the visual it was typed for.
+    e.currentTarget.focus({ preventScroll: true });
     onSelect(item.widgetId);
     if (!editable.layout) return;
     // No text selection while dragging. Charts are exempt: ECharts detects clicks (cross-filtering)

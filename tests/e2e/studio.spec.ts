@@ -122,6 +122,45 @@ test("browser-only workflow: import CSV, build, rearrange, undo, export, reload,
   await expect(status).toContainText(/Opened|warnings/);
 });
 
+test("ribbon formats the clicked visual, keeps typed values and focus", async ({ page }) => {
+  await page.goto("/playground/");
+  const palette = page.getByRole("navigation", { name: "Visuals and data" });
+  await palette.getByRole("button", { name: "Text box", exact: true }).click();
+  await palette.getByRole("button", { name: "Text box", exact: true }).click();
+  const first = page.locator('[data-widget-id="text-1"]');
+  const second = page.locator('[data-widget-id="text-2"]');
+  const title = page.getByRole("group", { name: "Title", exact: true });
+
+  // Typed for the second visual; clicking the first one commits it there.
+  await title.getByLabel("Size", { exact: true }).fill("28");
+  await first.click();
+  await expect(second.locator(".tauler-widget-title")).toHaveCSS("font-size", "28px");
+  await expect(title.getByLabel("Size", { exact: true })).toHaveValue("");
+  await title.getByRole("button", { name: "Align title center" }).click();
+  await expect(first.locator(".tauler-widget-title")).toHaveCSS("text-align", "center");
+
+  // Ctrl+Z works straight after a delete, from the ribbon or the keyboard.
+  await page
+    .getByRole("group", { name: "Visual", exact: true })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(first).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(first).toBeVisible();
+  await first.click();
+  await page.keyboard.press("Delete");
+  await expect(first).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(first).toBeVisible();
+
+  // Preview hides the ribbon and keeps its open tab.
+  await page.getByRole("tab", { name: "Design" }).click();
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByRole("tablist", { name: "Ribbon" })).toBeHidden();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Design" })).toHaveAttribute("aria-selected", "true");
+});
+
 test("invalid imports are rejected with a structured message and change nothing", async ({
   page,
 }) => {

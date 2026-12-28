@@ -349,6 +349,9 @@
   .editor-shell:not([data-panel="Settings"]) .tauler-inspector {
     visibility: hidden;
   }
+  .editor-shell:not([data-panel="Canvas"]) .tauler-ribbon {
+    display: none;
+  }
   .editor-shell .tauler-editor-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
@@ -366,6 +369,10 @@
   }
 }
 @media (max-width: 40rem) {
+  /* No room over the canvas: the Visuals and Settings panels have the same controls. */
+  .editor-shell .tauler-ribbon {
+    display: none;
+  }
   .editor-shell .tauler-preview {
     height: 65%;
   }
