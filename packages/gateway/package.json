@@ -43,7 +43,7 @@
   "dependencies": {
     "@tauler/core": "workspace:^",
     "@tauler/data": "workspace:^",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
