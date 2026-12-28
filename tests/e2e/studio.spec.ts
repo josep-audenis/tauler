@@ -270,6 +270,48 @@ test("dragging a visual onto the canvas still places it", async ({ page }) => {
   await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
 });
 
+test("a document with a UUID, weekly rows and field labels opens and builds a labelled chart", async ({
+  page,
+}) => {
+  const id = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+  await page.goto("/playground/");
+  await page
+    .getByTestId("import-data")
+    .setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+  await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
+  await expect.poll(() => storedDocument(page)).toHaveProperty("datasets.sales");
+  const doc = await storedDocument(page);
+  doc.id = id;
+  doc.datasets.sales.transforms = [
+    { type: "calculate", as: "week", expression: "date_trunc('week', month)" },
+    {
+      type: "aggregate",
+      groupBy: ["week"],
+      measures: [{ field: "revenue", operation: "sum", as: "rev_eur" }],
+    },
+  ];
+  doc.datasets.sales.fieldInfo = { rev_eur: { label: "Net sales" } };
+  await page.getByTestId("open-document").setInputFiles({
+    name: "weekly.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(doc)),
+  });
+  await expect.poll(async () => (await storedDocument(page))?.id).toBe(id);
+
+  await page.getByRole("button", { name: /^sales/ }).click();
+  const fields = page.getByRole("list", { name: "Fields of sales" });
+  await expect(fields.getByText("Net sales")).toBeVisible();
+  await page.getByRole("button", { name: "Line chart", exact: true }).click();
+  const chart = page.locator('[data-widget-id="line-chart-1"]');
+  await expect(chart.locator("svg")).toBeVisible();
+  await expect(chart.getByText("Net sales by week")).toBeVisible();
+  await expect(page.getByLabel("Y-axis")).toHaveValue("rev_eur");
+  await expect(page.getByLabel("Y-axis").locator("option:checked")).toHaveText(/^Net sales · /);
+  // 1 January 2026 is a Thursday: its week starts in December.
+  await page.getByRole("button", { name: "Table", exact: true }).click();
+  await expect(page.locator('[data-widget-id="table-1"]').getByText(/2025/)).toBeVisible();
+});
+
 /** WCAG contrast of an element's text against everything painted behind it. */
 function contrast(locator: Locator) {
   return locator.evaluate((el) => {

@@ -11,7 +11,7 @@ import { useId, useMemo, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
 import { droppedField, FIELD_MIME } from "./drag.js";
 import { type JsonSchema, SchemaForm } from "./SchemaForm.js";
-import { groupFields } from "./suggest.js";
+import { bindField, groupFields } from "./suggest.js";
 
 export interface InspectorProps {
   doc: DashboardDocument;
@@ -175,7 +175,12 @@ function WidgetInspector({
                       payload: {
                         id,
                         channel,
-                        value: { ...widget.encoding?.[channel], field: dropped.field },
+                        value: bindField(
+                          dropped.field,
+                          doc.datasets[dropped.dataset]?.fieldInfo,
+                          widget.encoding?.[channel],
+                          fieldInfo,
+                        ),
                       },
                     } as const;
                     // A field from another dataset brings its dataset along, in one undo step.
@@ -207,7 +212,7 @@ function WidgetInspector({
                           id,
                           channel,
                           value: e.target.value
-                            ? { ...widget.encoding?.[channel], field: e.target.value }
+                            ? bindField(e.target.value, fieldInfo, widget.encoding?.[channel])
                             : null,
                         },
                       })
@@ -217,7 +222,7 @@ function WidgetInspector({
                     {groupFields(fields, fieldInfo).map(([group, list]) => {
                       const options = list.map((f) => (
                         <option key={f.name} value={f.name} title={fieldInfo?.[f.name]?.hint}>
-                          {f.name} · {f.type}
+                          {fieldInfo?.[f.name]?.label ?? f.name} · {f.type}
                         </option>
                       ));
                       return group === undefined ? (

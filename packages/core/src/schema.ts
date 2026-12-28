@@ -13,6 +13,14 @@ export const IdSchema = z
     "must start with a letter and contain only A-Z, a-z, 0-9, _ or - (max 64)",
   );
 
+/** Identifier of a dashboard. It may start with a digit, so hosts can use a UUID. */
+const DashboardIdSchema = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/,
+    "must start with a letter or digit and contain only A-Z, a-z, 0-9, _ or - (max 64)",
+  );
+
 export const MetadataSchema = z.strictObject({
   title: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
@@ -159,11 +167,12 @@ export const DatasetSchema = z.strictObject({
   /** Adapter-specific native query (SQL, pipeline, path…). Opaque to the core. */
   query: z.json().optional(),
   transforms: z.array(TransformSchema).optional(),
-  /** Editor hints per field name: a group to list it under and a short explanation. */
+  /** For editors, per field name: a name to show, a group to list it under and a short explanation. */
   fieldInfo: z
     .record(
       z.string().min(1),
       z.strictObject({
+        label: z.string().min(1).max(100).optional(),
         group: z.string().max(100).optional(),
         hint: z.string().max(300).optional(),
       }),
@@ -252,7 +261,7 @@ export const LayoutSchema = z.strictObject({
 
 export const DashboardDocumentSchema = z.strictObject({
   schemaVersion: z.literal(SCHEMA_VERSION),
-  id: IdSchema,
+  id: DashboardIdSchema,
   metadata: MetadataSchema,
   sources: z.record(IdSchema, SourceSchema).default({}),
   datasets: z.record(IdSchema, DatasetSchema).default({}),

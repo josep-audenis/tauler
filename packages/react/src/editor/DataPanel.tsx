@@ -55,7 +55,11 @@ export function addVisual(
     ? (ctx.activeDataset ?? selectedDataset ?? Object.keys(doc.datasets)[0])
     : undefined;
   const state = dataset ? datasets[dataset] : undefined;
-  const encoding = suggestEncoding(def, state?.status === "ready" ? state.frame : undefined);
+  const encoding = suggestEncoding(
+    def,
+    state?.status === "ready" ? state.frame : undefined,
+    dataset ? doc.datasets[dataset]?.fieldInfo : undefined,
+  );
   const before = new Set(Object.keys(dashboard.document.widgets));
   const ok = ctx.run(`Added ${def.displayName}`, {
     type: "widget.add",
@@ -142,12 +146,18 @@ export function DataPanel(props: DataPanelProps) {
                         </li>
                       ),
                       ...fields.map((f) => {
-                        const hint = ds.fieldInfo?.[f.name]?.hint;
+                        const { label, hint } = ds.fieldInfo?.[f.name] ?? {};
                         return (
                           <li
                             key={f.name}
                             draggable
-                            title={`${hint ? `${hint}\n` : ""}Drag onto a field well in the inspector`}
+                            title={[
+                              label && f.name,
+                              hint,
+                              "Drag onto a field well in the inspector",
+                            ]
+                              .filter(Boolean)
+                              .join("\n")}
                             onDragStart={(e) => {
                               e.dataTransfer.setData(
                                 FIELD_MIME,
@@ -157,7 +167,7 @@ export function DataPanel(props: DataPanelProps) {
                               e.dataTransfer.effectAllowed = "copy";
                             }}
                           >
-                            {f.name} <em>{f.type}</em>
+                            {label ?? f.name} <em>{f.type}</em>
                             {hint && <small className="tauler-field-hint">{hint}</small>}
                           </li>
                         );

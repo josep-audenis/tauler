@@ -27,11 +27,16 @@ Each declares its capabilities and validates its config and queries with a schem
 adds timeouts, cancellation, a row limit (100,000 by default, truncation is reported) and shared
 connections.
 
-## Field groups and hints
+## Field labels, groups and hints
 
-A dataset may describe its fields for editors: `fieldInfo` puts fields in groups and gives each a
-short hint. The editor's field list and field wells show the groups, in the order they first
-appear, with ungrouped fields last. The hint shows under the field name.
+A dataset may describe its fields for editors: `fieldInfo` gives a field a readable label, puts it in
+a group and adds a short hint. The editor's field list and field wells show the groups, in the order
+they first appear, with ungrouped fields last. The hint shows under the field.
+
+A label replaces the field's name in both places. Choosing a field in the editor also copies its label
+to the visual (`title` in the encoding), so automatic titles, legends and KPIs use it. Changing the label
+later does not change visuals that already have it. Tables keep showing column names: use a `rename`
+transform for those.
 
 ```json
 "datasets": {
@@ -39,7 +44,7 @@ appear, with ungrouped fields last. The hint shows under the field name.
     "source": "clm",
     "fieldInfo": {
       "status": { "group": "Contract: Status", "hint": "Where the contract is in its lifecycle." },
-      "value": { "group": "Contract: Value", "hint": "Total contract value in EUR." }
+      "c_val": { "label": "Contract value", "group": "Contract: Value", "hint": "Total value in EUR." }
     }
   }
 }
@@ -114,9 +119,11 @@ limits in `<field>_from` and `<field>_to`. Choose one of:
 
 To draw a distribution, the [histogram](./documents) does this by itself from the rows.
 
-**Periods.** `date_trunc('quarter', signed)` turns a date into the first day of its year, quarter
-or month (`'year'`, `'quarter'`, `'month'`), so grouping by it gives one row per period that still
-sorts and filters as a date. `quarter(signed)` gives 1 to 4.
+**Periods.** `date_trunc('quarter', signed)` turns a date into the first day of its year, quarter,
+month or week, or into the day itself (`'year'`, `'quarter'`, `'month'`, `'week'`, `'day'`), so
+grouping by it gives one row per period that still sorts and filters as a date. Weeks start on Monday.
+`'day'` drops the time from a timestamp, as written: it does not convert time zones. `quarter(signed)`
+gives 1 to 4.
 
 ```json
 [

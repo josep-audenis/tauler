@@ -377,7 +377,7 @@ export function createDemoDashboard(): Dashboard {
         fieldInfo: {
           revenue: { group: "Metrics", hint: "Revenue in EUR" },
           orders: { group: "Metrics", hint: "Completed orders" },
-          newCustomers: { group: "Metrics", hint: "First-time customers" },
+          newCustomers: { label: "New customers", group: "Metrics", hint: "First-time customers" },
           month: { group: "Dimensions", hint: "Month" },
           region: { group: "Dimensions", hint: "Sales region" },
         },

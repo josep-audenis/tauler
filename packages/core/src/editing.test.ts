@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoTitle, beginEdit, createDashboard, parseDashboard } from "./index.js";
+import { autoTitle, beginEdit, createDashboard, openDashboard, parseDashboard } from "./index.js";
 
 describe("autoTitle", () => {
   const enc = (fields: Record<string, string>) =>
@@ -145,14 +145,29 @@ describe("beginEdit", () => {
   });
 });
 
+describe("dashboard ids", () => {
+  it("may be any UUID, while ids inside the document still start with a letter", () => {
+    const id = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    const dash = createDashboard({ id });
+    expect(parseDashboard(dash.toJSON()).ok).toBe(true);
+    expect(openDashboard({ ...dash.toJSON(), id: `f${id.slice(1)}` }).ok).toBe(true);
+    for (const bad of ["", "-a", "a/b", "a b", "a".repeat(65)])
+      expect(parseDashboard({ ...dash.toJSON(), id: bad }).ok).toBe(false);
+    expect(dash.execute({ type: "widget.add", payload: { id, type: "text" } }).ok).toBe(false);
+  });
+});
+
 describe("dataset fieldInfo", () => {
-  it("accepts groups and hints and rejects unknown keys", () => {
+  it("accepts labels, groups and hints and rejects unknown keys", () => {
     const doc = createDashboard().toJSON();
     const ok = parseDashboard({
       ...doc,
       sources: { s: { adapter: "memory", connectionRef: "main" } },
       datasets: {
-        d: { source: "s", fieldInfo: { status: { group: "Contract", hint: "Current stage." } } },
+        d: {
+          source: "s",
+          fieldInfo: { status: { label: "Status", group: "Contract", hint: "Current stage." } },
+        },
       },
     });
     expect(ok.ok).toBe(true);
