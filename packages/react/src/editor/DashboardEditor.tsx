@@ -20,6 +20,8 @@ import { addVisual, DataPanel } from "./DataPanel.js";
 import { DataPreview } from "./DataPreview.js";
 import { Inspector } from "./Inspector.js";
 import { PageBar } from "./PageBar.js";
+import { Ribbon, type RibbonTab } from "./Ribbon.js";
+import { defaultRibbonTabs } from "./ribbonItems.js";
 import { followAutoTitle } from "./suggest.js";
 
 export interface EditorPermissions {
@@ -42,6 +44,8 @@ export interface DashboardEditorProps {
   toolbar?: ReactNode;
   /** Shown at the start of the toolbar. */
   brand?: ReactNode;
+  /** Formatting and insert tabs under the toolbar: `false` hides them, an array replaces them. */
+  ribbon?: boolean | readonly RibbonTab[];
   /** Replaces the standard empty-canvas message. The optional callback adds a visual when allowed. */
   emptyCanvas?: ReactNode | ((add: ((type: string) => void) | undefined) => ReactNode);
   /** Renders a visual's palette label while retaining its accessible name. */
@@ -68,6 +72,7 @@ export function DashboardEditor({
   permissions = {},
   toolbar,
   brand,
+  ribbon = true,
   emptyCanvas,
   renderVisualLabel,
   onDatasetOpen,
@@ -115,13 +120,20 @@ export function DashboardEditor({
     [dashboard, setStatus, widgets],
   );
 
+  const select = (id: string | null) => {
+    setSelected(id);
+    // Deleting the selected visual removes what had focus; keep it here, so Ctrl+Z still works.
+    if (id === null && selected && !dashboard.document.widgets[selected])
+      root.current?.focus({ preventScroll: true });
+  };
+
   const visualContext = {
     doc,
     dashboard,
     datasets,
     widgets,
     selected,
-    onSelect: setSelected,
+    onSelect: select,
     activeDataset,
     run,
     page,
@@ -131,6 +143,8 @@ export function DashboardEditor({
     typeof emptyCanvas === "function"
       ? emptyCanvas(can.addWidgets ? addVisualToPage : undefined)
       : emptyCanvas;
+
+  const ribbonTabs = ribbon === true ? defaultRibbonTabs : ribbon || [];
 
   // Selection may point at a widget removed by undo, an import or another client.
   useEffect(() => {
@@ -170,6 +184,7 @@ export function DashboardEditor({
   return (
     <div
       ref={root}
+      tabIndex={-1}
       className={`tauler-editor${className ? ` ${className}` : ""}`}
       data-theme={theme.dark ? "dark" : "light"}
       data-preview={preview ? "" : undefined}
@@ -206,88 +221,113 @@ export function DashboardEditor({
         </button>
         {toolbar}
       </header>
-      {preview ? (
-        <main className="tauler-editor-main tauler-editor-preview">
-          <DashboardViewer
-            document={doc}
-            provider={provider}
-            renderers={renderers}
-            variables={runtime}
-            onVariablesChange={setRuntime}
-            {...(page ? { page, onPageChange: setPage } : {})}
-          />
-        </main>
-      ) : (
-        <div className="tauler-editor-body">
-          <DataPanel
-            doc={doc}
-            dashboard={dashboard}
-            provider={provider}
-            datasets={datasets}
-            widgets={widgets}
-            selected={selected}
-            onSelect={setSelected}
-            activeDataset={activeDataset}
-            onActiveDataset={(id) => {
-              setActiveDataset(id);
-              if (id !== null) onDatasetOpen?.(id);
-            }}
-            run={run}
-            setStatus={setStatus}
-            can={{ addWidgets: can.addWidgets, editData: can.editData }}
-            page={page}
-            addVisual={addVisualToPage}
-            renderVisualLabel={renderVisualLabel}
-          />
-          <main className="tauler-editor-main">
-            <PageBar doc={doc} page={page} onSelect={setPage} run={run} editable={can.editLayout} />
-            <div className="tauler-canvas-scroll">
-              <Canvas
-                page={page}
-                variables={variables}
-                setVariable={setVariable}
-                doc={doc}
-                dashboard={dashboard}
-                datasets={datasets}
-                theme={theme}
-                renderers={renderers}
-                widgets={widgets}
-                selected={selected}
-                onSelect={setSelected}
-                run={run}
-                editable={{
-                  layout: can.editLayout,
-                  delete: can.deleteWidgets,
-                  add: can.addWidgets,
-                }}
-                onDropVisual={(type, at) => addVisual(visualContext, type, at)}
-                emptyCanvas={canvasEmpty}
-              />
-            </div>
-            {activeDataset && (
-              <DataPreview
-                doc={doc}
-                id={activeDataset}
-                state={datasets[activeDataset]}
-                theme={theme}
-                run={run}
-                onClose={() => setActiveDataset(null)}
-                canEdit={can.editData}
-              />
-            )}
+      <div className="tauler-editor-workspace">
+        <Ribbon
+          tabs={ribbonTabs}
+          hidden={preview}
+          context={{
+            doc,
+            dashboard,
+            widgets,
+            selected,
+            page,
+            can,
+            run,
+            onSelect: select,
+            onPage: setPage,
+            addVisual: addVisualToPage,
+            renderVisualLabel,
+          }}
+        />
+        {preview ? (
+          <main className="tauler-editor-main tauler-editor-preview">
+            <DashboardViewer
+              document={doc}
+              provider={provider}
+              renderers={renderers}
+              variables={runtime}
+              onVariablesChange={setRuntime}
+              {...(page ? { page, onPageChange: setPage } : {})}
+            />
           </main>
-          <Inspector
-            doc={doc}
-            selected={selected}
-            datasets={datasets}
-            widgets={widgets}
-            run={run}
-            onSelect={setSelected}
-            canDelete={can.deleteWidgets}
-            canAdd={can.addWidgets}
-          />
-        </div>
-      )}
+        ) : (
+          <div className="tauler-editor-body">
+            <DataPanel
+              doc={doc}
+              dashboard={dashboard}
+              provider={provider}
+              datasets={datasets}
+              widgets={widgets}
+              selected={selected}
+              onSelect={select}
+              activeDataset={activeDataset}
+              onActiveDataset={(id) => {
+                setActiveDataset(id);
+                if (id !== null) onDatasetOpen?.(id);
+              }}
+              run={run}
+              setStatus={setStatus}
+              can={{ addWidgets: can.addWidgets, editData: can.editData }}
+              page={page}
+              addVisual={addVisualToPage}
+              renderVisualLabel={renderVisualLabel}
+            />
+            <main className="tauler-editor-main">
+              <PageBar
+                doc={doc}
+                page={page}
+                onSelect={setPage}
+                run={run}
+                editable={can.editLayout}
+              />
+              <div className="tauler-canvas-scroll">
+                <Canvas
+                  page={page}
+                  variables={variables}
+                  setVariable={setVariable}
+                  doc={doc}
+                  dashboard={dashboard}
+                  datasets={datasets}
+                  theme={theme}
+                  renderers={renderers}
+                  widgets={widgets}
+                  selected={selected}
+                  onSelect={select}
+                  run={run}
+                  editable={{
+                    layout: can.editLayout,
+                    delete: can.deleteWidgets,
+                    add: can.addWidgets,
+                  }}
+                  onDropVisual={(type, at) => addVisual(visualContext, type, at)}
+                  emptyCanvas={canvasEmpty}
+                />
+              </div>
+              {activeDataset && (
+                <DataPreview
+                  doc={doc}
+                  id={activeDataset}
+                  state={datasets[activeDataset]}
+                  theme={theme}
+                  run={run}
+                  onClose={() => setActiveDataset(null)}
+                  canEdit={can.editData}
+                />
+              )}
+            </main>
+            <Inspector
+              doc={doc}
+              selected={selected}
+              datasets={datasets}
+              widgets={widgets}
+              run={run}
+              onSelect={select}
+              canDelete={can.deleteWidgets}
+              canAdd={can.addWidgets}
+            />
+          </div>
+        )}
+      </div>
       <footer className="tauler-statusbar" role="status">
         <span className={status.error ? "tauler-error" : undefined}>{status.message}</span>
         <span className="tauler-spacer" />

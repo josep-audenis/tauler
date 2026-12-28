@@ -55,7 +55,8 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 - **`DashboardEditor`** (`@tauler/react/editor`, separate entry point): drag/resize canvas
   (pointer layer over the CSS grid, keyboard move/resize/delete/duplicate), field wells, a format
   pane generated from each widget's JSON Schema, theme editor, dataset browser and data preview
-  with query/transform editing, undo/redo, preview mode, permissions.
+  with query/transform editing, undo/redo, preview mode, permissions. A ribbon (Home, Insert,
+  Design) formats the selected visual and the theme; hosts can hide it or supply their own tabs.
 - **`apps/studio`**: browser-only app: CSV/JSON import (files kept in IndexedDB, documents only
   hold a `file:` connection ref), localStorage autosave, open/export/new. Studio and the demo
   share an illustrated visual picker and switchable editor panels on narrow screens.

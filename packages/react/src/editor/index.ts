@@ -8,6 +8,17 @@ export { DataPanel, type DataPanelProps } from "./DataPanel.js";
 export { DataPreview, PREVIEW_ROWS } from "./DataPreview.js";
 export { Inspector, type InspectorProps } from "./Inspector.js";
 export { PageBar, type PageBarProps } from "./PageBar.js";
+export {
+  Ribbon,
+  type RibbonButton,
+  type RibbonContext,
+  type RibbonControl,
+  type RibbonGroup,
+  type RibbonItem,
+  type RibbonProps,
+  type RibbonTab,
+} from "./Ribbon.js";
+export { defaultRibbonTabs, ribbonItems } from "./ribbonItems.js";
 export { defaultFor, type JsonSchema, SchemaForm, type SchemaFormProps } from "./SchemaForm.js";
 export { encodingTypeOf, friendlyId, suggestEncoding } from "./suggest.js";
 export { parseValue, TransformBuilder } from "./TransformBuilder.js";

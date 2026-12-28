@@ -190,7 +190,8 @@ function CommitInput({
   );
 }
 
-function Field({ name, schema, value, fields, required = false, onChange }: FieldProps) {
+/** One value's control. Internal: the format pane and the ribbon share it. */
+export function Field({ name, schema, value, fields, required = false, onChange }: FieldProps) {
   const id = useId();
   const label = schema.title ?? humanize(name);
   const help = schema.description;

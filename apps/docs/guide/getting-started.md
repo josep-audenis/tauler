@@ -124,3 +124,51 @@ if (edit.changed) edit.cancel(); // Cancel: back to the document as it was (undo
 In the editor, new visuals get a title built from their fields, e.g. "Revenue by region". It
 follows the fields as they change until someone types a title of their own. Visuals can be
 clicked in the palette or dragged onto the canvas.
+
+### Change the ribbon
+
+The ribbon under the toolbar has three tabs: Home formats the selected visual, Insert adds pages
+and visuals, and Design sets the theme. `ribbon={false}` hides it. Pass your own tabs to replace
+it, starting from `defaultRibbonTabs` or from single `ribbonItems`:
+
+```tsx
+import {
+  DashboardEditor,
+  defaultRibbonTabs,
+  ribbonItems,
+  type RibbonTab,
+} from "@tauler/react/editor";
+
+const review: RibbonTab = {
+  key: "review",
+  label: "Review",
+  groups: [
+    { label: "Visual", rows: [[ribbonItems.duplicate, ribbonItems.delete]] },
+    {
+      label: "Status",
+      rows: [
+        [
+          {
+            key: "approve",
+            label: "Approve",
+            enabled: ({ selected }) => selected !== null,
+            onClick: ({ selected, run }) =>
+              run("Approved", {
+                type: "widget.update",
+                payload: { id: selected, changes: { description: "Approved" } },
+              }),
+          },
+        ],
+      ],
+    },
+  ],
+};
+
+const tabs = [...defaultRibbonTabs, review]; // outside the component
+
+<DashboardEditor dashboard={dashboard} provider={provider} ribbon={tabs} />;
+```
+
+A group has one or two rows. For anything other than a button, give an item `render(context)`
+instead of `onClick`. `run` takes the same [commands](./documents) as the SDK, so undo and
+validation work as everywhere else.
