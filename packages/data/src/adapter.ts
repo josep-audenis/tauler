@@ -68,18 +68,23 @@ export interface DataSourceAdapter<TConfig = unknown, TQuery = unknown, TConnect
 // biome-ignore lint/suspicious/noExplicitAny: registries hold heterogeneous adapters; each validates its own config and query.
 export type AnyAdapter = DataSourceAdapter<any, any, any>;
 
-/** Infers an adapter's types, and keeps those of its schemas (such as Zod's `parse`). */
-export function defineAdapter<
-  TConfig,
-  TQuery,
-  TConnection,
-  CS extends StandardSchema<TConfig> = StandardSchema<TConfig>,
-  QS extends StandardSchema<TQuery> = StandardSchema<TQuery>,
->(
-  adapter: DataSourceAdapter<TConfig, TQuery, TConnection> & {
-    configSchema: CS & StandardSchema<TConfig>;
-    querySchema: QS & StandardSchema<TQuery>;
-  },
-): DataSourceAdapter<TConfig, TQuery, TConnection> & { configSchema: CS; querySchema: QS } {
+/** What a schema's values are once validated. */
+type Output<S> = S extends StandardSchema<infer T> ? T : never;
+
+/**
+ * Infers an adapter's types from its schemas, and keeps the schemas' own (such as Zod's `parse`).
+ * The schemas are not intersected with `StandardSchema`: Zod 3 objects are not assignable to that.
+ */
+export function defineAdapter<CS extends StandardSchema, QS extends StandardSchema, TConnection>(
+  adapter: Omit<
+    DataSourceAdapter<Output<CS>, Output<QS>, TConnection>,
+    "configSchema" | "querySchema"
+  > & { configSchema: CS; querySchema: QS },
+): DataSourceAdapter<Output<CS>, Output<QS>, TConnection> & { configSchema: CS; querySchema: QS };
+/** The same with the types written out. */
+export function defineAdapter<TConfig, TQuery, TConnection>(
+  adapter: DataSourceAdapter<TConfig, TQuery, TConnection>,
+): DataSourceAdapter<TConfig, TQuery, TConnection>;
+export function defineAdapter(adapter: AnyAdapter): AnyAdapter {
   return adapter;
 }

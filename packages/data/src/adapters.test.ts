@@ -1,6 +1,7 @@
 import { createDashboard, parseDashboard } from "@tauler/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { z as z3 } from "zod/v3";
 import {
   adapterContractProblems,
   createDataEngine,
@@ -196,6 +197,40 @@ describe("starterDocument", () => {
     expect(doc.datasets["Won-deals"]).toMatchObject({
       source: "crm-reports",
       query: { report: "won" },
+    });
+  });
+});
+
+describe("an adapter with Zod 3 schemas", () => {
+  const host = defineAdapter({
+    id: "host",
+    displayName: "Host",
+    capabilities: memoryAdapter.capabilities,
+    configSchema: z3.object({ tenant: z3.string() }),
+    querySchema: z3.object({ table: z3.string().min(1) }),
+    // Typed by the schemas, without a cast: `pnpm typecheck` is half of this test.
+    connect: async (config) => config.tenant,
+    query: async (tenant, { table }) => fromRows([{ tenant, table }]),
+  });
+  const typed = defineAdapter<{ tenant: string }, { table: string }, string>(host);
+  const run = (query: Record<string, string>) =>
+    createDataEngine({ adapters: [typed], connections: () => ({ tenant: "acme" }) }).runDataset(
+      {
+        ...createDashboard({ id: "d", title: "D" }).document,
+        sources: { s: { adapter: "host", connectionRef: "c" } },
+        datasets: { d: { source: "s", query } },
+      },
+      "d",
+    );
+
+  it("runs a query, and reports one that does not pass", async () => {
+    expect(await run({ table: "sales" })).toMatchObject({
+      ok: true,
+      frame: { columns: { tenant: ["acme"], table: ["sales"] } },
+    });
+    expect(await run({ table: "" })).toMatchObject({
+      ok: false,
+      errors: [{ code: "INVALID_QUERY", path: "/datasets/d/query/table" }],
     });
   });
 });
