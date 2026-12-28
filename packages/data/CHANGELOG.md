@@ -1,5 +1,12 @@
 # @tauler/data
 
+## 0.13.1
+
+### Patch Changes
+
+- e2f4e40: `defineAdapter` accepts Zod 3 object schemas without a type error. They already worked when run.
+- @tauler/core@0.13.1
+
 ## 0.13.0
 
 ### Minor Changes
