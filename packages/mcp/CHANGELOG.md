@@ -1,5 +1,17 @@
 # @tauler/mcp
 
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies [317ccc7]
+- Updated dependencies [8d8e5f1]
+- Updated dependencies [9d81889]
+  - @tauler/gateway@0.13.0
+  - @tauler/core@0.13.0
+  - @tauler/data@0.13.0
+  - @tauler/agent@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes
