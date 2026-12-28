@@ -1,4 +1,4 @@
-import type { Transform } from "@tauler/core";
+import type { JsonValue as Json, Transform } from "@tauler/core";
 import { adapterContractProblems, applyTransforms, frameProblems } from "@tauler/data";
 import { Decimal128, Long, MongoClient, ObjectId } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -48,14 +48,32 @@ const CASES: Transform[][] = [
     { type: "sort", by: [{ field: "qty_from", order: "desc" }] },
     { type: "limit", count: 2 },
   ],
+  // Dates as text, an open limit, numbers; a day without a time is included whole.
+  ...(
+    [
+      { field: "at", operator: "between", value: ["2026-01-02", "2026-01-03"] },
+      { field: "at", operator: "between", value: [null, "2026-01-02"] },
+      { field: "at", operator: "gte", value: "2026-01-03" },
+      { field: "at", operator: "lt", value: "2026-01-03" },
+      { field: "qty", operator: "between", value: [3, 5] },
+      { field: "region", operator: "in", value: ["north", null] },
+      { field: "region", operator: "in", value: [null] },
+      { field: "note", operator: "isEmpty" },
+      { field: "note", operator: "notEmpty" },
+      { field: "qty", operator: "isEmpty" },
+    ] as Omit<Extract<Transform, { type: "filter" }>, "type">[]
+  ).map((f): Transform[] => [
+    { type: "filter", ...f },
+    { type: "sort", by: [{ field: "id" }] },
+  ]),
 ];
 const ROWS = [
-  { id: 1, region: "north", qty: 5 },
-  { id: 2, region: "south", qty: null },
-  { id: 3, region: null, qty: 1 },
-  { id: 4, region: "east", qty: 3 },
-  { id: 5, region: "north", qty: 3 },
-  { id: 6, region: "south", qty: 8 },
+  { id: 1, region: "north", qty: 5, at: new Date("2026-01-01T10:00:00Z"), note: "a" },
+  { id: 2, region: "south", qty: null, at: new Date("2026-01-02T00:00:00Z"), note: "" },
+  { id: 3, region: null, qty: 1, at: new Date("2026-01-02T23:59:00Z"), note: null },
+  { id: 4, region: "east", qty: 3, at: new Date("2026-01-03T00:00:00Z"), note: "b" },
+  { id: 5, region: "north", qty: 3, at: new Date("2026-01-03T18:30:00Z"), note: "" },
+  { id: 6, region: "south", qty: 8, at: new Date("2026-01-04T00:00:00Z"), note: null },
 ];
 
 describe("query validation (no server)", () => {
@@ -130,6 +148,24 @@ it("pushes plain transforms as pipeline stages and never operator-like names", (
     { type: "aggregate", groupBy: ["a"], measures: [{ operation: "count", as: "n" }] },
   ] as Transform[])
     expect(pushDownPipeline(base, [t]).consumed).toBe(0);
+});
+
+it("compares days with both text and dates", () => {
+  const base = mongodbAdapter.querySchema.parse({ collection: "c" });
+  const match = (operator: "between" | "gt", value: Json) =>
+    pushDownPipeline(base, [{ type: "filter", field: "d", operator, value }]).query.pipeline;
+  expect(match("between", ["2026-01-01", "2026-01-31"])).toEqual([
+    {
+      $match: {
+        $or: [
+          { d: { $gte: "2026-01-01", $lt: "2026-02-01" } },
+          { d: { $gte: new Date("2026-01-01"), $lt: new Date("2026-02-01") } },
+        ],
+      },
+    },
+  ]);
+  expect(match("between", [1, 5])).toEqual([{ $match: { d: { $gte: 1, $lte: 5 } } }]);
+  expect(match("gt", "1")).toEqual([{ $match: { d: { $gt: "1" } } }]);
 });
 
 describe.skipIf(!uri)("mongodb (integration, TAULER_MONGO_URL)", () => {

@@ -3,7 +3,6 @@ import {
   type DashboardDocument,
   type Dataset,
   ExpressionError,
-  fromZodError,
   issue,
   isUnset,
   isVariableRef,
@@ -16,6 +15,7 @@ import {
 } from "@tauler/core";
 import type { AnyAdapter, SourceDescription } from "./adapter.js";
 import { type DataFrame, sliceFrame } from "./frame.js";
+import { fromStandardIssues, issuePath, validateStandard } from "./standardSchema.js";
 import { applyTransforms, BinWidthError, JoinTooLargeError, TransformError } from "./transforms.js";
 
 export const DEFAULT_MAX_ROWS = 100_000;
@@ -82,7 +82,16 @@ export function bindDataset(
 ): { query: unknown; transforms: Transform[] } {
   const transforms = (dataset.transforms ?? []).flatMap((t) => {
     if (t.type === "filter" && isVariableRef(t.value) && isUnset(values[t.value.$var])) return [];
-    return [bindVariables(t, values)];
+    const bound = bindVariables(t, values);
+    // A range without limits filters nothing, not even the rows without a value.
+    if (
+      bound.type === "filter" &&
+      bound.operator === "between" &&
+      Array.isArray(bound.value) &&
+      bound.value.every(isUnset)
+    )
+      return [];
+    return [bound];
   });
   return { query: bindVariables(dataset.query ?? {}, values), transforms };
 }
@@ -157,19 +166,19 @@ export function createDataEngine(options: DataEngineOptions): DataEngine {
       const lifetime = scope();
       const connection = (async () => {
         const raw = await (options.connections?.(source.connectionRef, sourceId) ?? {});
-        const config = adapter.configSchema.safeParse(raw);
-        if (!config.success) {
+        const config = await validateStandard(adapter.configSchema, raw);
+        if (config.issues) {
           // Never echo config values: they may hold credentials.
           throw new DataIssue([
             issue(
               "INVALID_CONNECTION_CONFIG",
               `Connection "${source.connectionRef ?? sourceId}" is not valid for adapter "${adapter.id}".`,
               `${path}/connectionRef`,
-              { problems: config.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) },
+              { problems: config.issues.map((i) => `${issuePath(i).join(".")}: ${i.message}`) },
             ),
           ]);
         }
-        return adapter.connect(config.data, { signal: lifetime.signal });
+        return adapter.connect(config.value, { signal: lifetime.signal });
       })().finally(lifetime.done);
       entry = { adapter, connection };
       connections.set(key, entry);
@@ -245,11 +254,11 @@ export function createDataEngine(options: DataEngineOptions): DataEngine {
     try {
       const bound = bindDataset(dataset, values);
       const { adapter, connection } = await connect(doc, dataset.source, signal);
-      const query = adapter.querySchema.safeParse(bound.query);
-      if (!query.success)
-        throw new DataIssue(fromZodError(query.error, `${path}/query`, "INVALID_QUERY"));
-      const pushed = adapter.pushDown?.(query.data, bound.transforms) ?? {
-        query: query.data,
+      const query = await validateStandard(adapter.querySchema, bound.query);
+      if (query.issues)
+        throw new DataIssue(fromStandardIssues(query.issues, `${path}/query`, "INVALID_QUERY"));
+      const pushed = adapter.pushDown?.(query.value, bound.transforms) ?? {
+        query: query.value,
         consumed: 0,
       };
       const remaining = bound.transforms.slice(pushed.consumed);

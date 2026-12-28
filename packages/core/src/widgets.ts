@@ -11,7 +11,13 @@ import {
   WidgetStyleSchema,
 } from "./format.js";
 import { fromZodError, issue, pointer, type TaulerIssue } from "./issues.js";
-import { AggregateOperationSchema, type EncodingType, MAX_BINS, type Widget } from "./schema.js";
+import {
+  AggregateOperationSchema,
+  type EncodingChannel,
+  type EncodingType,
+  MAX_BINS,
+  type Widget,
+} from "./schema.js";
 
 export interface ChannelDefinition {
   /** Field-well label in editors, e.g. "X-axis". */
@@ -20,6 +26,13 @@ export interface ChannelDefinition {
   description: string;
   /** Encoding types that make sense for the channel. Omitted: any. */
   accepts?: EncodingType[];
+  /** Dates can be grouped into periods (the binding's `timeUnit`). */
+  timeUnit?: boolean;
+  /**
+   * Rows that share every category are combined, and the binding's `aggregate` says how (default:
+   * sum). Not for widget types with one aggregation for all their measures, in their options.
+   */
+  aggregate?: boolean;
 }
 
 /**
@@ -57,18 +70,21 @@ const xyChannels: Record<string, ChannelDefinition> = {
     required: true,
     description: "Category or time axis field.",
     accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+    timeUnit: true,
   },
   y: {
     label: "Y-axis",
     required: true,
     description: "Measured value field.",
     accepts: ["quantitative"],
+    aggregate: true,
   },
   series: {
     label: "Legend",
     required: false,
     description: "Field that splits data into one series per distinct value.",
     accepts: ["nominal", "ordinal"],
+    timeUnit: true,
   },
 };
 
@@ -205,6 +221,7 @@ export const boxPlotWidget: WidgetDefinition = {
       required: true,
       description: "One box per distinct value, in the order of the data.",
       accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+      timeUnit: true,
     },
     value: {
       label: "Values",
@@ -235,12 +252,14 @@ export const comboChartWidget: WidgetDefinition = {
       required: true,
       description: "Measure drawn as columns, summed per category.",
       accepts: ["quantitative"],
+      aggregate: true,
     },
     y2: {
       label: "Line values",
       required: true,
       description: "Measure drawn as a line, summed per category.",
       accepts: ["quantitative"],
+      aggregate: true,
     },
   },
   options: z.strictObject({
@@ -315,12 +334,14 @@ export const pieChartWidget: WidgetDefinition = {
       required: true,
       description: "Slices: one per distinct value.",
       accepts: ["nominal", "ordinal"],
+      timeUnit: true,
     },
     value: {
       label: "Values",
       required: true,
       description: "Measure summed per slice.",
       accepts: ["quantitative"],
+      aggregate: true,
     },
   },
   options: z.strictObject({
@@ -363,12 +384,14 @@ export const funnelChartWidget: WidgetDefinition = {
       required: true,
       description: "One step per distinct value, in the order the data lists them.",
       accepts: ["nominal", "ordinal"],
+      timeUnit: true,
     },
     value: {
       label: "Values",
       required: true,
       description: "Measure summed per stage.",
       accepts: ["quantitative"],
+      aggregate: true,
     },
   },
   options: z.strictObject({
@@ -402,12 +425,14 @@ export const waterfallChartWidget: WidgetDefinition = {
       required: true,
       description: "One bar per distinct value, in the order the data lists them.",
       accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+      timeUnit: true,
     },
     value: {
       label: "Change",
       required: true,
       description: "Change summed per step: above zero it rises, below zero it falls.",
       accepts: ["quantitative"],
+      aggregate: true,
     },
   },
   options: z.strictObject({
@@ -450,30 +475,35 @@ const levelChannels: Record<string, ChannelDefinition> = {
     required: true,
     description: "First level: one part per distinct value.",
     accepts: ["nominal", "ordinal"],
+    timeUnit: true,
   },
   detail: {
     label: "Details",
     required: false,
     description: "Second level: splits each category into its own values.",
     accepts: ["nominal", "ordinal"],
+    timeUnit: true,
   },
   detail2: {
     label: "Third level",
     required: false,
     description: "Splits each part of the level above into its own values.",
     accepts: ["nominal", "ordinal"],
+    timeUnit: true,
   },
   detail3: {
     label: "Fourth level",
     required: false,
     description: "Splits each part of the level above into its own values.",
     accepts: ["nominal", "ordinal"],
+    timeUnit: true,
   },
   value: {
     label: "Values",
     required: true,
     description: "Measure summed per part. Only totals above zero have an area.",
     accepts: ["quantitative"],
+    aggregate: true,
   },
 };
 
@@ -542,6 +572,7 @@ export const sankeyWidget: WidgetDefinition = {
       required: true,
       description: "Measure summed per flow. Only totals above zero have a width.",
       accepts: ["quantitative"],
+      aggregate: true,
     },
   },
   options: z.strictObject(partsFormat("category")),
@@ -574,12 +605,14 @@ export const heatmapWidget: WidgetDefinition = {
       required: true,
       description: "One row per distinct value, in the order of the data.",
       accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+      timeUnit: true,
     },
     columns: {
       label: "Columns",
       required: true,
       description: "One column per distinct value, in the order of the data.",
       accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+      timeUnit: true,
     },
     values: {
       label: "Values",
@@ -920,6 +953,12 @@ export const tableWidget: WidgetDefinition = {
       control: "fields",
     }),
     maxRows: z.int().min(1).max(10_000).optional().meta({ title: "Max rows" }),
+    pageSize: z
+      .int()
+      .min(1)
+      .max(1000)
+      .optional()
+      .meta({ title: "Rows per page", description: "Default: every row in one scrolling list." }),
     grid: z
       .strictObject({
         density: z.enum(["compact", "normal", "comfortable"]).optional().meta({ title: "Density" }),
@@ -966,12 +1005,14 @@ export const matrixWidget: WidgetDefinition = {
       required: true,
       description: "One row per distinct value.",
       accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+      timeUnit: true,
     },
     columns: {
       label: "Columns",
       required: false,
       description: "One column per distinct value. Without it, a single value column.",
       accepts: ["nominal", "ordinal", "temporal", "quantitative"],
+      timeUnit: true,
     },
     values: {
       label: "Values",
@@ -1108,6 +1149,15 @@ const AGGREGATE_WORDS: Record<string, string> = {
   max: "Highest",
 };
 
+/** The name of a field as its binding shows it: "Distinct contract", "signed at (month)". */
+export function bindingName(
+  name: string,
+  { aggregate, timeUnit }: Pick<EncodingChannel, "aggregate" | "timeUnit">,
+): string {
+  const word = aggregate && AGGREGATE_WORDS[aggregate];
+  return `${word ? `${word} ` : ""}${name}${timeUnit ? ` (${timeUnit})` : ""}`;
+}
+
 /**
  * A title built from what a widget shows, e.g. "Revenue by region", or undefined when its fields
  * are not chosen yet. Editors use it until the user types a title of their own.
@@ -1115,7 +1165,7 @@ const AGGREGATE_WORDS: Record<string, string> = {
 export function autoTitle(widget: Pick<Widget, "type" | "encoding" | "options" | "dataset">) {
   const name = (channel: string) => {
     const c = widget.encoding?.[channel];
-    return c ? (c.title ?? c.field.replaceAll("_", " ")) : undefined;
+    return c ? (c.title ?? bindingName(c.field.replaceAll("_", " "), c)) : undefined;
   };
   const join = (...parts: (string | undefined)[]) => {
     const named = parts.filter(Boolean);
@@ -1301,6 +1351,19 @@ export function validateWidgetConfig(
         ),
       );
     }
+    for (const setting of ["timeUnit", "aggregate"] as const)
+      if (spec && value[setting] && !spec[setting])
+        issues.push(
+          issue(
+            "UNUSED_CHANNEL_SETTING",
+            `Channel "${channel}" of "${def.type}" ignores ${setting}.`,
+            `${base + pointer("encoding", channel)}/${setting}`,
+            {
+              channels: Object.keys(def.channels).filter((c) => def.channels[c]?.[setting]),
+            },
+            "warning",
+          ),
+        );
   }
   const options = def.options.safeParse(widget.options ?? {});
   if (!options.success)

@@ -343,7 +343,7 @@ describe("DashboardEditor", () => {
     const before = dash.revision;
     const position = document.querySelector<HTMLElement>(".tauler-position");
     if (!position) throw new Error("no position inputs");
-    const width = within(position).getByLabelText("Width");
+    const width = within(position).getByLabelText("Column");
     fireEvent.change(width, { target: { value: "99" } });
     fireEvent.blur(width);
     expect(dash.revision).toBe(before);
@@ -405,6 +405,35 @@ describe("the ribbon", () => {
     expect(screen.queryByRole("group", { name: "Title" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Home" }));
     expect(screen.getByRole("group", { name: "Title" })).toBeTruthy();
+  });
+
+  it("lets people arrange a report without changing its visuals", async () => {
+    const dash = createDashboard({ title: "Fixed" });
+    dash.execute({
+      type: "widget.add",
+      payload: { id: "note", type: "text", title: "Note", options: { content: "Hi" } },
+    });
+    const { provider } = emptySetup();
+    const editor = (permissions: object) => (
+      <DashboardEditor dashboard={dash} provider={provider} permissions={permissions} />
+    );
+    const off = (el: Element) => el.matches(":disabled");
+    const { rerender } = render(
+      editor({ canAddWidgets: false, canEditWidgets: false, canEditData: false }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Design" }));
+    expect(off(group("Theme").getByLabelText("Mode"))).toBe(true);
+    fireEvent.focus(screen.getByRole("region", { name: "Note" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Home" }));
+    expect(off(button(group("Title"), "Bold title"))).toBe(true);
+    expect(off(button(group("Visual"), "Delete"))).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: "Format" }));
+    expect(off(screen.getByLabelText("Text"))).toBe(true);
+    expect(off(screen.getByLabelText("Column"))).toBe(false);
+
+    rerender(editor({ canEditLayout: false }));
+    expect(off(screen.getByLabelText("Text"))).toBe(false);
+    expect(off(screen.getByLabelText("Column"))).toBe(true);
   });
 
   it("follows permissions, takes the host's tabs and can be hidden", () => {
@@ -501,8 +530,106 @@ describe("report features in the editor", () => {
       encoding: { y: { field: "revenue", title: "Net sales" } },
     });
     fireEvent.change(y, { target: { value: "month" } });
-    expect(added()?.encoding?.y).toEqual({ field: "month" });
-    expect(added()?.title).toBe("Month by region");
+    // Dates cannot be added up, so they are counted.
+    expect(added()?.encoding?.y).toEqual({ field: "month", aggregate: "countDistinct" });
+    expect(added()?.title).toBe("Distinct month by region");
+    fireEvent.change(y, { target: { value: "revenue" } });
+    fireEvent.change(screen.getByLabelText("Y-axis: summarise by"), { target: { value: "avg" } });
+    expect(added()?.encoding?.y).toEqual({
+      field: "revenue",
+      aggregate: "avg",
+      title: "Average Net sales",
+    });
+    fireEvent.change(screen.getByLabelText("Y-axis: summarise by"), { target: { value: "sum" } });
+    expect(added()?.encoding?.y).toEqual({ field: "revenue", title: "Net sales" });
+  });
+
+  it("groups dates by a period, and drops the period with the dates", async () => {
+    const dash = setup();
+    await screen.findByText("250");
+    fireEvent.click(screen.getByRole("button", { name: "Bar chart" }));
+    const x = () => Object.values(dash.document.widgets).find((w) => w.type === "bar-chart");
+    fireEvent.change(await screen.findByLabelText("X-axis"), { target: { value: "month" } });
+    fireEvent.change(screen.getByLabelText("X-axis: group dates by"), {
+      target: { value: "quarter" },
+    });
+    expect(x()?.encoding?.x).toEqual({ field: "month", timeUnit: "quarter" });
+    expect(x()?.title).toBe("Revenue by month (quarter)");
+    fireEvent.change(screen.getByLabelText("X-axis"), { target: { value: "region" } });
+    expect(x()?.encoding?.x).toEqual({ field: "region" });
+    expect(screen.queryByLabelText("X-axis: group dates by")).toBeNull();
+  });
+
+  it("filters the other visuals by a click, in one step", async () => {
+    const dash = setup();
+    await screen.findByText("250");
+    act(() => {
+      dash.execute({
+        type: "dataset.add",
+        payload: { id: "detail", source: "mem", query: { table: "sales" } },
+      });
+      dash.execute({
+        type: "widget.add",
+        payload: { id: "rows", type: "table", dataset: "detail" },
+      });
+    });
+    await waitFor(() => expect(screen.getAllByText("north").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole("button", { name: "Bar chart" }));
+    const { revision } = dash;
+    const filter = await screen.findByRole("button", { name: "Filter other visuals" });
+    expect(filter.matches(":disabled")).toBe(false);
+    fireEvent.click(filter);
+    expect(dash.revision).toBe(revision + 1);
+    expect(dash.document.variables).toEqual({ region: { type: "string", multiple: true } });
+    for (const id of ["sales", "detail"])
+      expect(dash.document.datasets[id]?.transforms).toMatchObject([
+        { type: "filter", field: "region", operator: "in" },
+      ]);
+    expect(screen.getByLabelText<HTMLSelectElement>("Set variable").value).toBe("region");
+  });
+
+  it("does not offer to filter others by a field only this visual has", async () => {
+    const dash = createDashboard({ title: "One" });
+    dash.transaction([
+      { type: "source.add", payload: { id: "mem", adapter: "memory", connectionRef: "main" } },
+      { type: "dataset.add", payload: { id: "sales", source: "mem", query: { table: "sales" } } },
+    ]);
+    const provider = createDataEngine({
+      adapters: [memoryAdapter],
+      connections: () => ({ tables: { sales: rows } }),
+    });
+    render(<DashboardEditor dashboard={dash} provider={provider} />);
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    const filter = await screen.findByRole("button", { name: "Filter other visuals" });
+    expect(filter.matches(":disabled")).toBe(true);
+    expect(screen.getByText(/No other visual or dataset/)).toBeTruthy();
+  });
+
+  it("starts a date variable at a relative period, and sets both ends on click", async () => {
+    const dash = setup();
+    await screen.findByText("250");
+    act(() => {
+      for (const id of ["from", "to"])
+        dash.execute({ type: "variable.add", payload: { id, type: "date" } });
+    });
+    const start = screen.getByLabelText<HTMLSelectElement>("Default of from");
+    fireEvent.change(start, { target: { value: "start last-month" } });
+    expect(dash.document.variables?.from?.default).toEqual({
+      $period: "last-month",
+      bound: "start",
+    });
+    expect(start.value).toBe("start last-month");
+    fireEvent.change(start, { target: { value: "" } });
+    expect(dash.document.variables?.from).toEqual({ type: "date" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Bar chart" }));
+    fireEvent.change(await screen.findByLabelText("Set variable"), { target: { value: "from" } });
+    fireEvent.change(screen.getByLabelText("Set end variable"), { target: { value: "to" } });
+    const click = () =>
+      Object.values(dash.document.widgets).find((w) => w.type === "bar-chart")?.interactions?.click;
+    expect(click()).toMatchObject({ variable: "from", endVariable: "to" });
+    fireEvent.change(screen.getByLabelText("Set end variable"), { target: { value: "" } });
+    expect(click()).not.toHaveProperty("endVariable");
   });
 
   it("offers only categories, not measures, for a chart's click filter", async () => {

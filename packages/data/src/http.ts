@@ -20,6 +20,8 @@ export interface Connection {
   adapter: string;
   /** JSON Schema of the adapter's `dataset.query`, when the host knows it. */
   querySchema?: unknown;
+  /** What the schema cannot say about writing a query. */
+  queryGuide?: string | undefined;
 }
 
 /** The named connections a host has, for sources to refer to. Never their config. */
@@ -100,16 +102,17 @@ export function createHttpProvider(options: HttpProviderOptions): HttpProvider {
       const result = await request<{
         ok: true;
         connections: Connection[];
-        adapters: { id: string; querySchema?: unknown }[];
+        adapters: { id: string; querySchema?: unknown; queryGuide?: string }[];
       }>("/v1/capabilities", undefined, opts.signal);
       if (!result.ok) return result;
-      const schemas = new Map(result.adapters.map((a) => [a.id, a.querySchema]));
+      const adapters = new Map(result.adapters.map((a) => [a.id, a]));
       return {
         ok: true,
         connections: result.connections.map(({ ref, adapter }) => ({
           ref,
           adapter,
-          querySchema: schemas.get(adapter),
+          querySchema: adapters.get(adapter)?.querySchema,
+          queryGuide: adapters.get(adapter)?.queryGuide,
         })),
       };
     },

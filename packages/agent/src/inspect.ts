@@ -1,4 +1,10 @@
-import { type Dashboard, datasetInputs, pageOf, validateReferences } from "@tauler/core";
+import {
+  bindingName,
+  type Dashboard,
+  datasetInputs,
+  pageOf,
+  validateReferences,
+} from "@tauler/core";
 
 /**
  * A compact overview of a document for people and agents: what exists, what depends on what, and
@@ -39,7 +45,10 @@ export function inspectDashboard(dashboard: Dashboard) {
             ...(w?.encoding
               ? {
                   fields: Object.fromEntries(
-                    Object.entries(w.encoding).map(([channel, c]) => [channel, c.field]),
+                    Object.entries(w.encoding).map(([channel, c]) => [
+                      channel,
+                      bindingName(c.field, c),
+                    ]),
                   ),
                 }
               : {}),

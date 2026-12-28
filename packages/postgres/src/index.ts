@@ -1,6 +1,6 @@
 import type { Transform } from "@tauler/core";
 import type { DataFrame, Field, LogicalType } from "@tauler/data";
-import { defineAdapter } from "@tauler/data";
+import { betweenFilters, defineAdapter } from "@tauler/data";
 import pg from "pg";
 import { z } from "zod";
 
@@ -112,8 +112,26 @@ export function pushDownSql(
       // In memory, neq keeps nulls (null !== "x").
       else if (t.operator === "neq" && (v === null || isScalar(v)))
         where.push(v === null ? `${f} is not null` : `(${f} <> ${param(v)} or ${f} is null)`);
-      else if (t.operator === "in" && Array.isArray(v) && v.every(isScalar))
-        where.push(`${f} = any(${param(v)})`);
+      else if (
+        t.operator === "in" &&
+        Array.isArray(v) &&
+        v.every((x) => x === null || isScalar(x))
+      ) {
+        const set = v.filter(isScalar);
+        // any() is never true for a null, in the list or in the column.
+        const any = set.length > 0 || !v.includes(null) ? [`${f} = any(${param(set)})`] : [];
+        where.push(v.includes(null) ? `(${[...any, `${f} is null`].join(" or ")})` : any.join());
+      } else if (t.operator === "isEmpty") where.push(`(${f} is null or ${f}::text = '')`);
+      else if (t.operator === "notEmpty") where.push(`(${f} is not null and ${f}::text <> '')`);
+      else if (
+        t.operator === "between" &&
+        Array.isArray(v) &&
+        v.every((x) => x === null || isScalar(x))
+      )
+        for (const limit of betweenFilters(v))
+          where.push(
+            `${f} ${{ gte: ">=", lte: "<=", lt: "<" }[limit.operator]} ${param(limit.value)}`,
+          );
       else if (["gt", "gte", "lt", "lte"].includes(t.operator) && isScalar(v))
         where.push(
           `${f} ${{ gt: ">", gte: ">=", lt: "<", lte: "<=" }[t.operator as "gt"]} ${param(v)}`,

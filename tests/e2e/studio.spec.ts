@@ -33,8 +33,8 @@ test("browser-only workflow: import CSV, build, rearrange, undo, export, reload,
   await page.getByRole("button", { name: "Line chart", exact: true }).click();
   const chart = page.locator('[data-widget-id="line-chart-1"]');
   await expect(chart.locator("svg")).toBeVisible();
-  await expect(page.getByLabel("X-axis")).toHaveValue("month");
-  await expect(page.getByLabel("Y-axis")).toHaveValue("revenue");
+  await expect(page.getByLabel("X-axis", { exact: true })).toHaveValue("month");
+  await expect(page.getByLabel("Y-axis", { exact: true })).toHaveValue("revenue");
 
   // The repeated timestamps suggest a series. It can still be cleared or changed.
   await expect(page.getByLabel("Legend (optional)")).toHaveValue("region");
@@ -192,7 +192,7 @@ test("quick start, mobile panels, preview and local persistence work together", 
   const visual = page.locator('[data-widget-id="line-chart-1"] svg');
   await expect(visual).toBeVisible();
   await button("Settings").click();
-  await expect(page.getByLabel("Y-axis")).toHaveValue("revenue");
+  await expect(page.getByLabel("Y-axis", { exact: true })).toHaveValue("revenue");
   await page.getByLabel("Legend (optional)").selectOption("region");
   await button("Visuals").click();
   await page.locator(".tauler-list-main").first().click();
@@ -344,11 +344,109 @@ test("a document with a UUID, weekly rows and field labels opens and builds a la
   const chart = page.locator('[data-widget-id="line-chart-1"]');
   await expect(chart.locator("svg")).toBeVisible();
   await expect(chart.getByText("Net sales by week")).toBeVisible();
-  await expect(page.getByLabel("Y-axis")).toHaveValue("rev_eur");
-  await expect(page.getByLabel("Y-axis").locator("option:checked")).toHaveText(/^Net sales · /);
+  await expect(page.getByLabel("Y-axis", { exact: true })).toHaveValue("rev_eur");
+  await expect(page.getByLabel("Y-axis", { exact: true }).locator("option:checked")).toHaveText(
+    /^Net sales · /,
+  );
   // 1 January 2026 is a Thursday: its week starts in December.
   await page.getByRole("button", { name: "Table", exact: true }).click();
   await expect(page.locator('[data-widget-id="table-1"]').getByText(/2025/)).toBeVisible();
+});
+
+test("dates are grouped on the chart, and a click on a period filters another dataset", async ({
+  page,
+}) => {
+  await page.goto("/playground/");
+  await page
+    .getByTestId("import-data")
+    .setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+  await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
+  // A second dataset on the same file, with a name of its own for the date.
+  await expect.poll(() => storedDocument(page)).toHaveProperty("datasets.sales");
+  const doc = await storedDocument(page);
+  doc.datasets.sales.fieldInfo = { month: { origin: "sales.month" } };
+  doc.datasets.detail = {
+    ...doc.datasets.sales,
+    transforms: [{ type: "rename", fields: { month: "day" } }],
+    fieldInfo: { day: { origin: "sales.month" } },
+  };
+  doc.widgets.rows = { type: "table", dataset: "detail", options: { pageSize: 4 } };
+  doc.layout.items.push({ widgetId: "rows", x: 0, y: 20, w: 12, h: 5 });
+  await page.getByTestId("open-document").setInputFiles({
+    name: "two.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(doc)),
+  });
+  const table = page.locator('[data-widget-id="rows"]');
+  await expect(table.getByText("1–4 of 6")).toBeVisible();
+  await table.getByRole("button", { name: "Next" }).click();
+  await expect(table.getByText("5–6 of 6")).toBeVisible();
+
+  await page.getByRole("button", { name: /^sales/ }).click();
+  await page.getByRole("button", { name: "Bar chart", exact: true }).click();
+  const chart = page.locator('[data-widget-id="bar-chart-1"]');
+  await page.getByLabel("X-axis", { exact: true }).selectOption("month");
+  await page.getByLabel("X-axis: group dates by").selectOption("month");
+  await page.getByLabel("Y-axis: summarise by").selectOption("avg");
+  await expect(chart.getByText("Average revenue by month (month)")).toBeVisible();
+  await expect(chart.locator("svg").getByText("2026-02")).toBeVisible();
+
+  await page.getByRole("button", { name: "Filter other visuals" }).click();
+  await expect(page.getByLabel("Set end variable")).toHaveValue("month_to");
+  await expect.poll(() => storedDocument(page)).toHaveProperty("variables.month_from");
+  await page.getByRole("button", { name: "Preview" }).click();
+  // The bar of February, above its label.
+  const february = chart.locator("svg").getByText("2026-02");
+  await chart.scrollIntoViewIfNeeded();
+  let label = await february.boundingBox();
+  await expect
+    .poll(
+      async () => {
+        const before = JSON.stringify(label);
+        label = await february.boundingBox();
+        return label !== null && JSON.stringify(label) === before;
+      },
+      { intervals: [400] },
+    )
+    .toBe(true);
+  if (!label) throw new Error("no label");
+  await page.mouse.click(label.x + label.width / 2, label.y - 30);
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect(table.getByRole("button", { name: "Next" })).toHaveCount(0);
+  await page.mouse.click(label.x + label.width / 2, label.y - 30);
+  await expect(table.getByText("1–4 of 6")).toBeVisible();
+});
+
+test("a range filter and a date default are set without writing JSON", async ({ page }) => {
+  await page.goto("/playground/");
+  await page
+    .getByTestId("import-data")
+    .setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+  await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
+  await page.getByRole("button", { name: "+ Variable" }).click();
+  await page.getByLabel("Variable name").fill("since");
+  await page.getByLabel("Variable type").selectOption("date");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByLabel("Default of since").selectOption({ label: "Last month: start" });
+
+  const editor = page.getByLabel("Add a step");
+  if (!(await editor.isVisible())) await page.getByRole("button", { name: /^sales/ }).click();
+  await editor.selectOption("filter");
+  await page.getByLabel("Field", { exact: true }).fill("revenue");
+  await page.getByLabel("Field", { exact: true }).press("Tab");
+  await page.getByLabel("Operator").selectOption("between");
+  await page.getByLabel("From", { exact: true }).fill("100");
+  await page.getByLabel("To", { exact: true }).fill("150");
+  await page.getByLabel("To", { exact: true }).press("Tab");
+  await expect
+    .poll(async () => {
+      const doc = await storedDocument(page);
+      return [doc?.datasets.sales.transforms, doc?.variables?.since?.default];
+    })
+    .toEqual([
+      [{ type: "filter", field: "revenue", operator: "between", value: [100, 150] }],
+      { $period: "last-month", bound: "start" },
+    ]);
 });
 
 /** WCAG contrast of an element's text against everything painted behind it. */

@@ -1,14 +1,16 @@
 import {
   autoTitle,
+  bindingName,
+  type ChannelDefinition,
   type Command,
   type DashboardDocument,
   type EncodingChannel,
   type EncodingType,
-  generateId,
   type WidgetDefinition,
   type WidgetRegistry,
 } from "@tauler/core";
 import type { DataFrame, LogicalType } from "@tauler/data";
+import type { FieldInfo } from "../bindings.js";
 
 export function encodingTypeOf(type: LogicalType): EncodingType {
   if (type === "date" || type === "timestamp") return "temporal";
@@ -109,7 +111,11 @@ function separatesDates(frame: DataFrame, x: string, category: string) {
   return groups.size > 1 && dates.size > 1 && groups.size * dates.size === frame.rowCount;
 }
 
-type FieldInfo = NonNullable<DashboardDocument["datasets"][string]["fieldInfo"]>;
+/** The title a channel gets from its field's label, which says how the field is grouped. */
+const labelTitle = (binding: EncodingChannel, info: FieldInfo | undefined) => {
+  const label = info?.[binding.field]?.label;
+  return label && bindingName(label, binding);
+};
 
 /**
  * A channel bound to `field`, titled with the field's label, so that charts and automatic titles
@@ -122,9 +128,52 @@ export function bindField(
   previousInfo = info,
 ): EncodingChannel {
   const { title, ...rest } = previous ?? {};
-  const typed = previous && title !== previousInfo?.[previous.field]?.label ? title : undefined;
-  const shown = typed ?? info?.[field]?.label;
-  return { ...rest, field, ...(shown === undefined ? {} : { title: shown }) };
+  const typed = previous && title !== labelTitle(previous, previousInfo) ? title : undefined;
+  return withTitle({ ...rest, field }, typed ?? labelTitle({ ...rest, field }, info));
+}
+
+const withTitle = ({ title: _, ...binding }: EncodingChannel, title: string | undefined) =>
+  title === undefined ? binding : { ...binding, title };
+
+type Settings = Pick<EncodingChannel, "timeUnit" | "aggregate">;
+
+/** The binding with other settings (undefined: none), and the title of its label to match. */
+export function bindSettings(
+  binding: EncodingChannel,
+  settings: { [K in keyof Settings]: Settings[K] | undefined },
+  info: FieldInfo | undefined,
+): EncodingChannel {
+  const { timeUnit, aggregate, ...rest } = { ...binding, ...settings };
+  const next = {
+    ...rest,
+    ...(timeUnit ? { timeUnit } : {}),
+    ...(aggregate ? { aggregate } : {}),
+  };
+  return withTitle(
+    next,
+    binding.title === labelTitle(binding, info) ? labelTitle(next, info) : binding.title,
+  );
+}
+
+/** `binding` with settings that suit a field of this type: periods of dates, counts of the rest. */
+export function fitSettings(
+  binding: EncodingChannel,
+  channel: ChannelDefinition,
+  type: LogicalType | undefined,
+  info: FieldInfo | undefined,
+): EncodingChannel {
+  if (!type) return binding;
+  const kind = encodingTypeOf(type);
+  return bindSettings(
+    binding,
+    {
+      timeUnit: kind === "temporal" && channel.timeUnit ? binding.timeUnit : undefined,
+      aggregate: channel.aggregate
+        ? (binding.aggregate ?? (kind === "quantitative" ? undefined : "countDistinct"))
+        : undefined,
+    },
+    info,
+  );
 }
 
 /**
@@ -193,15 +242,4 @@ export function followAutoTitle(
   });
   if (!title || title === before.title) return [command];
   return [command, { type: "widget.update", payload: { id: payload.id, changes: { title } } }];
-}
-
-/** `base` itself when it is a valid, free id; otherwise the next `${base}-n`. */
-export function friendlyId(base: string, taken: Iterable<string>): string {
-  const set = new Set(taken);
-  const clean = base
-    .replace(/[^A-Za-z0-9_-]+/g, "-")
-    .replace(/^[^A-Za-z]+/, "")
-    .replace(/-+$/, "")
-    .slice(0, 60);
-  return clean && !set.has(clean) ? clean : generateId(clean || "item", set);
 }

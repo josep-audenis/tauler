@@ -1,5 +1,6 @@
-import { MAX_BINS, type Transform } from "@tauler/core";
+import { isVariableRef, MAX_BINS, type Transform } from "@tauler/core";
 import { useId } from "react";
+import type { ValueLabels } from "../format.js";
 
 type Step = Transform;
 type StepOf<T extends Step["type"]> = Extract<Step, { type: T }>;
@@ -11,17 +12,22 @@ const OPERATORS = [
   ["gte", "≥"],
   ["lt", "<"],
   ["lte", "≤"],
+  ["between", "between"],
   ["in", "in list"],
   ["contains", "contains"],
-  ["notNull", "is not empty"],
-  ["isNull", "is empty"],
+  ["isEmpty", "is empty"],
+  ["notEmpty", "is not empty"],
+  ["isNull", "has no value"],
+  ["notNull", "has a value"],
 ] as const;
+/** Operators without a value to compare with. */
+const UNARY: readonly string[] = ["isEmpty", "notEmpty", "isNull", "notNull"];
 const OPERATIONS = ["sum", "avg", "min", "max", "count", "countDistinct", "first", "last"] as const;
 
 /** A new step of each type, with the first field filled in where one is needed. */
 const NEW_STEP: Record<Step["type"], (field: string) => Step> = {
   // Starts harmless (keeps every row with a value) until the user picks an operator.
-  filter: (field) => ({ type: "filter", field, operator: "notNull" }),
+  filter: (field) => ({ type: "filter", field, operator: "notEmpty" }),
   sort: (field) => ({ type: "sort", by: [{ field, order: "asc" }] }),
   limit: () => ({ type: "limit", count: 100 }),
   top: (field) => ({ type: "top", field, by: field, count: 5 }),
@@ -60,9 +66,15 @@ const pairs = (text: string) =>
     return [a, b] as const;
   });
 
-/** A filter value typed as text: JSON where it parses (numbers, true, "quoted"), else the text. */
-export function parseValue(text: string, operator: string): unknown {
+/**
+ * A filter value typed as text: JSON where it parses (numbers, true, "quoted"), what the report
+ * calls empty, true and false, else the text.
+ */
+export function parseValue(text: string, operator: string, labels: ValueLabels = {}): unknown {
   const one = (t: string) => {
+    if (t !== "" && t === labels.empty) return null;
+    if (t !== "" && t === labels.true) return true;
+    if (t !== "" && t === labels.false) return false;
     try {
       return JSON.parse(t) as unknown;
     } catch {
@@ -121,6 +133,7 @@ export function TransformBuilder({
   fields,
   datasets,
   variables,
+  labels,
   onChange,
 }: {
   transforms: readonly Step[];
@@ -130,6 +143,8 @@ export function TransformBuilder({
   datasets: readonly string[];
   /** Report variable ids, for filter values. */
   variables: readonly string[];
+  /** The report's names for empty, true and false, to type them in filters. */
+  labels?: ValueLabels;
   onChange: (next: Step[]) => void;
 }) {
   const uid = useId();
@@ -204,11 +219,47 @@ export function TransformBuilder({
       set(index, { ...step, ...changes } as Step);
     switch (step.type) {
       case "filter": {
-        const variable =
-          typeof step.value === "object" && step.value !== null && "$var" in step.value
-            ? String((step.value as { $var: unknown }).$var)
-            : "";
-        const needsValue = step.operator !== "isNull" && step.operator !== "notNull";
+        type Value = typeof step.value;
+        /** A typed value or a variable. */
+        const operand = (label: string, value: Value, onValue: (value: Value) => void) => {
+          const variable = isVariableRef(value) ? value.$var : "";
+          return (
+            <>
+              {variables.length > 0 && (
+                <select
+                  aria-label={`${label} from`}
+                  value={variable}
+                  onChange={(e) => onValue(e.target.value ? { $var: e.target.value } : "")}
+                >
+                  <option value="">typed value</option>
+                  {variables.map((v) => (
+                    <option key={v} value={v}>
+                      variable {v}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!variable && (
+                <Text
+                  label={label}
+                  value={value === null ? (labels?.empty ?? "") : valueText(value)}
+                  onCommit={(text) => onValue(parseValue(text, step.operator, labels) as Value)}
+                />
+              )}
+            </>
+          );
+        };
+        const limits = Array.isArray(step.value) ? step.value : [];
+        const limit = (label: string, at: 0 | 1) =>
+          operand(label, limits[at] ?? "", (value) =>
+            // Without a value there is no limit on that side.
+            update({
+              value: [0, 1].map((i) => {
+                const v = i === at ? value : limits[i];
+                return v === "" || v === undefined ? null : v;
+              }),
+            }),
+          );
         return (
           <>
             <Text
@@ -223,11 +274,14 @@ export function TransformBuilder({
               onChange={(e) => {
                 const operator = e.target.value as StepOf<"filter">["operator"];
                 const { value, ...rest } = step;
+                const [first = ""] = Array.isArray(value) ? value : [value];
                 set(
                   index,
-                  operator === "isNull" || operator === "notNull"
+                  UNARY.includes(operator)
                     ? { ...rest, operator }
-                    : { ...rest, operator, value: value ?? "" },
+                    : operator === "between"
+                      ? { ...rest, operator, value: [first === "" ? null : first, null] }
+                      : { ...rest, operator, value: operator === "in" ? (value ?? "") : first },
                 );
               }}
             >
@@ -237,26 +291,14 @@ export function TransformBuilder({
                 </option>
               ))}
             </select>
-            {needsValue && variables.length > 0 && (
-              <select
-                aria-label="Value from"
-                value={variable}
-                onChange={(e) => update({ value: e.target.value ? { $var: e.target.value } : "" })}
-              >
-                <option value="">typed value</option>
-                {variables.map((v) => (
-                  <option key={v} value={v}>
-                    variable {v}
-                  </option>
-                ))}
-              </select>
-            )}
-            {needsValue && !variable && (
-              <Text
-                label="Value"
-                value={valueText(step.value)}
-                onCommit={(text) => update({ value: parseValue(text, step.operator) as never })}
-              />
+            {step.operator === "between" ? (
+              <>
+                {limit("From", 0)}
+                {limit("To", 1)}
+              </>
+            ) : (
+              !UNARY.includes(step.operator) &&
+              operand("Value", step.value, (value) => update({ value }))
             )}
           </>
         );

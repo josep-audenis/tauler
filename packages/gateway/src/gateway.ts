@@ -11,6 +11,7 @@ import {
   createDataEngine,
   csvAdapter,
   jsonAdapter,
+  queryJsonSchema,
   restAdapter,
 } from "@tauler/data";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
@@ -160,12 +161,13 @@ export function connectionProblems(
       return [
         `connection "${ref}": unknown adapter "${adapter}" (available: ${[...byId.keys()].join(", ")})`,
       ];
-    const parsed = found.configSchema.safeParse(config);
-    return parsed.success
-      ? []
-      : parsed.error.issues.map(
-          (i) => `connection "${ref}": ${i.path.join(".") || "(config)"}: ${i.message}`,
-        );
+    const checked = found.configSchema["~standard"].validate(config);
+    // A schema that has to wait for its answer gives it when the connection is first used.
+    if (checked instanceof Promise) return [];
+    return (checked.issues ?? []).map((i) => {
+      const path = (i.path ?? []).map((p) => String(typeof p === "object" ? p.key : p)).join(".");
+      return `connection "${ref}": ${path || "(config)"}: ${i.message}`;
+    });
   });
 }
 
@@ -325,7 +327,8 @@ export async function createGateway(options: GatewayOptions): Promise<FastifyIns
         id: a.id,
         displayName: a.displayName,
         capabilities: a.capabilities,
-        querySchema: z.toJSONSchema(a.querySchema, { io: "input", unrepresentable: "any" }),
+        querySchema: queryJsonSchema(a),
+        queryGuide: a.queryGuide,
       })),
       connections: [...connections].map(([ref, c]) => ({ ref, adapter: c.adapter })),
     };

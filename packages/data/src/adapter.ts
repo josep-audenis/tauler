@@ -1,6 +1,6 @@
 import type { Transform } from "@tauler/core";
-import type { z } from "zod";
 import type { DataFrame, Field } from "./frame.js";
+import type { StandardSchema } from "./standardSchema.js";
 
 /**
  * What an adapter can do. Editors and agents adapt to these instead of assuming every source is a
@@ -43,8 +43,13 @@ export interface DataSourceAdapter<TConfig = unknown, TQuery = unknown, TConnect
   readonly id: string;
   readonly displayName: string;
   readonly capabilities: AdapterCapabilities;
-  readonly configSchema: z.ZodType<TConfig>;
-  readonly querySchema: z.ZodType<TQuery>;
+  /** Any Standard Schema validator (Zod, Valibot, ArkType, or written by hand). */
+  readonly configSchema: StandardSchema<TConfig>;
+  readonly querySchema: StandardSchema<TQuery>;
+  /** JSON Schema of the query, for agents. Only needed when `querySchema` is not a Zod 4 schema. */
+  readonly queryJsonSchema?: Record<string, unknown>;
+  /** What the schema cannot say about writing a query, for agents: a few sentences. */
+  readonly queryGuide?: string;
   connect(config: TConfig, context: { signal: AbortSignal }): Promise<TConnection>;
   discover?(connection: TConnection, context: QueryContext): Promise<SourceDescription>;
   query(connection: TConnection, query: TQuery, context: QueryContext): Promise<DataFrame>;
@@ -63,8 +68,18 @@ export interface DataSourceAdapter<TConfig = unknown, TQuery = unknown, TConnect
 // biome-ignore lint/suspicious/noExplicitAny: registries hold heterogeneous adapters; each validates its own config and query.
 export type AnyAdapter = DataSourceAdapter<any, any, any>;
 
-export function defineAdapter<TConfig, TQuery, TConnection>(
-  adapter: DataSourceAdapter<TConfig, TQuery, TConnection>,
-): DataSourceAdapter<TConfig, TQuery, TConnection> {
+/** Infers an adapter's types, and keeps those of its schemas (such as Zod's `parse`). */
+export function defineAdapter<
+  TConfig,
+  TQuery,
+  TConnection,
+  CS extends StandardSchema<TConfig> = StandardSchema<TConfig>,
+  QS extends StandardSchema<TQuery> = StandardSchema<TQuery>,
+>(
+  adapter: DataSourceAdapter<TConfig, TQuery, TConnection> & {
+    configSchema: CS & StandardSchema<TConfig>;
+    querySchema: QS & StandardSchema<TQuery>;
+  },
+): DataSourceAdapter<TConfig, TQuery, TConnection> & { configSchema: CS; querySchema: QS } {
   return adapter;
 }

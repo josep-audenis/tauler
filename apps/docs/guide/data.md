@@ -22,12 +22,13 @@ language: SQL for PostgreSQL, aggregation pipelines for MongoDB, paths for JSON.
 }
 ```
 
-Built-in adapters: `memory`, `json`, `csv`, `rest` (in `@tauler/data`), `postgres` and `mongodb`.
+Built-in adapters: `memory`, `json`, `csv`, `rest` (in `@tauler/data`), `postgres` and `mongodb`. For
+another system, [write an adapter](./adapters).
 Each declares its capabilities and validates its config and queries with a schema. The data engine
 adds timeouts, cancellation, a row limit (100,000 by default, truncation is reported) and shared
 connections.
 
-## Field labels, groups and hints
+## Describe the fields
 
 A dataset may describe its fields for editors: `fieldInfo` gives a field a readable label, puts it in
 a group and adds a short hint. The editor's field list and field wells show the groups, in the order
@@ -44,11 +45,23 @@ transform for those.
     "source": "clm",
     "fieldInfo": {
       "status": { "group": "Contract: Status", "hint": "Where the contract is in its lifecycle." },
-      "c_val": { "label": "Contract value", "group": "Contract: Value", "hint": "Total value in EUR." }
+      "c_val": {
+        "label": "Contract value",
+        "group": "Contract: Value",
+        "hint": "Total value in EUR.",
+        "format": { "style": "currency", "currency": "EUR", "compact": true },
+        "origin": "contracts.value"
+      }
     }
   }
 }
 ```
+
+- **`format`** is how the field's numbers or dates read in every visual that has no
+  [format](./documents) of its own for them. Counts of a field do not take it.
+- **`origin`** names the column a field comes from, in any words you like as long as they are the same
+  everywhere. Datasets that call one column by different names still
+  [filter each other](#filter-other-visuals-on-click).
 
 ## Transforms
 
@@ -67,10 +80,21 @@ A dataset may list declarative transforms, applied in order:
 | `top`       | `{ "type": "top", "field": "region", "by": "revenue", "count": 5, "other": "Other" }`                                       |
 | `bin`       | `{ "type": "bin", "field": "age", "width": 10 }`                                                                            |
 
-Filter operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `isNull`, `notNull`, and
-`contains` (case-insensitive text match; never matches empty values). Aggregate operations: `sum`,
+Filter operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `between`, `isEmpty`, `notEmpty`, `isNull`,
+`notNull`, and `contains` (case-insensitive text match; never matches empty values). Aggregate operations: `sum`,
 `avg`, `min`, `max`, `count`, `countDistinct` (number of different non-empty values), `first`,
 `last`.
+
+**Empty values.** `isEmpty` keeps rows without a value or with an empty text (`""`); `notEmpty` keeps the
+others. `isNull` and `notNull` look only for a missing value. `null` in a list matches it too:
+`{ "operator": "in", "value": ["North", null] }`.
+
+**Between.** `between` takes `[from, to]` and includes both. Either can be a variable, and one that is empty is
+no limit. With a date as the last value, the whole of that day counts, also for timestamps:
+
+```json
+{ "type": "filter", "field": "signed", "operator": "between", "value": [{ "$var": "from" }, { "$var": "to" }] }
+```
 
 **Top N + Other.** `top` keeps the `count` rows with the highest `by` and merges the rest into one
 row labelled `other` (default `"Other"`), whose `by` is their sum and whose other fields are empty.
@@ -119,7 +143,8 @@ limits in `<field>_from` and `<field>_to`. Choose one of:
 
 To draw a distribution, the [histogram](./documents) does this by itself from the rows.
 
-**Periods.** `date_trunc('quarter', signed)` turns a date into the first day of its year, quarter,
+**Periods.** To group the dates of one chart, set a [`timeUnit`](./documents#group-dates-and-summarise-values)
+on the chart. To do it in the data, `date_trunc('quarter', signed)` turns a date into the first day of its year, quarter,
 month or week, or into the day itself (`'year'`, `'quarter'`, `'month'`, `'week'`, `'day'`), so
 grouping by it gives one row per period that still sorts and filters as a date. Weeks start on Monday.
 `'day'` drops the time from a timestamp, as written: it does not convert time zones. `quarter(signed)`
@@ -132,18 +157,29 @@ gives 1 to 4.
 ]
 ```
 
-To make a click on a period filter other visuals, give the chart a click interaction that sets a
-`date` variable, and add the same period field to the other datasets with a filter on it:
-
-```json
-[
-  { "type": "calculate", "as": "quarter", "expression": "date_trunc('quarter', signed)" },
-  { "type": "filter", "field": "quarter", "operator": "eq", "value": { "$var": "period" } }
-]
-```
-
 The PostgreSQL adapter pushes `countDistinct` down as `count(distinct …)`; `contains`, `top` and
 `bin` run in memory.
+
+## Filter other visuals on click
+
+A click sets a variable, and datasets filter on it. In the editor, **Filter other visuals** in a visual's
+_On click_ settings sets up all of it in one step. In code, `crossFilterCommands` returns the same commands:
+
+```ts
+import { crossFilterCommands } from "@tauler/core";
+
+dashboard.transaction(crossFilterCommands(dashboard.document, "contracts-by-region", "x"));
+```
+
+It adds a variable, makes the click set it and adds a filter to each dataset that has the clicked field:
+
+- A field with an `origin` is looked for by it, so `region_name` in one dataset can filter `area` in another.
+- A field without one is looked for by its name, in datasets of the same source. Pass `fields`, the names each
+  dataset has, for those that `fieldInfo` does not list.
+- The clicked visual's own dataset is filtered only if another visual uses it too. The clicked visual then shows
+  only the selection as well, until a second click; give the others a dataset of their own to avoid that.
+- For a chart grouped by a `timeUnit`, it adds two dates and a `between` filter: a click on "2026-Q2" keeps the
+  rows from 1 April to 30 June, whatever the other datasets group by.
 
 ## Calculated fields
 

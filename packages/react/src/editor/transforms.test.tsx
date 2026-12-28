@@ -34,7 +34,7 @@ describe("TransformBuilder", () => {
     const onChange = builder([]);
     fireEvent.change(screen.getByLabelText("Add a step"), { target: { value: "filter" } });
     expect(onChange).toHaveBeenLastCalledWith([
-      { type: "filter", field: "region", operator: "notNull" },
+      { type: "filter", field: "region", operator: "notEmpty" },
     ]);
   });
 
@@ -54,6 +54,35 @@ describe("TransformBuilder", () => {
     expect(onChange).toHaveBeenLastCalledWith([
       { type: "filter", field: "revenue", operator: "isNull" },
     ]);
+  });
+
+  it("edits both limits of a range; an empty one is no limit", () => {
+    const step: Transform = { type: "filter", field: "revenue", operator: "gt", value: 10 };
+    let onChange = builder([step]);
+    fireEvent.change(screen.getByLabelText("Operator"), { target: { value: "between" } });
+    const between = { ...step, operator: "between", value: [10, null] };
+    expect(onChange).toHaveBeenLastCalledWith([between]);
+    cleanup();
+
+    onChange = builder([between as Transform], ["max"]);
+    fireEvent.change(screen.getByLabelText("To from"), { target: { value: "max" } });
+    expect(onChange).toHaveBeenLastCalledWith([{ ...between, value: [10, { $var: "max" }] }]);
+    const from = screen.getByLabelText("From");
+    fireEvent.change(from, { target: { value: "0" } });
+    fireEvent.blur(from);
+    expect(onChange).toHaveBeenLastCalledWith([{ ...between, value: [0, null] }]);
+    fireEvent.change(from, { target: { value: "" } });
+    fireEvent.blur(from);
+    expect(onChange).toHaveBeenLastCalledWith([{ ...between, value: [null, null] }]);
+    fireEvent.change(screen.getByLabelText("Operator"), { target: { value: "lt" } });
+    expect(onChange).toHaveBeenLastCalledWith([{ ...step, operator: "lt", value: 10 }]);
+  });
+
+  it("takes the report's words for empty, true and false", () => {
+    const labels = { empty: "(empty)", true: "Yes", false: "No" };
+    expect(parseValue("Yes", "eq", labels)).toBe(true);
+    expect(parseValue("No, (empty), x", "in", labels)).toEqual([false, null, "x"]);
+    expect(parseValue("Yes", "eq")).toBe("Yes");
   });
 
   it("moves and removes steps", () => {

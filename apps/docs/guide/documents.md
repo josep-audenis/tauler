@@ -60,32 +60,70 @@ Markdown never becomes HTML: raw HTML shows as text, links open in a new tab and
 `http(s)` or `mailto` (others show as plain text), and images show their alt text instead of
 loading. Tables, task lists and strikethrough (GitHub extensions) are not supported.
 
+### Group dates and summarise values
+
+A field on a chart, matrix or heatmap can say how to group it, so that one dataset of rows feeds visuals with
+different groups:
+
+```json
+{
+  "type": "bar-chart",
+  "encoding": {
+    "x": { "field": "signed", "timeUnit": "quarter" },
+    "y": { "field": "contract", "aggregate": "countDistinct" }
+  }
+}
+```
+
+- **`timeUnit`** on a category (`year`, `quarter`, `month`, `week` or `day`) groups dates. Periods are in order and
+  read "2026", "2026-Q2" or "2026-04"; weeks and days read as their first day. Line and area charts keep a
+  time axis.
+- **`aggregate`** on a measure (`sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `first`, `last`) combines
+  the rows of each group. The default is the sum. A channel that can take neither gives an
+  `UNUSED_CHANNEL_SETTING` warning.
+- Titles say it: "Distinct contract by signed (quarter)", or with a `title` your own words.
+
+This groups the rows the browser has. For more rows than the engine's limit, group them in the dataset.
+
+### Slicers
+
 A **date range** is a slicer with `style: "date-range"` that sets two `date` variables, one for
 the start (`variable`) and one for the end (`endVariable`). Datasets filter on them like any other
 variable, and an empty date skips its filter:
 
 ```json
 "transforms": [
-  { "type": "filter", "field": "day", "operator": "gte", "value": { "$var": "from" } },
-  { "type": "filter", "field": "day", "operator": "lte", "value": { "$var": "to" } }
+  { "type": "filter", "field": "day", "operator": "between", "value": [{ "$var": "from" }, { "$var": "to" }] }
 ]
 ```
 
-Dates compare as text, so the end is inclusive for date fields; for timestamps, filter on a
-calculated date field.
+The last day counts whole, also for timestamps.
 
 With `"presets": true` the date range also offers relative periods: last 7 and 30 days;
 month, quarter and year to date; last 12 months; last month, quarter and year; this quarter; and
 next 30 and 90 days. "Last" and "next" days include today. Each sets both dates from today's
 date when it is picked, in the viewer's time zone; the dates do not move on their own later.
 
+To open a report on such a period, make it the variables' `default`. It is worked out each time the
+report opens:
+
+```json
+"variables": {
+  "from": { "type": "date", "default": { "$period": "last-month", "bound": "start" } },
+  "to": { "type": "date", "default": { "$period": "last-month", "bound": "end" } }
+}
+```
+
 A **number range** (`style: "number-range"`) works the same way with two `number` variables and
 `gte` / `lte` filters. Its inputs apply on Enter or when they lose focus. With a field, they show
 the field's lowest and highest values as hints.
 
 A list, buttons or dropdown slicer with `"showCounts": true` shows how many rows of its dataset
-have each value, e.g. "North (12)". Point it at a dataset that is not filtered by its own
-variable, or the counts shrink to the selection. Slicers do not list empty values.
+have each value, e.g. "North (12)". When the variable is a list, rows without a value can be picked too, as
+"(Blank)"; with a single value, empty means that nothing is picked.
+
+A slicer may use a dataset that its own variable filters: it runs it without that filter, so it always offers
+every value. That holds for `filter` transforms. A query that uses the variable itself gets it as always.
 
 **Value labels.** `theme.labels` sets how empty and true/false values read, everywhere text is
 shown: table cells, matrix headers, chart categories and series, slicers. The defaults are `—` for
@@ -498,10 +536,24 @@ which overrides `numberFormat` for that column:
 "options": { "columnFormats": { "value": { "style": "currency", "currency": "EUR" }, "signed": { "style": "date" } } }
 ```
 
+A field can have a format for every visual: see [`fieldInfo`](./data#describe-the-fields).
+
 Any widget can have a `description`, shown under its title.
+
+**Table pages.** `"pageSize": 25` shows a table 25 rows at a time, with Previous and Next. Without it a table is
+one scrolling list of the first 200 rows, or `maxRows`.
 
 Charts with a click interaction dim what is not selected; matrix row headers set the variable
 when the click channel is `rows`.
+
+A click can set a range: `variable` gets its start and `endVariable` its end. For a period, those are its first and
+last day, and a second click clears both. A date range slicer on the same two variables follows along.
+
+```json
+"interactions": { "click": { "channel": "x", "variable": "from", "endVariable": "to" } }
+```
+
+To filter other visuals this way in one step, see [Data](./data#filter-other-visuals-on-click).
 
 ### Exploring a dashboard
 

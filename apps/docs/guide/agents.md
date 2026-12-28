@@ -117,6 +117,13 @@ Names that match no tool or command type are rejected at startup. Under a `comma
 denies it too, and denying `preview_dataset` denies `check_dashboard`. `list_connections` gives names
 and adapters, never data; deny it to hide those too.
 
+### Queries only agents write
+
+A host can have a query language that people should not see, such as a semantic model or a set of saved
+queries. Write an [adapter](./adapters) for it with a `queryGuide`, which `list_connections` passes on to the
+agent. Then turn off `canEditData` in the [editor](./getting-started#choose-what-people-can-change): people see and
+use the datasets, and only the agent writes their queries.
+
 ### Audit log
 
 `--audit-log audit.jsonl` appends one JSON line per change attempt, refusal and dry run (tool,

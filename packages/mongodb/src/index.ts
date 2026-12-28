@@ -1,5 +1,5 @@
 import type { Transform } from "@tauler/core";
-import { type DataFrame, defineAdapter, fromRows, type Row } from "@tauler/data";
+import { betweenFilters, type DataFrame, defineAdapter, fromRows, type Row } from "@tauler/data";
 import {
   Binary,
   Decimal128,
@@ -125,6 +125,27 @@ const isScalar = (v: unknown): v is string | number | boolean =>
 const plainField = (name: string) =>
   !name.startsWith("$") && !name.includes(".") && !name.includes("\0");
 
+type Comparison = "gt" | "gte" | "lt" | "lte";
+
+/**
+ * Comparisons as `$match` conditions. MongoDB never compares a date with text, and results show
+ * dates as ISO text: a limit that is a day or a full ISO timestamp is compared with both.
+ */
+function comparisons(field: string, filters: { operator: Comparison; value: unknown }[]) {
+  const text = Object.fromEntries(filters.map((f) => [`$${f.operator}`, f.value]));
+  const dates = filters.map(({ operator, value }) => {
+    const date = typeof value === "string" ? new Date(value) : undefined;
+    if (!date || Number.isNaN(date.getTime())) return undefined;
+    const iso = date.toISOString();
+    if (iso === value) return [`$${operator}`, date] as const;
+    if (iso.slice(0, 10) !== value) return undefined;
+    // As text, midnight ("2026-01-02T00:00:00.000Z") comes after the day ("2026-01-02").
+    return [operator.startsWith("g") ? "$gte" : "$lt", date] as const;
+  });
+  if (!dates.every((d) => d !== undefined)) return { [field]: text };
+  return { $or: [{ [field]: text }, { [field]: Object.fromEntries(dates) }] };
+}
+
 /**
  * Append stages for leading filter / select / sort / limit transforms: filters → $match, select
  * → $project, one sort → $sort (nulls last, like the in-memory sort), limit → $limit. Stops at
@@ -141,18 +162,27 @@ export function pushDownPipeline(
   for (const t of transforms) {
     if (t.type === "filter" && phase === 0 && plainField(t.field)) {
       const v = t.value;
-      const condition =
+      const list = Array.isArray(v) && v.every((x) => x === null || isScalar(x)) ? v : undefined;
+      const match =
         t.operator === "isNull" || (t.operator === "eq" && v === null)
-          ? null
+          ? { [t.field]: null }
           : t.operator === "notNull" || (t.operator === "neq" && v === null)
-            ? { $ne: null }
-            : t.operator === "in" && Array.isArray(v) && v.every(isScalar)
-              ? { $in: v }
-              : ["eq", "neq", "gt", "gte", "lt", "lte"].includes(t.operator) && isScalar(v)
-                ? { [`$${t.operator === "neq" ? "ne" : t.operator}`]: v }
-                : undefined;
-      if (condition === undefined) break;
-      stages.push({ $match: { [t.field]: condition } });
+            ? { [t.field]: { $ne: null } }
+            : t.operator === "isEmpty"
+              ? { [t.field]: { $in: [null, ""] } }
+              : t.operator === "notEmpty"
+                ? { [t.field]: { $nin: [null, ""] } }
+                : t.operator === "in" && list
+                  ? { [t.field]: { $in: list } }
+                  : t.operator === "between" && list
+                    ? comparisons(t.field, betweenFilters(list))
+                    : (t.operator === "eq" || t.operator === "neq") && isScalar(v)
+                      ? { [t.field]: { [t.operator === "eq" ? "$eq" : "$ne"]: v } }
+                      : ["gt", "gte", "lt", "lte"].includes(t.operator) && isScalar(v)
+                        ? comparisons(t.field, [{ operator: t.operator as Comparison, value: v }])
+                        : undefined;
+      if (!match) break;
+      stages.push({ $match: match });
     } else if (t.type === "select" && phase === 0 && t.fields.every(plainField)) {
       stages.push({
         $project: {

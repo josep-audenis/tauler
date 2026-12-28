@@ -27,6 +27,9 @@ import { followAutoTitle } from "./suggest.js";
 export interface EditorPermissions {
   canAddWidgets?: boolean;
   canDeleteWidgets?: boolean;
+  /** Change what visuals show and how, their titles, and the theme. */
+  canEditWidgets?: boolean;
+  /** Move and resize visuals, and manage pages and the grid. */
   canEditLayout?: boolean;
   /** Add/remove datasets, browse sources, edit queries and transforms. */
   canEditData?: boolean;
@@ -94,6 +97,7 @@ export function DashboardEditor({
   const can = {
     addWidgets: permissions.canAddWidgets ?? true,
     deleteWidgets: permissions.canDeleteWidgets ?? true,
+    editWidgets: permissions.canEditWidgets ?? true,
     editLayout: permissions.canEditLayout ?? true,
     editData: permissions.canEditData ?? true,
   };
@@ -324,6 +328,9 @@ export function DashboardEditor({
               onSelect={select}
               canDelete={can.deleteWidgets}
               canAdd={can.addWidgets}
+              canEdit={can.editWidgets}
+              canEditLayout={can.editLayout}
+              canEditData={can.editData}
             />
           </div>
         )}

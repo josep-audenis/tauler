@@ -1,5 +1,6 @@
 import type { AnyAdapter } from "./adapter.js";
 import type { DataFrame, LogicalType } from "./frame.js";
+import { type StandardIssue, validateStandard } from "./standardSchema.js";
 
 const TYPES = new Set<LogicalType>([
   "string",
@@ -62,30 +63,34 @@ export async function adapterContractProblems(
   const problems: string[] = [];
   const check = (ok: boolean, message: string) => ok || problems.push(message);
   check(/^[a-z][a-z0-9-]*$/.test(adapter.id), `id "${adapter.id}" should be lowercase kebab-case`);
-  const config = adapter.configSchema.safeParse(c.config);
-  if (!config.success) return [...problems, `config rejected: ${config.error.message}`];
-  const query = adapter.querySchema.safeParse(c.query);
-  if (!query.success) return [...problems, `query rejected: ${query.error.message}`];
+  const messages = (issues: readonly StandardIssue[]) => issues.map((i) => i.message).join("; ");
+  const config = await validateStandard(adapter.configSchema, c.config);
+  if (config.issues) return [...problems, `config rejected: ${messages(config.issues)}`];
+  const query = await validateStandard(adapter.querySchema, c.query);
+  if (query.issues) return [...problems, `query rejected: ${messages(query.issues)}`];
   if (c.invalidQuery !== undefined)
-    check(!adapter.querySchema.safeParse(c.invalidQuery).success, "invalid query was accepted");
+    check(
+      (await validateStandard(adapter.querySchema, c.invalidQuery)).issues !== undefined,
+      "invalid query was accepted",
+    );
 
   const live = new AbortController();
-  const connection = await adapter.connect(config.data, { signal: live.signal });
+  const connection = await adapter.connect(config.value, { signal: live.signal });
   try {
-    const frame = await adapter.query(connection, query.data, {
+    const frame = await adapter.query(connection, query.value, {
       signal: live.signal,
       maxRows: 1000,
     });
     problems.push(...frameProblems(frame).map((p) => `query: ${p}`));
     check(frame.rowCount >= 2, "contract query should return at least two rows");
 
-    const one = await adapter.query(connection, query.data, { signal: live.signal, maxRows: 1 });
+    const one = await adapter.query(connection, query.value, { signal: live.signal, maxRows: 1 });
     check(one.rowCount <= 1, `maxRows 1 returned ${one.rowCount} rows`);
 
     const aborted = new AbortController();
     aborted.abort(new Error("contract: aborted"));
     const outcome = await adapter
-      .query(connection, query.data, { signal: aborted.signal, maxRows: 10 })
+      .query(connection, query.value, { signal: aborted.signal, maxRows: 10 })
       .then(
         () => "resolved",
         () => "rejected",
@@ -105,7 +110,7 @@ export async function adapterContractProblems(
       });
       for (const collection of description?.collections ?? []) {
         check(
-          adapter.querySchema.safeParse(collection.query).success,
+          !(await validateStandard(adapter.querySchema, collection.query)).issues,
           `discovered "${collection.name}" query is not valid`,
         );
       }

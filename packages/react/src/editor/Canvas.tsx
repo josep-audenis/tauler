@@ -19,7 +19,7 @@ import {
 import { dashboardRootProps } from "../DashboardViewer.js";
 import type { ResolvedTheme } from "../format.js";
 import type { WidgetRenderers } from "../renderers.js";
-import type { DatasetState } from "../useDatasets.js";
+import { type DatasetState, widgetDataKey } from "../useDatasets.js";
 import { WidgetFrame } from "../widgetFrame.js";
 import { VISUAL_MIME } from "./drag.js";
 
@@ -227,7 +227,8 @@ export function Canvas({
             content={{
               id: stored.widgetId,
               widget,
-              state: widget.dataset ? datasets[widget.dataset] : undefined,
+              state: datasets[widgetDataKey(doc, widget) ?? ""],
+              fieldInfo: doc.datasets[widget.dataset ?? ""]?.fieldInfo,
               renderers,
               theme,
               widgets,

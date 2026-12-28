@@ -1,11 +1,14 @@
 import {
   type AggregateOperation,
+  addDays,
   type ComparisonOperator,
   evaluateExpression,
   expressionFields,
+  isUnset,
   MAX_BINS,
   parseExpression,
   type Transform,
+  truncateDate,
 } from "@tauler/core";
 import { type DataFrame, fromRows, inferType, type Row, sliceFrame, toRows } from "./frame.js";
 
@@ -62,6 +65,25 @@ function compare(a: unknown, b: unknown): number {
   return String(a) < String(b) ? -1 : 1;
 }
 
+/**
+ * The comparisons a `between` stands for, one per limit that is set. A last day without a time is
+ * included whole: a timestamp in it is before the next day.
+ */
+export function betweenFilters(
+  limits: unknown,
+): { operator: "gte" | "lte" | "lt"; value: string | number | boolean }[] {
+  const [from, to] = Array.isArray(limits) ? limits : [];
+  const isLastDay = typeof to === "string" && truncateDate("day", to) === to;
+  return [
+    ...(isUnset(from) ? [] : [{ operator: "gte" as const, value: from }]),
+    ...(isUnset(to)
+      ? []
+      : isLastDay
+        ? [{ operator: "lt" as const, value: addDays(to, 1) }]
+        : [{ operator: "lte" as const, value: to }]),
+  ];
+}
+
 function matches(value: unknown, operator: ComparisonOperator, operand: unknown): boolean {
   switch (operator) {
     case "eq":
@@ -69,7 +91,13 @@ function matches(value: unknown, operator: ComparisonOperator, operand: unknown)
     case "neq":
       return value !== operand;
     case "in":
-      return Array.isArray(operand) && operand.includes(value);
+      return Array.isArray(operand) && operand.includes(value ?? null);
+    case "isEmpty":
+      return value === null || value === undefined || value === "";
+    case "notEmpty":
+      return value !== null && value !== undefined && value !== "";
+    case "between":
+      return betweenFilters(operand).every((f) => matches(value, f.operator, f.value));
     case "isNull":
       return value === null || value === undefined;
     case "notNull":
