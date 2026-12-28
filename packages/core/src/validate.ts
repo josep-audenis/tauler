@@ -2,7 +2,7 @@ import { ExpressionError, parseExpression } from "./expression.js";
 import { fromZodError, issue, pointer, type Result, type TaulerIssue } from "./issues.js";
 import { migrate } from "./migrate.js";
 import { type DashboardDocument, DashboardDocumentSchema } from "./schema.js";
-import { pageOf, variableRefs, variableValueProblem } from "./variables.js";
+import { pageOf, variableDefault, variableRefs, variableValueProblem } from "./variables.js";
 import {
   builtinWidgets,
   optionsJsonSchema,
@@ -64,7 +64,7 @@ export function validateReferences(
     }
   };
   for (const [id, variable] of Object.entries(doc.variables ?? {})) {
-    const problem = variableValueProblem(variable, variable.default);
+    const problem = variableValueProblem(variable, variableDefault(variable));
     if (problem)
       issues.push(
         issue(
@@ -130,6 +130,8 @@ export function validateReferences(
     if (click) {
       const path = `${pointer("widgets", id)}/interactions/click`;
       checkVariable(click.variable, `${path}/variable`, `Widget "${id}"`);
+      if (click.endVariable)
+        checkVariable(click.endVariable, `${path}/endVariable`, `Widget "${id}"`);
       if (widget.type !== "table" && !widget.encoding?.[click.channel]) {
         issues.push(
           issue(

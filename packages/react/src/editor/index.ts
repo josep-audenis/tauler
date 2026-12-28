@@ -1,3 +1,10 @@
+export { friendlyId } from "@tauler/core";
+export {
+  type Autosave,
+  type AutosaveOptions,
+  type AutosaveState,
+  createAutosave,
+} from "./autosave.js";
 export { Canvas, type CanvasProps } from "./Canvas.js";
 export {
   DashboardEditor,
@@ -20,5 +27,5 @@ export {
 } from "./Ribbon.js";
 export { defaultRibbonTabs, ribbonItems } from "./ribbonItems.js";
 export { defaultFor, type JsonSchema, SchemaForm, type SchemaFormProps } from "./SchemaForm.js";
-export { encodingTypeOf, friendlyId, suggestEncoding } from "./suggest.js";
+export { encodingTypeOf, suggestEncoding } from "./suggest.js";
 export { parseValue, TransformBuilder } from "./TransformBuilder.js";

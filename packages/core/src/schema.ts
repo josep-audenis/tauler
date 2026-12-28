@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { DATE_PRESETS, TIME_UNITS } from "./dates.js";
 import { EXPRESSION_FUNCTIONS } from "./expression.js";
-import { ThemeSchema, WidgetStyleSchema } from "./format.js";
+import { NumberFormatSchema, ThemeSchema, WidgetStyleSchema } from "./format.js";
 
 /** Current dashboard document format version. Bump it together with a migration in migrate.ts. */
 export const SCHEMA_VERSION = 1;
@@ -48,6 +49,11 @@ export const ComparisonOperatorSchema = z.enum([
   "isNull",
   /** Case-insensitive text match: the value, as text, includes the operand. */
   "contains",
+  /** From the first to the second item of the value, both included; an unset one is no limit. */
+  "between",
+  /** Null or an empty text. */
+  "isEmpty",
+  "notEmpty",
 ]);
 export const AggregateOperationSchema = z.enum([
   "sum",
@@ -81,12 +87,17 @@ export const TransformSchema = z.discriminatedUnion("type", [
     type: z.literal("rename"),
     fields: z.record(z.string().min(1), z.string().min(1)),
   }),
-  z.strictObject({
-    type: z.literal("filter"),
-    field: z.string().min(1),
-    operator: ComparisonOperatorSchema,
-    value: z.json().optional(),
-  }),
+  z
+    .strictObject({
+      type: z.literal("filter"),
+      field: z.string().min(1),
+      operator: ComparisonOperatorSchema,
+      value: z.json().optional().describe("For in, a list; for between, [from, to]."),
+    })
+    .refine((t) => t.operator !== "between" || (Array.isArray(t.value) && t.value.length === 2), {
+      message: "between takes [from, to]",
+      path: ["value"],
+    }),
   z.strictObject({
     type: z.literal("sort"),
     by: z
@@ -167,7 +178,7 @@ export const DatasetSchema = z.strictObject({
   /** Adapter-specific native query (SQL, pipeline, path…). Opaque to the core. */
   query: z.json().optional(),
   transforms: z.array(TransformSchema).optional(),
-  /** For editors, per field name: a name to show, a group to list it under and a short explanation. */
+  /** What is known about the result's fields, by name. */
   fieldInfo: z
     .record(
       z.string().min(1),
@@ -175,6 +186,17 @@ export const DatasetSchema = z.strictObject({
         label: z.string().min(1).max(100).optional(),
         group: z.string().max(100).optional(),
         hint: z.string().max(300).optional(),
+        format: NumberFormatSchema.optional().describe(
+          "How widgets write the field's values, unless they have a format of their own.",
+        ),
+        origin: z
+          .string()
+          .min(1)
+          .max(300)
+          .optional()
+          .describe(
+            'The source column the field comes from, e.g. "contracts.region". Fields of the same origin filter each other, whatever each dataset calls them.',
+          ),
       }),
     )
     .optional(),
@@ -187,6 +209,19 @@ export const EncodingChannelSchema = z.strictObject({
   field: z.string().min(1),
   type: EncodingTypeSchema.optional(),
   title: z.string().max(200).optional(),
+  timeUnit: z
+    .enum(TIME_UNITS)
+    .optional()
+    .describe("Group the field's dates into periods. For channels that hold categories or time."),
+  aggregate: AggregateOperationSchema.optional().describe(
+    "Combine the rows that share every category this way. For channels that hold a measure.",
+  ),
+});
+
+/** Where a default date is relative to today: resolved each time the report is opened. */
+export const RelativeDateSchema = z.strictObject({
+  $period: z.enum(Object.keys(DATE_PRESETS) as [keyof typeof DATE_PRESETS]),
+  bound: z.enum(["start", "end"]),
 });
 
 /**
@@ -199,7 +234,16 @@ export const VariableSchema = z.strictObject({
   /** Holds a list of values (multi-select slicers, `in` filters). */
   multiple: z.boolean().optional(),
   title: z.string().max(200).optional(),
-  default: z.json().optional(),
+  default: z
+    .json()
+    .optional()
+    .describe(
+      `A value of the variable's type. For a date it can be relative to today: {"$period": ${Object.keys(
+        DATE_PRESETS,
+      )
+        .map((p) => `"${p}"`)
+        .join(" | ")}, "bound": "start" | "end"}.`,
+    ),
 });
 
 /** Report pages (tabs), in display order. Layout items name their page; none means the first. */
@@ -220,6 +264,9 @@ export const InteractionsSchema = z.strictObject({
         .describe(
           "Encoding channel whose field value is taken (x, category, series…). For a table, a column name; for a matrix, rows.",
         ),
+      endVariable: IdSchema.optional().describe(
+        "Makes the click set a range: `variable` gets the start and this one the end. With a timeUnit on the channel, the first and last day of the period.",
+      ),
     })
     .optional(),
 });
@@ -279,6 +326,7 @@ export type ComparisonOperator = z.output<typeof ComparisonOperatorSchema>;
 export type AggregateOperation = z.output<typeof AggregateOperationSchema>;
 export type Dataset = z.output<typeof DatasetSchema>;
 export type EncodingType = z.output<typeof EncodingTypeSchema>;
+export type RelativeDate = z.output<typeof RelativeDateSchema>;
 export type EncodingChannel = z.output<typeof EncodingChannelSchema>;
 export type Widget = z.output<typeof WidgetSchema>;
 export type LayoutItem = z.output<typeof LayoutItemSchema>;

@@ -429,9 +429,10 @@ Example: {"commands":[{"type":"widget.add","payload":{"id":"by_region","type":"b
         if (!result.ok) return failure(result.errors);
         const sources = Object.entries(dashboard.document.sources);
         return answer(
-          result.connections.map(({ querySchema, ...c }) => ({
+          result.connections.map(({ querySchema, queryGuide, ...c }) => ({
             ...c,
             ...(querySchema ? { query: shape(querySchema) } : {}),
+            ...(queryGuide ? { guide: queryGuide } : {}),
             sources: sources.filter(([, s]) => s.connectionRef === c.ref).map(([id]) => id),
           })),
         );

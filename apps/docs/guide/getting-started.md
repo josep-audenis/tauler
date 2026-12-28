@@ -125,6 +125,49 @@ In the editor, new visuals get a title built from their fields, e.g. "Revenue by
 follows the fields as they change until someone types a title of their own. Visuals can be
 clicked in the palette or dragged onto the canvas.
 
+### Save on its own
+
+`createAutosave` saves a dashboard a moment after it changes, one save at a time, and tells you how that is
+going. Your `save` stores the document over the version it was based on and answers with the new one, so your
+backend can refuse to overwrite somebody else's work:
+
+```tsx
+import { createAutosave } from "@tauler/react/editor";
+
+const autosave = createAutosave(dashboard, {
+  version: stored.version,
+  save: async (document, version) => {
+    const response = await fetch(`/api/dashboards/${document.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "if-match": String(version) },
+      body: JSON.stringify(document),
+    });
+    if (!response.ok) throw new Error(`Not saved (${response.status})`);
+    return (await response.json()).version;
+  },
+});
+
+autosave.subscribe(() => showStatus(autosave.state.status)); // "saved", "dirty", "saving" or "error"
+await autosave.flush(); // before leaving the page, or to try again after an error
+autosave.load(old.document, old.version); // restore a version: not saved again
+autosave.stop();
+```
+
+### Choose what people can change
+
+`permissions` turns off parts of the editor. Everything is allowed by default:
+
+| Permission         | Allows                                                                  |
+| ------------------ | ----------------------------------------------------------------------- |
+| `canAddWidgets`    | Adding and duplicating visuals                                          |
+| `canDeleteWidgets` | Deleting visuals                                                        |
+| `canEditWidgets`   | Changing visuals: type, fields, format, title, click; and the theme     |
+| `canEditLayout`    | Moving and resizing visuals, the grid and the pages                     |
+| `canEditData`      | Sources, datasets, their queries and transforms, and variables          |
+
+For people who may only arrange a report, turn off all but `canEditLayout`. These settings are for the
+interface: check on your server who may store a document.
+
 ### Change the ribbon
 
 The ribbon under the toolbar has three tabs: Home formats the selected visual, Insert adds pages

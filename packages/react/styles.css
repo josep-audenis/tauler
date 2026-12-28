@@ -252,6 +252,35 @@
   margin: 0;
 }
 
+.tauler-pager {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 6px 2px 0;
+  background: var(--tauler-surface);
+  color: var(--tauler-muted);
+  font-size: 12px;
+}
+
+.tauler-pager button {
+  padding: 3px 10px;
+  border: 1px solid var(--tauler-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--tauler-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tauler-pager button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .tauler-table-wrap {
   height: 100%;
   overflow: auto;

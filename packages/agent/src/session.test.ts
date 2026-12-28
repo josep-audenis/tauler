@@ -430,12 +430,19 @@ describe("agent session", () => {
             ref: "main",
             adapter: "memory",
             querySchema: { type: "object", properties: { table: { type: "string" } } },
+            queryGuide: "Tables are in upper case.",
           },
         ],
       }),
     });
     expect((await call("list_connections")).value).toEqual([
-      { ref: "main", adapter: "memory", query: "{table?: string}", sources: ["mem"] },
+      {
+        ref: "main",
+        adapter: "memory",
+        query: "{table?: string}",
+        guide: "Tables are in upper case.",
+        sources: ["mem"],
+      },
     ]);
   });
 });

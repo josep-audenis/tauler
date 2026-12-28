@@ -10,7 +10,13 @@ export interface RibbonContext {
   selected: string | null;
   /** Page on the canvas; undefined for single-page reports. */
   page: string | undefined;
-  can: { addWidgets: boolean; deleteWidgets: boolean; editLayout: boolean; editData: boolean };
+  can: {
+    addWidgets: boolean;
+    deleteWidgets: boolean;
+    editWidgets: boolean;
+    editLayout: boolean;
+    editData: boolean;
+  };
   /** Runs commands as one undo step and reports `label` or the error in the status bar. */
   run: (label: string, command: Command | Command[]) => boolean;
   onSelect: (id: string | null) => void;

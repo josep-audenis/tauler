@@ -142,7 +142,7 @@ function typeProblems(
   const anyField =
     /^count(Distinct)?$/.test(aggregate) ||
     (/^(first|last)$/.test(aggregate) && !NUMBERS_ONLY.has(widget.type));
-  return Object.entries(widget.encoding ?? {}).flatMap(([channel, { field }]) => {
+  return Object.entries(widget.encoding ?? {}).flatMap(([channel, { field, aggregate: own }]) => {
     const accepts = def?.channels[channel]?.accepts ?? [];
     const numbers = accepts.includes("quantitative");
     const dates = accepts.includes("temporal");
@@ -150,6 +150,7 @@ function typeProblems(
     if (!type || accepts.length === 0 || accepts.some((a) => a === "nominal" || a === "ordinal"))
       return [];
     // Ranges of a histogram are made of numbers whatever is counted in them.
+    if (def?.channels[channel]?.aggregate && /^count/.test(own ?? "")) return [];
     if (numbers && anyField && !(widget.type === "histogram" && channel === "value")) return [];
     const values = (columns[field] ?? []).filter(
       (v) => v !== null && v !== undefined && !Number.isNaN(v),

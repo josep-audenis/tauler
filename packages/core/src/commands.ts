@@ -63,6 +63,17 @@ export function generateId(base: string, taken: Iterable<string>): string {
   }
 }
 
+/** `base` itself when it is a valid, free id; otherwise the next `${base}-n`. */
+export function friendlyId(base: string, taken: Iterable<string>): string {
+  const set = new Set(taken);
+  const clean = base
+    .replace(/[^A-Za-z0-9_-]+/g, "-")
+    .replace(/^[^A-Za-z]+/, "")
+    .replace(/-+$/, "")
+    .slice(0, 60);
+  return clean && !set.has(clean) ? clean : generateId(clean || "item", set);
+}
+
 function requireEntry<T>(record: Record<string, T>, id: string, kind: string, section: string): T {
   const entry = record[id];
   if (entry === undefined) {
@@ -354,7 +365,14 @@ export const builtinCommands = {
       for (const channel of Object.keys(def.channels)) {
         const from = [channel, ...(equivalents[channel] ?? [])].find((c) => old[c]);
         const binding = from ? old[from] : undefined;
-        if (binding) encoding[channel] = binding;
+        if (!binding) continue;
+        const { timeUnit, aggregate, ...rest } = binding;
+        const spec = def.channels[channel];
+        encoding[channel] = {
+          ...rest,
+          ...(timeUnit && spec?.timeUnit ? { timeUnit } : {}),
+          ...(aggregate && spec?.aggregate ? { aggregate } : {}),
+        };
       }
       widget.type = type;
       widget.encoding = encoding;

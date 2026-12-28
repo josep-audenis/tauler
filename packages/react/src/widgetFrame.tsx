@@ -7,9 +7,11 @@ import {
   type VariableValues,
   validateWidgetFields,
   type Widget,
+  type WidgetDefinition,
   type WidgetRegistry,
   type WidgetStyle,
 } from "@tauler/core";
+import type { DataFrame } from "@tauler/data";
 import {
   Component,
   type CSSProperties,
@@ -17,11 +19,13 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { type FieldInfo, groupRows, withFieldFormats } from "./bindings.js";
 import type { ResolvedTheme } from "./format.js";
-import type { WidgetRenderers } from "./renderers.js";
+import type { WidgetRenderer, WidgetRendererProps, WidgetRenderers } from "./renderers.js";
 import type { DatasetState } from "./useDatasets.js";
 
 class WidgetBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -70,10 +74,33 @@ export interface WidgetContentProps {
   state: DatasetState | undefined;
   renderers: WidgetRenderers;
   theme: ResolvedTheme;
+  /** What the dataset says about its fields; their formats apply to the widget. */
+  fieldInfo?: FieldInfo | undefined;
   /** Widget definitions, to tell incomplete visuals apart. Default: built-ins. */
   widgets?: WidgetRegistry;
   variables?: VariableValues;
   setVariable?: ((id: string, value: JsonValue) => void) | undefined;
+}
+
+/** A renderer with its rows grouped and its fields' formats applied. */
+function BoundWidget({
+  Renderer,
+  def,
+  fieldInfo,
+  frame,
+  ...props
+}: WidgetRendererProps & {
+  frame: DataFrame;
+  Renderer: WidgetRenderer;
+  def: WidgetDefinition | undefined;
+  fieldInfo: FieldInfo | undefined;
+}) {
+  const { widget } = props;
+  const bound = useMemo(
+    () => groupRows(withFieldFormats(widget, fieldInfo, def), frame, def),
+    [widget, fieldInfo, frame, def],
+  );
+  return <Renderer {...props} {...bound} />;
 }
 
 /** Loading, data errors, missing fields, unknown types, renderer crashes: all contained here. */
@@ -83,6 +110,7 @@ export function WidgetContent({
   state,
   renderers,
   theme,
+  fieldInfo,
   widgets = builtinWidgets,
   variables,
   setVariable,
@@ -140,7 +168,13 @@ export function WidgetContent({
       fieldIssues.length > 0 ? (
         <Problem title="Invalid field" issues={fieldIssues} />
       ) : (
-        <Renderer {...shared} frame={state.frame} />
+        <BoundWidget
+          {...shared}
+          Renderer={Renderer}
+          def={def}
+          fieldInfo={fieldInfo}
+          frame={state.frame}
+        />
       );
   }
   return <WidgetBoundary key={JSON.stringify(widget)}>{body}</WidgetBoundary>;

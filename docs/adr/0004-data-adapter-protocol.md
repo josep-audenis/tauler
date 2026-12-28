@@ -6,6 +6,8 @@ Status: Accepted (2026-12-14)
 
 - An adapter declares `id`, `capabilities`, `configSchema`, `querySchema`, and implements
   `connect`, `query`, optional `discover` and `disconnect`. All I/O takes an `AbortSignal`.
+- Both schemas are any [Standard Schema](https://standardschema.dev), so an adapter's author picks the
+  library (amended 2026-12-28; they had to be Zod schemas before).
 - Queries are adapter-native (SQL, pipelines, JSON paths). No universal query language; common
   post-processing is the declarative transform list, executed by Tauler.
 - Connection config comes from a host `ConnectionResolver(connectionRef)`, never from documents.

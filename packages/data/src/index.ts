@@ -49,9 +49,17 @@ export {
 } from "./http.js";
 export { routeProviders } from "./route.js";
 export {
+  queryJsonSchema,
+  type StandardIssue,
+  type StandardResult,
+  type StandardSchema,
+} from "./standardSchema.js";
+export { type StarterSource, starterDocument } from "./starter.js";
+export {
   aggregateValues,
   applyTransforms,
   BinWidthError,
+  betweenFilters,
   JoinTooLargeError,
   type TransformContext,
   TransformError,

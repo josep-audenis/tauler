@@ -1,3 +1,5 @@
+export { DATE_PRESETS, type DatePreset, relativeRange } from "@tauler/core";
+export { groupRows, withFieldFormats } from "./bindings.js";
 export {
   boxPlotOption,
   type ChartSelection,
@@ -53,8 +55,6 @@ export {
   builtinRenderers,
   CandlestickChartRenderer,
   ComboChartRenderer,
-  DATE_PRESETS,
-  type DatePreset,
   FunnelChartRenderer,
   formatCell,
   GaugeRenderer,
@@ -70,7 +70,6 @@ export {
   periodWindows,
   pivot,
   RadarChartRenderer,
-  relativeRange,
   SankeyRenderer,
   ScatterChartRenderer,
   SlicerRenderer,
@@ -87,7 +86,12 @@ export {
   type WidgetRenderers,
 } from "./renderers.js";
 export { TABLE_VIRTUAL_FROM } from "./rowWindow.js";
-export { type DatasetState, type UseDatasetsOptions, useDatasets } from "./useDatasets.js";
+export {
+  type DatasetState,
+  type UseDatasetsOptions,
+  useDatasets,
+  widgetDataKey,
+} from "./useDatasets.js";
 export {
   Problem,
   WidgetContent,

@@ -12,6 +12,8 @@ const icon = (d: string) => (
 
 const hasSelection = ({ doc, selected }: RibbonContext) =>
   selected !== null && doc.widgets[selected] !== undefined;
+const canFormat = (context: RibbonContext) => context.can.editWidgets && hasSelection(context);
+const canTheme = ({ can }: RibbonContext) => can.editWidgets;
 const styleOf = ({ doc, selected }: RibbonContext) =>
   selected === null ? undefined : doc.widgets[selected]?.style;
 
@@ -223,7 +225,7 @@ export const defaultRibbonTabs: readonly RibbonTab[] = [
       { label: "Visual", enabled: hasSelection, rows: [[t.duplicate, t.delete]] },
       {
         label: "Title",
-        enabled: hasSelection,
+        enabled: canFormat,
         rows: [
           [t.showTitle, t.boldTitle, t.alignLeft, t.alignCenter, t.alignRight],
           [t.titleSize, t.titleColor],
@@ -231,7 +233,7 @@ export const defaultRibbonTabs: readonly RibbonTab[] = [
       },
       {
         label: "Frame",
-        enabled: hasSelection,
+        enabled: canFormat,
         rows: [
           [t.border, t.shadow, t.background, t.borderColor],
           [t.cornerRadius, t.padding],
@@ -251,16 +253,17 @@ export const defaultRibbonTabs: readonly RibbonTab[] = [
     key: "design",
     label: "Design",
     groups: [
-      { label: "Theme", rows: [[t.themeMode]] },
-      { label: "Text", rows: [[t.fontFamily], [t.fontSize]] },
+      { label: "Theme", enabled: canTheme, rows: [[t.themeMode]] },
+      { label: "Text", enabled: canTheme, rows: [[t.fontFamily], [t.fontSize]] },
       {
         label: "Colors",
+        enabled: canTheme,
         rows: [
           [t.pageColor, t.textColor],
           [t.widgetColor, t.widgetBorderColor],
         ],
       },
-      { label: "Layout", rows: [[t.widgetGap], [t.widgetRadius]] },
+      { label: "Layout", enabled: canTheme, rows: [[t.widgetGap], [t.widgetRadius]] },
     ],
   },
 ];

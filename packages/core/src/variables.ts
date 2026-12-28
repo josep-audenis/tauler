@@ -1,5 +1,12 @@
+import { relativeRange } from "./dates.js";
 import { issue, pointer, type Result, type TaulerIssue } from "./issues.js";
-import type { DashboardDocument, Dataset, LayoutItem, Variable } from "./schema.js";
+import {
+  type DashboardDocument,
+  type Dataset,
+  type LayoutItem,
+  RelativeDateSchema,
+  type Variable,
+} from "./schema.js";
 
 export type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -100,12 +107,22 @@ export function variableValueProblem(variable: Variable, value: unknown): string
     if (!Array.isArray(value)) return "expected a list of values";
     if (value.length > 1000) return "too many values (max 1000)";
     for (const item of value) {
+      // An item can be "no value", so that a list filter also keeps the rows without one.
+      if (item === null) continue;
       const problem = scalarProblem(variable.type, item);
       if (problem) return problem;
     }
     return undefined;
   }
   return Array.isArray(value) ? "expected a single value" : scalarProblem(variable.type, value);
+}
+
+/** A variable's default value today, or null when it has none: relative dates become real ones. */
+export function variableDefault(variable: Variable, today?: Date): JsonValue {
+  const relative = RelativeDateSchema.safeParse(variable.default);
+  if (variable.type !== "date" || variable.multiple || !relative.success)
+    return (variable.default ?? null) as JsonValue;
+  return relativeRange(relative.data.$period, today)[relative.data.bound === "start" ? 0 : 1];
 }
 
 /**
@@ -119,8 +136,7 @@ export function resolveVariables(
   const defs = doc.variables ?? {};
   const errors: TaulerIssue[] = [];
   const values: VariableValues = {};
-  for (const [id, variable] of Object.entries(defs))
-    values[id] = (variable.default ?? null) as JsonValue;
+  for (const [id, variable] of Object.entries(defs)) values[id] = variableDefault(variable);
   for (const [id, value] of Object.entries(runtime)) {
     const variable = defs[id];
     if (!variable) {

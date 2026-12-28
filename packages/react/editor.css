@@ -620,6 +620,15 @@
   gap: 8px;
 }
 
+/* Groups controls that one permission switches off; it draws nothing itself. */
+.tauler-gate {
+  display: contents;
+}
+
+.tauler-well-setting {
+  grid-column: 2;
+}
+
 .tauler-row > label {
   color: var(--te-muted);
   overflow: hidden;
@@ -852,8 +861,14 @@
 }
 
 /* Field list under the active dataset, dragged onto field wells */
-.tauler-list li:has(.tauler-field-list) {
+.tauler-list li:has(.tauler-field-list, .tauler-variable-default) {
   flex-wrap: wrap;
+}
+
+/* On a line of its own, below the variable's name and its remove button. */
+.tauler-list .tauler-variable-default {
+  order: 1;
+  flex: 1 0 100%;
 }
 
 .tauler-field-list {

@@ -5,6 +5,7 @@ import {
   type JsonValue,
   pageOf,
   type VariableValues,
+  variableDefault,
   variableValueProblem,
 } from "@tauler/core";
 import type { DatasetProvider } from "@tauler/data";
@@ -18,7 +19,7 @@ import {
 } from "react";
 import { type ResolvedTheme, resolveTheme, themeVariables } from "./format.js";
 import { builtinRenderers, type WidgetRenderers } from "./renderers.js";
-import { useDatasets } from "./useDatasets.js";
+import { useDatasets, widgetDataKey } from "./useDatasets.js";
 import { WidgetFrame } from "./widgetFrame.js";
 
 export interface DashboardViewerProps {
@@ -54,10 +55,7 @@ export function currentVariables(
   const values: VariableValues = {};
   for (const [id, def] of Object.entries(doc.variables ?? {})) {
     const own = runtime[id];
-    const value =
-      own !== undefined && !variableValueProblem(def, own)
-        ? own
-        : ((def.default ?? null) as JsonValue);
+    const value = own !== undefined && !variableValueProblem(def, own) ? own : variableDefault(def);
     values[id] = def.multiple && isUnset(value) ? [] : value;
   }
   return values;
@@ -217,7 +215,8 @@ export function DashboardViewer({
               content={{
                 id: item.widgetId,
                 widget,
-                state: widget.dataset ? datasets[widget.dataset] : undefined,
+                state: datasets[widgetDataKey(doc, widget) ?? ""],
+                fieldInfo: doc.datasets[widget.dataset ?? ""]?.fieldInfo,
                 renderers,
                 theme,
                 variables: values,

@@ -6,10 +6,12 @@ export {
   type CommandDefinition,
   defineCommand,
   describeCommands,
+  friendlyId,
   generateId,
   mergePatch,
   pushOverlaps,
 } from "./commands.js";
+export { type CrossFilterOptions, crossFilterCommands } from "./crossFilter.js";
 export {
   beginEdit,
   type ChangeEvent,
@@ -22,6 +24,18 @@ export {
   HISTORY_LIMIT,
   openDashboard,
 } from "./dashboard.js";
+export {
+  addDays,
+  DATE_PRESETS,
+  type DatePreset,
+  isoDate,
+  periodName,
+  periodRange,
+  relativeRange,
+  TIME_UNITS,
+  type TimeUnit,
+  truncateDate,
+} from "./dates.js";
 export {
   EXPRESSION_FUNCTIONS,
   type Expression,
@@ -80,6 +94,7 @@ export {
   pageOf,
   resolveVariables,
   type VariableValues,
+  variableDefault,
   variableRefs,
   variableValueProblem,
 } from "./variables.js";
@@ -87,6 +102,7 @@ export {
   areaChartWidget,
   autoTitle,
   barChartWidget,
+  bindingName,
   boxPlotWidget,
   builtinWidgets,
   type ChannelDefinition,

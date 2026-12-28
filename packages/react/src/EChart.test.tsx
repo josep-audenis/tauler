@@ -6,13 +6,15 @@ import type { ECharts } from "echarts/core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cartesianOption, EChart, resolveTheme } from "./index.js";
 
-beforeAll(() => {
+beforeAll(async () => {
+  // The first chart loads ECharts, which can take seconds: not on the time limit of some test.
+  await import("./echartsRuntime.js");
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
     disconnect() {}
   };
-});
+}, 60_000);
 afterEach(cleanup);
 
 interface Shown {

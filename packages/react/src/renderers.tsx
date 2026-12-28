@@ -1,11 +1,16 @@
 import {
   type ColorRule,
   type ColorScale,
+  DATE_PRESETS,
+  type DatePreset,
+  isoDate,
   isUnset,
   type JsonValue,
   MAX_BINS,
   matchColorRule,
   type NumberFormat,
+  periodRange,
+  relativeRange,
   scaleColor,
   type VariableValues,
   type Widget,
@@ -106,14 +111,58 @@ function rawValue(frame: DataFrame, field: string, text: string, labels: ValueLa
   return (found === undefined ? text : found) as JsonValue;
 }
 
-/** Click handler for chart widgets with an `interactions.click`, else undefined. */
-function chartClick(
-  { widget, frame, theme, variables, setVariable }: WidgetRendererProps,
-  multiple: boolean,
-): ((point: ChartClick) => void) | undefined {
+/** What a widget's click sets and currently selects, or undefined when a click does nothing. */
+function clickTarget({
+  widget,
+  variables,
+  setVariable,
+}: Pick<WidgetRendererProps, "widget" | "variables" | "setVariable">) {
   const click = widget.interactions?.click;
-  const field = click ? widget.encoding?.[click.channel]?.field : undefined;
-  if (!click || !field || !frame || !setVariable) return undefined;
+  if (!click) return undefined;
+  const { variable, endVariable } = click;
+  const unit = widget.encoding?.[click.channel]?.timeUnit;
+  const current = variables?.[variable];
+  const end = endVariable === undefined ? undefined : variables?.[endVariable];
+  /** First and last value the clicked one stands for: the days of a period, else itself. */
+  const range = (value: JsonValue): [JsonValue, JsonValue] =>
+    (unit && periodRange(unit, value)) ?? [value, value];
+  return {
+    channel: click.channel,
+    current,
+    /** Whether the variables hold dates of a period or a range, rather than the clicked values. */
+    inRange: unit !== undefined || endVariable !== undefined,
+    isActive: !isUnset(current) || !isUnset(end),
+    isSelected(value: JsonValue): boolean {
+      const [from, to] = range(value) as [string | null, string | null];
+      if (endVariable === undefined) return isSelected(current, from);
+      if (from === null || to === null || (isUnset(current) && isUnset(end))) return false;
+      // Any day of the period in the range: a slicer may set one that starts in the middle.
+      return (
+        (isUnset(current) || to >= (current as string)) && (isUnset(end) || from <= (end as string))
+      );
+    },
+    /** Select the value, or clear the selection when it is the one selected. */
+    toggle:
+      setVariable &&
+      ((value: JsonValue) => {
+        const [from, to] = range(value);
+        if (endVariable === undefined)
+          return setVariable(variable, toggledValue(current, from, Array.isArray(current)));
+        const clear = current === from && end === to;
+        setVariable(variable, clear ? null : from);
+        setVariable(endVariable, clear ? null : to);
+      }),
+  };
+}
+
+/** Click handler for chart widgets with an `interactions.click`, else undefined. */
+function chartClick(props: WidgetRendererProps): ((point: ChartClick) => void) | undefined {
+  const { widget, frame, theme } = props;
+  const target = clickTarget(props);
+  const field = target && widget.encoding?.[target.channel]?.field;
+  const toggle = target?.toggle;
+  if (!toggle || !field || !frame) return undefined;
+  const { channel } = target;
   return (point) => {
     const data = point.data as
       | { channels?: Record<string, string>; children?: unknown }
@@ -122,13 +171,11 @@ function chartClick(
     // The gaps of a treemap belong to its root, which is no category.
     if (!channels && data?.children) return;
     const text = channels
-      ? channels[click.channel]
-      : click.channel === "series"
+      ? channels[channel]
+      : channel === "series"
         ? point.seriesName
         : (point.name ?? (Array.isArray(point.value) ? String(point.value[0]) : undefined));
-    if (text === undefined) return;
-    const value = rawValue(frame, field, text, theme.labels);
-    setVariable(click.variable, toggledValue(variables?.[click.variable], value, multiple));
+    if (text !== undefined) toggle(rawValue(frame, field, text, theme.labels));
   };
 }
 
@@ -149,18 +196,22 @@ type OptionBuilder = (
 ) => Record<string, unknown>;
 
 /** What the chart's click interaction currently selects, for dimming the rest. */
-function chartSelection(
-  widget: Widget,
-  current: JsonValue | undefined,
-  labels: ValueLabels,
-): ChartSelection | undefined {
+function useChartSelection({ widget, variables, theme }: WidgetRendererProps) {
   const click = widget.interactions?.click;
-  if (!click || isUnset(current)) return undefined;
-  // Charts report categories as their labels, so compare as labels.
-  const texts = new Set(
-    (Array.isArray(current) ? current : [current]).map((v) => valueText(v, labels)),
-  );
-  return { channel: click.channel, isSelected: (text) => texts.has(text) };
+  const current = click && variables?.[click.variable];
+  const end = click?.endVariable && variables?.[click.endVariable];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: of the variables, only the values the click sets matter.
+  return useMemo((): ChartSelection | undefined => {
+    const target = clickTarget({ widget, ...(variables ? { variables } : {}) });
+    if (!target?.isActive) return undefined;
+    const { channel } = target;
+    if (target.inRange) return { channel, isSelected: target.isSelected };
+    // Charts report categories as their labels, so compare as labels.
+    const texts = new Set(
+      (Array.isArray(current) ? current : [current]).map((v) => valueText(v, theme.labels)),
+    );
+    return { channel, isSelected: (text) => texts.has(text) };
+  }, [widget, theme.labels, current, end]);
 }
 
 /** The size of the element that gets the returned ref, once it is on the page. */
@@ -205,29 +256,19 @@ function chartRenderer(
 ): ComponentType<WidgetRendererProps & { size?: ChartSize | undefined }> {
   // biome-ignore lint/correctness/noComponentHookFactories: called once per chart type at module load, never during render.
   return function ChartRenderer(props) {
-    const { widget, frame, theme, variables, size } = props;
-    const target = widget.interactions?.click?.variable;
-    const current = target === undefined ? undefined : variables?.[target];
+    const { widget, frame, theme, size } = props;
+    const selection = useChartSelection(props);
     const option = useMemo(
-      () =>
-        frame
-          ? build(widget, frame, theme, chartSelection(widget, current, theme.labels), size)
-          : {},
-      [widget, frame, theme, current, size],
+      () => (frame ? build(widget, frame, theme, selection, size) : {}),
+      [widget, frame, theme, selection, size],
     );
     const note = useMemo(
       () => frame && limit?.(widget, frame, theme.labels),
       [widget, frame, theme.labels],
     );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
-    const multiple = Array.isArray(current);
     const chart = (
-      <EChart
-        option={option}
-        dark={theme.dark}
-        source={widget}
-        onClick={chartClick(props, multiple)}
-      />
+      <EChart option={option} dark={theme.dark} source={widget} onClick={chartClick(props)} />
     );
     if (!note) return chart;
     return (
@@ -614,17 +655,16 @@ const pinMap: MapBuilder = (widget, frame, theme, map, selection) => {
 function mapRenderer(build: MapBuilder, maps: MapSources): WidgetRenderer {
   // biome-ignore lint/correctness/noComponentHookFactories: called once per set of maps, never during render.
   return function MapRenderer(props) {
-    const { id, widget, frame, theme, variables } = props;
+    const { id, widget, frame, theme } = props;
     const { map: name } = (widget.options ?? {}) as { map?: string };
     const map = useMap(maps, name ?? "world");
-    const target = widget.interactions?.click?.variable;
-    const current = target === undefined ? undefined : variables?.[target];
+    const selection = useChartSelection(props);
     const built = useMemo(
       () =>
         frame && map && !(map instanceof Error)
-          ? build(widget, frame, theme, map, chartSelection(widget, current, theme.labels))
+          ? build(widget, frame, theme, map, selection)
           : undefined,
-      [widget, frame, theme, map, current],
+      [widget, frame, theme, map, selection],
     );
     if (!frame || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
     if (map instanceof Error)
@@ -647,7 +687,7 @@ function mapRenderer(build: MapBuilder, maps: MapSources): WidgetRenderer {
           Loading…
         </div>
       );
-    const click = chartClick(props, Array.isArray(current));
+    const click = chartClick(props);
     return (
       <MapView
         // Another map starts unzoomed.
@@ -821,6 +861,7 @@ export const TABLE_DEFAULT_MAX_ROWS = 200;
 interface TableOptions {
   columns?: string[];
   maxRows?: number;
+  pageSize?: number;
   grid?: {
     density?: "compact" | "normal" | "comfortable";
     striped?: boolean;
@@ -886,21 +927,34 @@ export const TableRenderer = ({
   sortable = true,
 }: WidgetRendererProps & { sortable?: boolean }) => {
   const options = (widget.options ?? {}) as TableOptions;
-  const shown = Math.min(frame?.rowCount ?? 0, options.maxRows ?? TABLE_DEFAULT_MAX_ROWS);
+  const { pageSize } = options;
+  const total = Math.min(
+    frame?.rowCount ?? 0,
+    options.maxRows ?? (pageSize ? Number.POSITIVE_INFINITY : TABLE_DEFAULT_MAX_ROWS),
+  );
+  const [chosenPage, setPage] = useState(0);
+  const pages = pageSize ? Math.max(1, Math.ceil(total / pageSize)) : 1;
+  const page = Math.min(chosenPage, pages - 1);
+  const first = page * (pageSize ?? 0);
+  const shown = Math.min(pageSize ?? total, total - first);
+  const partial = pages > 1;
   const [sort, setSort] = useState<TableSort>();
   const ordered = useMemo(() => sortedRows(frame, sort), [frame, sort]);
   const rows = useRowWindow(shown);
   if (!frame) return null;
-  const click = widget.interactions?.click;
+  const target = clickTarget({
+    widget,
+    ...(variables ? { variables } : {}),
+    ...(setVariable ? { setVariable } : {}),
+  });
   // For tables the click "channel" is a column name.
-  const clickColumn =
-    click && setVariable && frame.columns[click.channel] ? click.channel : undefined;
-  const current = click ? variables?.[click.variable] : undefined;
+  const clicked = target?.toggle && frame.columns[target.channel];
   const ranges = Object.fromEntries(
     Object.keys(options.colorScales ?? {}).map((c) => [c, numericRange(frame.columns[c])]),
   );
   const columns = options.columns ?? frame.fields.map((f) => f.name);
   const toggleSort = (column: string) => {
+    setPage(0);
     setSort((current) =>
       current?.column !== column
         ? { column, direction: "asc" }
@@ -930,7 +984,7 @@ export const TableRenderer = ({
     <div className="tauler-table-wrap" ref={rows.ref}>
       <table
         className="tauler-table"
-        aria-rowcount={rows.virtual ? shown + 1 : undefined}
+        aria-rowcount={rows.virtual || partial ? total + 1 : undefined}
         data-density={grid.density ?? "normal"}
         data-striped={grid.striped ? "" : undefined}
         data-gridlines={grid.gridlines === false ? "off" : undefined}
@@ -978,24 +1032,20 @@ export const TableRenderer = ({
         <tbody>
           {spacer(rows.before)}
           {Array.from({ length: rows.end - rows.start }, (_, i) => {
-            const sortedRow = rows.start + i;
+            const sortedRow = first + rows.start + i;
             const row = ordered[sortedRow] ?? sortedRow;
-            const key = clickColumn ? (frame.columns[clickColumn]?.[row] as JsonValue) : undefined;
-            const select =
-              click && clickColumn && setVariable && key !== undefined
-                ? () =>
-                    setVariable(click.variable, toggledValue(current, key, Array.isArray(current)))
-                : undefined;
+            const key = clicked?.[row] as JsonValue | undefined;
+            const select = key === undefined ? undefined : () => target?.toggle?.(key);
             return (
               <tr
                 key={row}
-                aria-rowindex={rows.virtual ? sortedRow + 2 : undefined}
+                aria-rowindex={rows.virtual || partial ? sortedRow + 2 : undefined}
                 className={
                   [select && "tauler-clickable", sortedRow % 2 === 1 && "tauler-stripe"]
                     .filter(Boolean)
                     .join(" ") || undefined
                 }
-                aria-selected={select ? isSelected(current, key) : undefined}
+                aria-selected={key === undefined ? undefined : target?.isSelected(key)}
                 tabIndex={select ? 0 : undefined}
                 onClick={select}
                 onKeyDown={
@@ -1042,14 +1092,27 @@ export const TableRenderer = ({
           {spacer(rows.after)}
         </tbody>
       </table>
-      {frame.rowCount > shown && <p className="tauler-more">{frame.rowCount - shown} more rows</p>}
+      {partial && (
+        <nav className="tauler-pager" aria-label="Table pages">
+          <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+          <span aria-live="polite">
+            {first + 1}–{first + shown} of {total}
+          </span>
+          <button type="button" disabled={page === pages - 1} onClick={() => setPage(page + 1)}>
+            Next
+          </button>
+        </nav>
+      )}
+      {frame.rowCount > total && <p className="tauler-more">{frame.rowCount - total} more rows</p>}
     </div>
   );
 };
 
 /** One bar per row between two dates. The document's order is kept: sort the dataset to change it. */
 export const TimelineRenderer: WidgetRenderer = (props) => {
-  const { widget, frame, theme, variables, setVariable } = props;
+  const { widget, frame, theme } = props;
   // The start of today: everything left of it has ended.
   const today = new Date().setHours(0, 0, 0, 0);
   const timeline = useMemo(
@@ -1057,22 +1120,17 @@ export const TimelineRenderer: WidgetRenderer = (props) => {
     [widget, frame, theme, today],
   );
   if (!frame || !timeline || frame.rowCount === 0) return <p className="tauler-empty">No data</p>;
-  const click = widget.interactions?.click;
-  const column = click && frame.columns[widget.encoding?.[click.channel]?.field ?? ""];
-  const current = click ? variables?.[click.variable] : undefined;
+  const target = clickTarget(props);
+  const column = target && frame.columns[widget.encoding?.[target.channel]?.field ?? ""];
   return (
     <TimelineView
       widget={widget}
       timeline={timeline}
-      isSelected={column && !isUnset(current) ? (r) => isSelected(current, column[r]) : undefined}
+      isSelected={
+        column && target.isActive ? (r) => target.isSelected(column[r] as JsonValue) : undefined
+      }
       onSelect={
-        column && setVariable
-          ? (row) =>
-              setVariable(
-                click.variable,
-                toggledValue(current, column[row] as JsonValue, Array.isArray(current)),
-              )
-          : undefined
+        column && target.toggle ? (row) => target.toggle?.(column[row] as JsonValue) : undefined
       }
     />
   );
@@ -1140,13 +1198,8 @@ export function pivot(
 }
 
 /** Pivot table. Row headers set the click variable when the click channel is `rows`. */
-export const MatrixRenderer: WidgetRenderer = ({
-  widget,
-  frame,
-  theme,
-  variables,
-  setVariable,
-}) => {
+export const MatrixRenderer: WidgetRenderer = (props) => {
+  const { widget, frame, theme } = props;
   if (!frame) return null;
   const o = (widget.options ?? {}) as MatrixOptions;
   const enc = widget.encoding ?? {};
@@ -1158,9 +1211,8 @@ export const MatrixRenderer: WidgetRenderer = ({
   const shown = p.rows.slice(0, o.maxRows ?? TABLE_DEFAULT_MAX_ROWS);
   const cells = shown.flatMap((r) => p.columns.map((c) => p.cell(r, c)));
   const range = o.colorScale ? numericRange(cells) : undefined;
-  const click = widget.interactions?.click;
-  const current = click ? variables?.[click.variable] : undefined;
-  const clickable = click?.channel === "rows" && setVariable !== undefined;
+  const target = clickTarget(props);
+  const toggle = target?.channel === "rows" ? target.toggle : undefined;
   const fmt = (v: unknown) => formatNumber(v, o.format);
   const multiColumn = columnsField !== undefined;
   return (
@@ -1183,13 +1235,9 @@ export const MatrixRenderer: WidgetRenderer = ({
         </thead>
         <tbody>
           {shown.map((r) => {
-            const select =
-              clickable && click
-                ? () =>
-                    setVariable?.(click.variable, toggledValue(current, r, Array.isArray(current)))
-                : undefined;
+            const select = toggle && (() => toggle(r));
             return (
-              <tr key={String(r)} aria-selected={select ? isSelected(current, r) : undefined}>
+              <tr key={String(r)} aria-selected={select ? target?.isSelected(r) : undefined}>
                 <th scope="row">
                   {select ? (
                     <button type="button" className="tauler-matrix-row" onClick={select}>
@@ -1290,55 +1338,6 @@ interface SlicerOptions {
   presets?: boolean;
 }
 
-export const DATE_PRESETS = {
-  "last-7-days": "Last 7 days",
-  "last-30-days": "Last 30 days",
-  "month-to-date": "Month to date",
-  "quarter-to-date": "Quarter to date",
-  "year-to-date": "Year to date",
-  "last-12-months": "Last 12 months",
-  "last-month": "Last month",
-  "last-quarter": "Last quarter",
-  "last-year": "Last year",
-  "this-quarter": "This quarter",
-  "next-30-days": "Next 30 days",
-  "next-90-days": "Next 90 days",
-} as const;
-
-export type DatePreset = keyof typeof DATE_PRESETS;
-
-/** Local calendar date as YYYY-MM-DD (Date normalizes day/month overflow). */
-function isoDate(y: number, m: number, d: number): string {
-  const date = new Date(y, m, d);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** [from, to], both inclusive, for a relative period in the viewer's local time. */
-export function relativeRange(preset: DatePreset, today = new Date()): [string, string] {
-  const y = today.getFullYear();
-  const m = today.getMonth();
-  const d = today.getDate();
-  const q = m - (m % 3);
-  const now = isoDate(y, m, d);
-  // Day 0 of a month is the last day of the month before it.
-  const ranges: Record<DatePreset, [string, string]> = {
-    "last-7-days": [isoDate(y, m, d - 6), now],
-    "last-30-days": [isoDate(y, m, d - 29), now],
-    "month-to-date": [isoDate(y, m, 1), now],
-    "quarter-to-date": [isoDate(y, q, 1), now],
-    "year-to-date": [isoDate(y, 0, 1), now],
-    "last-12-months": [isoDate(y - 1, m, d + 1), now],
-    "last-month": [isoDate(y, m - 1, 1), isoDate(y, m, 0)],
-    "last-quarter": [isoDate(y, q - 3, 1), isoDate(y, q, 0)],
-    "last-year": [isoDate(y - 1, 0, 1), isoDate(y - 1, 11, 31)],
-    "this-quarter": [isoDate(y, q, 1), isoDate(y, q + 3, 0)],
-    "next-30-days": [now, isoDate(y, m, d + 29)],
-    "next-90-days": [now, isoDate(y, m, d + 89)],
-  };
-  return ranges[preset];
-}
-
 /** Rows per distinct value, keyed like distinctValues. */
 function valueCounts(values: readonly unknown[] | undefined): Map<string, number> {
   const counts = new Map<string, number>();
@@ -1381,7 +1380,13 @@ export const SlicerRenderer: WidgetRenderer = ({
   const current = variables?.[variable];
   const multiple = Array.isArray(current);
   const field = widget.encoding?.field?.field;
-  const values = field && frame ? distinctValues(frame.columns[field]) : [];
+  // "No value" can be an item of a list; on its own it means that nothing is picked.
+  const values =
+    field && frame
+      ? distinctValues(frame.columns[field], multiple).sort(
+          (a, b) => Number(a === null) - Number(b === null),
+        )
+      : [];
   const label = widget.title || variable;
   const set = (value: JsonValue) => setVariable?.(variable, value);
   const pick = (value: JsonValue) => set(toggledValue(current, value, multiple));
@@ -1390,7 +1395,8 @@ export const SlicerRenderer: WidgetRenderer = ({
   const counts = o.showCounts && field && frame ? valueCounts(frame.columns[field]) : undefined;
   const text = (v: JsonValue) => {
     const n = counts?.get(`${typeof v}:${String(v)}`);
-    return n === undefined ? valueText(v, theme.labels) : `${valueText(v, theme.labels)} (${n})`;
+    const name = valueText(v === "" ? null : v, theme.labels);
+    return n === undefined ? name : `${name} (${n})`;
   };
 
   if (o.style === "date-range") {

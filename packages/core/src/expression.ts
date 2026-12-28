@@ -1,3 +1,5 @@
+import { TIME_UNITS, truncateDate } from "./dates.js";
+
 /**
  * Calculated-field expressions: a small, safe language parsed into an AST and evaluated by
  * walking it. Never `eval`/`Function`, no property access, no loops: only field references,
@@ -112,37 +114,8 @@ const FUNCTIONS: Record<string, [number, number, (args: Value[]) => Value]> = {
   month: [1, 1, ([d]) => datePart(d, 5, 7)],
   day: [1, 1, ([d]) => datePart(d, 8, 10)],
   quarter: [1, 1, ([d]) => mapNum(datePart(d, 5, 7), (m) => Math.ceil(m / 3))],
-  date_trunc: [2, 2, ([unit, d]) => truncateDate(unit ?? null, d ?? null)],
+  date_trunc: [2, 2, ([unit, d]) => truncateDate(unit, d)],
 };
-
-/** Units date_trunc() accepts, for its parse-time check. */
-const DATE_UNITS = ["year", "quarter", "month", "week", "day"];
-
-/** The first day of the date's year, quarter, month or week, or the day itself ("2026-04-01"). */
-function truncateDate(unit: Value, d: Value): Value {
-  const year = datePart(d, 0, 4);
-  const month = datePart(d, 5, 7);
-  const day = datePart(d, 8, 10);
-  if (year === null || month === null || day === null || typeof unit !== "string") return null;
-  if (unit === "week" || unit === "day") {
-    const date = new Date(0);
-    date.setUTCFullYear(year, month - 1, day);
-    // A day that does not exist, such as February 31, would roll over into the next month.
-    if (date.getUTCMonth() !== month - 1) return null;
-    // Weeks start on Monday, as in ISO 8601 and PostgreSQL's date_trunc.
-    if (unit === "week") date.setUTCDate(day - ((date.getUTCDay() + 6) % 7));
-    return date.toISOString().slice(0, 10);
-  }
-  const first =
-    unit === "year"
-      ? 1
-      : unit === "quarter"
-        ? month - ((month - 1) % 3)
-        : unit === "month"
-          ? month
-          : 0;
-  return first ? `${String(year).padStart(4, "0")}-${String(first).padStart(2, "0")}-01` : null;
-}
 
 /** Names of the functions expressions may call, for editors and agents. */
 export const EXPRESSION_FUNCTIONS: readonly string[] = Object.keys(FUNCTIONS);
@@ -258,10 +231,10 @@ export function parseExpression(text: string): Expression {
         if (
           lower === "date_trunc" &&
           unit?.kind === "literal" &&
-          !DATE_UNITS.includes(String(unit.value))
+          !TIME_UNITS.some((u) => u === unit.value)
         )
           throw new ExpressionError(
-            `date_trunc() unit must be one of ${DATE_UNITS.map((u) => `'${u}'`).join(", ")}.`,
+            `date_trunc() unit must be one of ${TIME_UNITS.map((u) => `'${u}'`).join(", ")}.`,
             t.at,
           );
         return { kind: "call", name: lower, args };

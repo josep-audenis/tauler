@@ -27,6 +27,7 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
 | 20    | Histogram, waterfall and box plot                                              | **Done**             |
 | 21    | Sankey, sunburst and deeper treemaps                                           | **Done**             |
 | 22    | Timeline (Gantt) and candlestick                                               | **Done**             |
+| 23    | Integrations: grouping in visuals, cross-filters, autosave, any schema library | **Done**             |
 
 ## Done
 
@@ -180,6 +181,20 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   alternatives for screen readers, and a limit for the categories of bar, combo and heatmap charts: the same ID as
   category and series is still slow.
 
+### Phase 23: what an integration needed
+
+From the feedback of a product that embeds Tauler (issue 68).
+
+- **Editor:** a ribbon, field labels, dates grouped by a period and measures summarised on the visual itself,
+  "Filter other visuals" in one step, defaults for date variables, `canEditWidgets`, and `createAutosave`.
+- **Data:** `between`, `isEmpty` and `notEmpty` filters, pushed down to PostgreSQL and MongoDB; empty values in
+  lists; `format` and `origin` of fields; relative dates as defaults; `starterDocument`.
+- **Viewer:** a click on a period sets its first and last day; slicers keep every value when their own variable
+  filters their dataset; pages in tables; empty values can be picked in slicers.
+- **Adapters:** schemas of any library with the Standard Schema interface, a guide for agents and a page of
+  documentation whose example is tested.
+- Left out: fiscal years, periods in a KPI or a table, and picking several periods with clicks.
+
 ### Phase 22: time
 
 - **Timeline** (`timeline`): one bar per row from a start to an end date, coloured by an optional
@@ -234,7 +249,7 @@ From [#27](https://github.com/josep-audenis/tauler/issues/27):
 - Dataset `fieldInfo`: groups and hints for fields in the editor. Labels added later, from
   [#68](https://github.com/josep-audenis/tauler/issues/68).
 - `beginEdit()`: Cancel for an edit mode. Dragging visuals from the palette onto the canvas.
-- Not done: automatic KPI context lines, table page size and picking empty values in a slicer.
+- Not done: automatic KPI context lines.
 - Left to hosts: per-user data access, a dashboard switcher and converting their saved format.
 
 ### Phase 16: slicers and value labels
@@ -382,8 +397,8 @@ execution in documents.
   policy and one undo history (`undo` reverts the latest change, whoever made it); there is no
   OAuth, no per-client identity and no audit log rotation.
 - Variables are report-wide; there are no page-scoped filters or per-visual "edit interactions"
-  overrides. A slicer whose own dataset is filtered by its variable narrows its own choices: give
-  slicers an unfiltered dataset. Variable values live in viewer state (or the host's, through
+  overrides. A slicer whose own query uses its variable narrows its own choices; `filter` transforms do
+  not. Variable values live in viewer state (or the host's, through
   `variables`/`onVariablesChange`), not in the document or the URL.
 - MongoDB pipelines receive `null` for unset variables; write `$match` stages that tolerate it
   (e.g. `$expr` with `$or`), or use filter transforms, which are skipped when unset.

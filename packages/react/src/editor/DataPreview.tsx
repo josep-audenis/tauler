@@ -153,6 +153,7 @@ export function DataPreview({
                   fields={state?.status === "ready" ? state.frame.fields.map((f) => f.name) : []}
                   datasets={Object.keys(doc.datasets).filter((d) => d !== id)}
                   variables={Object.keys(doc.variables ?? {})}
+                  labels={theme.labels}
                   onChange={(next) => setTransforms(next.length ? next : null)}
                 />
               )}

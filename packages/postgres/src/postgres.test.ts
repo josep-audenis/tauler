@@ -66,15 +66,33 @@ const CASES: Transform[][] = [
     { type: "sort", by: [{ field: "qty_from", order: "desc" }] },
     { type: "limit", count: 2 },
   ],
+  // Dates as text, an open limit, numbers; a day without a time is included whole.
+  ...(
+    [
+      { field: "at", operator: "between", value: ["2026-01-02", "2026-01-03"] },
+      { field: "at", operator: "between", value: [null, "2026-01-02"] },
+      { field: "at", operator: "gte", value: "2026-01-03" },
+      { field: "at", operator: "lt", value: "2026-01-03" },
+      { field: "qty", operator: "between", value: [3, 5] },
+      { field: "region", operator: "in", value: ["north", null] },
+      { field: "region", operator: "in", value: [null] },
+      { field: "note", operator: "isEmpty" },
+      { field: "note", operator: "notEmpty" },
+      { field: "qty", operator: "isEmpty" },
+    ] as Omit<Extract<Transform, { type: "filter" }>, "type">[]
+  ).map((f): Transform[] => [
+    { type: "filter", ...f },
+    { type: "sort", by: [{ field: "id" }] },
+  ]),
 ];
 const ROWS = [
-  { id: 1, region: "north", qty: 5 },
-  { id: 2, region: "south", qty: null },
-  { id: 3, region: null, qty: 1 },
-  { id: 4, region: "east", qty: 3 },
-  { id: 5, region: "north", qty: 3 },
-  { id: 6, region: "south", qty: 8 },
-  { id: 7, region: "north", qty: 5 },
+  { id: 1, region: "north", qty: 5, at: "2026-01-01T10:00:00Z", note: "a" },
+  { id: 2, region: "south", qty: null, at: "2026-01-02T00:00:00Z", note: "" },
+  { id: 3, region: null, qty: 1, at: "2026-01-02T23:59:00Z", note: null },
+  { id: 4, region: "east", qty: 3, at: "2026-01-03T00:00:00Z", note: "b" },
+  { id: 5, region: "north", qty: 3, at: "2026-01-03T18:30:00Z", note: "" },
+  { id: 6, region: "south", qty: 8, at: "2026-01-04T00:00:00Z", note: null },
+  { id: 7, region: "north", qty: 5, at: "2026-01-05T12:00:00Z", note: "c" },
 ];
 
 it("limits rows in the database and survives trailing semicolons and comments", () => {
@@ -115,6 +133,21 @@ it("pushes leading transforms into parameterized SQL and stops at the first it c
   ).toBe(0);
 });
 
+it("pushes ranges, lists with an empty item and emptiness as parameters", () => {
+  const { query, consumed } = pushDownSql({ sql: "select 1", params: [] }, [
+    { type: "filter", field: "d", operator: "between", value: ["2026-01-01", "2026-01-31"] },
+    { type: "filter", field: "n", operator: "between", value: [null, 5] },
+    { type: "filter", field: "r", operator: "in", value: ["x", null] },
+    { type: "filter", field: "r", operator: "in", value: [null] },
+    { type: "filter", field: "t", operator: "isEmpty" },
+  ]);
+  expect(consumed).toBe(5);
+  expect(query.params).toEqual(["2026-01-01", "2026-02-01", 5, ["x"]]);
+  expect(query.sql).toContain(
+    'where "d" >= $1 and "d" < $2 and "n" <= $3 and ("r" = any($4) or "r" is null) and ("r" is null) and ("t" is null or "t"::text = \'\')',
+  );
+});
+
 describe.skipIf(!url)("postgres (integration, TAULER_PG_URL)", () => {
   const schema = `tauler_test_${process.pid}`;
   const admin = new pg.Pool({ connectionString: url });
@@ -141,9 +174,17 @@ describe.skipIf(!url)("postgres (integration, TAULER_PG_URL)", () => {
   });
 
   it("gives the same rows with push-down as fully in memory", async () => {
-    await admin.query(`create table ${schema}.items (id integer, region text, qty integer)`);
+    await admin.query(
+      `create table ${schema}.items (id integer, region text, qty integer, at timestamptz, note text)`,
+    );
     for (const r of ROWS)
-      await admin.query(`insert into ${schema}.items values ($1, $2, $3)`, [r.id, r.region, r.qty]);
+      await admin.query(`insert into ${schema}.items values ($1, $2, $3, $4, $5)`, [
+        r.id,
+        r.region,
+        r.qty,
+        r.at,
+        r.note,
+      ]);
     const base = postgresAdapter.querySchema.parse({ sql: `select * from ${schema}.items` });
     const signal = new AbortController().signal;
     for (const transforms of CASES) {

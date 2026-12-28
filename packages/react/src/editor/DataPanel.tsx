@@ -1,15 +1,19 @@
 import {
   autoTitle,
   type Command,
+  DATE_PRESETS,
   type Dashboard,
   type DashboardDocument,
+  friendlyId,
+  RelativeDateSchema,
+  type Variable,
   type WidgetRegistry,
 } from "@tauler/core";
 import type { DatasetProvider, SourceDescription } from "@tauler/data";
 import { type ReactNode, useId, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
 import { FIELD_MIME, VISUAL_MIME } from "./drag.js";
-import { friendlyId, groupFields, suggestEncoding } from "./suggest.js";
+import { groupFields, suggestEncoding } from "./suggest.js";
 
 export interface DataPanelProps {
   doc: DashboardDocument;
@@ -286,6 +290,53 @@ function SourceRow({
   );
 }
 
+/** What a date variable starts as: nothing, or the first or last day of a relative period. */
+function DateDefault({
+  name,
+  variable,
+  run,
+}: {
+  name: string;
+  variable: Variable;
+  run: DataPanelProps["run"];
+}) {
+  const relative = RelativeDateSchema.safeParse(variable.default);
+  const fixed = variable.default !== undefined && !relative.success;
+  return (
+    <select
+      className="tauler-variable-default"
+      aria-label={`Default of ${name}`}
+      title="Value when the report opens"
+      value={
+        relative.success ? `${relative.data.bound} ${relative.data.$period}` : fixed ? "fixed" : ""
+      }
+      onChange={(e) => {
+        const [bound, $period] = e.target.value.split(" ");
+        run("Default changed", {
+          type: "variable.update",
+          payload: { id: name, changes: { default: $period ? { $period, bound } : null } },
+        });
+      }}
+    >
+      <option value="">No default</option>
+      {fixed && (
+        <option value="fixed" disabled>
+          {String(variable.default)}
+        </option>
+      )}
+      {(["start", "end"] as const).map((bound) => (
+        <optgroup key={bound} label={bound === "start" ? "First day of" : "Last day of"}>
+          {Object.entries(DATE_PRESETS).map(([preset, label]) => (
+            <option key={preset} value={`${bound} ${preset}`}>
+              {label}: {bound}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
 const VARIABLE_TYPES = ["string", "number", "date", "boolean"] as const;
 
 /** Report variables: what slicers and click interactions set, and datasets filter on. */
@@ -326,6 +377,9 @@ function Variables({ doc, run, can }: DataPanelProps) {
                 {v.multiple ? " list" : ""}
               </span>
             </span>
+            {can.editData && v.type === "date" && !v.multiple && (
+              <DateDefault name={name} variable={v} run={run} />
+            )}
             {can.editData && (
               <button
                 type="button"

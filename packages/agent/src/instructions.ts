@@ -23,7 +23,7 @@ export function instructions(offered: ReadonlySet<string>, readOnly: boolean): s
 ${steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}
 
 - Widgets cannot overlap. Without a position one goes below the others; layout.move and layout.resize with collision "push" move the others down.
-- Filters: add a variable, use {"$var":"id"} as a filter's value or in a query, and set it from a slicer (options.variable) or a click (interactions.click). Unset, it filters nothing. A slicer needs a dataset its own variable does not filter.
+- Filters: add a variable, use {"$var":"id"} as a filter's value or in a query, and set it from a slicer (options.variable) or a click (interactions.click). Unset, it filters nothing.
 - Shape data in the dataset (filter, aggregate, top, calculate, join, sort), not by adding sources.
 - Title every widget, and retitle it when what it shows changes.
 - No credentials or URLs in the document: a source names a connection.`;
