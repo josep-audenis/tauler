@@ -1,5 +1,13 @@
 # @tauler/react
 
+## 0.13.1
+
+### Patch Changes
+
+- Updated dependencies [e2f4e40]
+  - @tauler/data@0.13.1
+  - @tauler/core@0.13.1
+
 ## 0.13.0
 
 ### Minor Changes
