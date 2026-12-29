@@ -1,5 +1,14 @@
 # @tauler/postgres
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [4ffdd81]
+- Updated dependencies [4ffdd81]
+  - @tauler/data@0.14.0
+  - @tauler/core@0.14.0
+
 ## 0.13.1
 
 ### Patch Changes
