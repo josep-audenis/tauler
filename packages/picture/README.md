@@ -33,6 +33,6 @@ const session = openAgentSession(dashboard, {
 - Fonts are the machine's. Widgets with renderers of your own show as an unknown type.
 
 `dist/page.html` holds the viewer with React and ECharts; their licences are in
-`dist/THIRD_PARTY_LICENSES.md`. See
+`dist/THIRD_PARTY_NOTICES.md`. See
 [ADR-0015](https://github.com/josep-audenis/tauler/blob/main/docs/adr/0015-dashboard-picture.md).
 MIT licence.
