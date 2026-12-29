@@ -19,7 +19,6 @@
   --te-accent-soft: #f7e8df;
   --te-danger: #ad3022;
   --te-primary: #b93d25;
-  --te-rail: clamp(253px, 19.5vw, 292px);
   --te-inset: clamp(14px, 1.3vw, 22px);
   font-size: 13px;
   line-height: 1.45;
@@ -28,8 +27,7 @@
   scrollbar-color: var(--te-border) transparent;
   scrollbar-width: thin;
 }
-.editor-shell .tauler-editor[data-theme="dark"],
-.editor-panels:where(:has(+ [data-theme="dark"])) {
+.editor-shell .tauler-editor[data-theme="dark"] {
   --te-bg: #16211e;
   --te-panel: #1d2b27;
   --te-border: #3c4b46;
@@ -39,9 +37,6 @@
   --te-accent: #ffa082;
   --te-accent-soft: #482d23;
   --te-danger: #ffa292;
-}
-.editor-shell .tauler-editor-body {
-  grid-template-columns: var(--te-rail) minmax(0, 1fr) clamp(315px, 23vw, 370px);
 }
 .editor-shell .tauler-editor button {
   border-radius: 6px;
@@ -105,30 +100,6 @@
   font-size: 12.5px;
   line-height: 1.55;
   text-wrap: pretty;
-}
-.editor-shell .tauler-palette {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 14px;
-}
-.editor-shell .tauler-palette button {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 4px;
-  font-size: 12px;
-  padding: 8px 0;
-  background: var(--te-input);
-  text-align: center;
-  cursor: grab;
-}
-.editor-shell .tauler-palette button:active {
-  cursor: grabbing;
-}
-.editor-shell .tauler-palette button:where(:enabled):hover {
-  border-color: var(--te-accent);
-  background: var(--te-accent-soft);
 }
 .editor-shell .tauler-sidebar .tauler-list:not(:empty),
 .editor-shell .tauler-sidebar section > .tauler-link {
@@ -312,67 +283,7 @@
   font-size: 12px;
   padding-inline: 16px;
 }
-.editor-panels {
-  display: none;
-  margin: 0;
-  border: 0;
-  padding: 0;
-  min-width: 0;
-}
-@media (max-width: 64rem) {
-  .editor-panels {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .editor-panels button {
-    padding: 0.75rem 0.25rem;
-    border: 0;
-    background: var(--te-panel, #fcfbf7);
-    border-bottom: 2px solid var(--te-border, #dedfd7);
-    font:
-      500 0.875rem / 1.4 Inter,
-      Arial,
-      sans-serif;
-    color: var(--te-muted, #58625e);
-    cursor: pointer;
-  }
-  .editor-panels button[aria-pressed="true"] {
-    color: var(--te-accent, #bb4025);
-    border-color: currentColor;
-  }
-  .editor-panels:has(+ [data-preview]) {
-    display: none;
-  }
-  /* A chart added from the picker needs a measurable canvas in the background. */
-  .editor-shell:not([data-panel="Visuals"]) .tauler-sidebar,
-  .editor-shell:not([data-panel="Canvas"]) .tauler-editor-body .tauler-editor-main,
-  .editor-shell:not([data-panel="Settings"]) .tauler-inspector {
-    visibility: hidden;
-  }
-  .editor-shell:not([data-panel="Canvas"]) .tauler-ribbon {
-    display: none;
-  }
-  .editor-shell .tauler-editor-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .editor-shell .tauler-editor-body > * {
-    grid-area: 1 / 1;
-  }
-  .editor-shell .tauler-palette {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (min-width: 36rem) and (max-width: 64rem) {
-  .editor-shell .tauler-palette {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
 @media (max-width: 40rem) {
-  /* No room over the canvas: the Visuals and Settings panels have the same controls. */
-  .editor-shell .tauler-ribbon {
-    display: none;
-  }
   .editor-shell .tauler-preview {
     height: 65%;
   }
@@ -392,13 +303,5 @@
     padding-inline: 8px;
     gap: 6px;
     font-size: 11px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .editor-shell .tauler-palette svg {
-    transition: transform 0.28s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  .editor-shell .tauler-palette button:hover svg {
-    transform: translateY(-2px);
   }
 }

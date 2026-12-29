@@ -416,7 +416,7 @@ export function createDemoDashboard(): Dashboard {
           date: { field: "month", type: "temporal" },
         },
         options: {
-          value: { format: { style: "compact" }, color: "#17211f" },
+          value: { format: { style: "compact" } },
           label: { text: "Completed orders" },
         },
         position: { x: 3, y: 0, w: 3, h: 2 },
@@ -434,7 +434,7 @@ export function createDemoDashboard(): Dashboard {
           date: { field: "month", type: "temporal" },
         },
         options: {
-          value: { format: { style: "compact" }, color: "#17211f" },
+          value: { format: { style: "compact" } },
           label: { text: "First-time buyers" },
         },
         position: { x: 6, y: 0, w: 3, h: 2 },

@@ -1,23 +1,18 @@
 import {
-  type ChannelDefinition,
   type Command,
   crossFilterCommands,
   type DashboardDocument,
-  type EncodingChannel,
   optionsJsonSchema,
   pageOf,
   styleJsonSchema,
-  TIME_UNITS,
-  type TimeUnit,
   themeJsonSchema,
   type WidgetRegistry,
 } from "@tauler/core";
 import type { LogicalType } from "@tauler/data";
 import { useId, useMemo, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
-import { droppedField, FIELD_MIME } from "./drag.js";
 import { type JsonSchema, SchemaForm } from "./SchemaForm.js";
-import { bindField, bindSettings, encodingTypeOf, fitSettings, groupFields } from "./suggest.js";
+import { DatasetSelect, FieldWell, TitleInput } from "./wells.js";
 
 export interface InspectorProps {
   doc: DashboardDocument;
@@ -67,7 +62,6 @@ function WidgetInspector({
   const def = widget ? widgets.get(widget.type) : undefined;
   const state = widget?.dataset ? datasets[widget.dataset] : undefined;
   const fields = state?.status === "ready" ? state.frame.fields : [];
-  const fieldInfo = widget?.dataset ? doc.datasets[widget.dataset]?.fieldInfo : undefined;
   const optionsSchema = useMemo(
     () => (def ? (optionsJsonSchema(def) as JsonSchema) : undefined),
     [def],
@@ -156,132 +150,20 @@ function WidgetInspector({
                 />
               </div>
               {(def ? def.requiresDataset || Object.keys(def.channels).length > 0 : true) && (
-                <div className="tauler-row">
-                  <label htmlFor={`${uid}-ds`}>Dataset</label>
-                  <select
-                    id={`${uid}-ds`}
-                    value={widget.dataset ?? ""}
-                    onChange={(e) => update("Dataset changed", { dataset: e.target.value || null })}
-                  >
-                    <option value="">—</option>
-                    {Object.keys(doc.datasets).map((d) => (
-                      <option key={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
+                <DatasetSelect doc={doc} id={id} run={run} />
               )}
               {def &&
                 Object.entries(def.channels).map(([channel, spec]) => (
-                  // biome-ignore lint/a11y/noStaticElementInteractions: dropping a dragged field is a shortcut; the select in the row does the same from the keyboard.
-                  <div
-                    className="tauler-row tauler-well"
+                  <FieldWell
                     key={channel}
-                    onDragOver={(e) => {
-                      if (!canEdit || !e.dataTransfer.types.includes(FIELD_MIME)) return;
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = "copy";
-                    }}
-                    onDrop={(e) => {
-                      const dropped = droppedField(e.dataTransfer);
-                      if (!dropped || !canEdit) return;
-                      e.preventDefault();
-                      const from = datasets[dropped.dataset];
-                      const type =
-                        from?.status === "ready"
-                          ? from.frame.fields.find((f) => f.name === dropped.field)?.type
-                          : undefined;
-                      const info = doc.datasets[dropped.dataset]?.fieldInfo;
-                      const setField = {
-                        type: "widget.setEncoding",
-                        payload: {
-                          id,
-                          channel,
-                          value: fitSettings(
-                            bindField(dropped.field, info, widget.encoding?.[channel], fieldInfo),
-                            spec,
-                            type,
-                            info,
-                          ),
-                        },
-                      } as const;
-                      // A field from another dataset brings its dataset along, in one undo step.
-                      run(
-                        "Field changed",
-                        dropped.dataset === widget.dataset
-                          ? setField
-                          : [
-                              {
-                                type: "widget.update",
-                                payload: { id, changes: { dataset: dropped.dataset } },
-                              },
-                              setField,
-                            ],
-                      );
-                    }}
-                  >
-                    <label htmlFor={`${uid}-${channel}`} title={spec.description}>
-                      {spec.label}
-                      {spec.required ? "" : " (optional)"}
-                    </label>
-                    <select
-                      id={`${uid}-${channel}`}
-                      value={widget.encoding?.[channel]?.field ?? ""}
-                      onChange={(e) =>
-                        run("Field changed", {
-                          type: "widget.setEncoding",
-                          payload: {
-                            id,
-                            channel,
-                            value: e.target.value
-                              ? fitSettings(
-                                  bindField(e.target.value, fieldInfo, widget.encoding?.[channel]),
-                                  spec,
-                                  fields.find((f) => f.name === e.target.value)?.type,
-                                  fieldInfo,
-                                )
-                              : null,
-                          },
-                        })
-                      }
-                    >
-                      <option value="">—</option>
-                      {groupFields(fields, fieldInfo).map(([group, list]) => {
-                        const options = list.map((f) => (
-                          <option key={f.name} value={f.name} title={fieldInfo?.[f.name]?.hint}>
-                            {fieldInfo?.[f.name]?.label ?? f.name} · {f.type}
-                          </option>
-                        ));
-                        return group === undefined ? (
-                          options
-                        ) : (
-                          <optgroup key={group} label={group}>
-                            {options}
-                          </optgroup>
-                        );
-                      })}
-                      {widget.encoding?.[channel] &&
-                        !fields.some((f) => f.name === widget.encoding?.[channel]?.field) && (
-                          <option>{widget.encoding[channel].field}</option>
-                        )}
-                    </select>
-                    <BindingSettings
-                      spec={spec}
-                      binding={widget.encoding?.[channel]}
-                      type={fields.find((f) => f.name === widget.encoding?.[channel]?.field)?.type}
-                      onChange={(settings) => {
-                        const binding = widget.encoding?.[channel];
-                        if (binding)
-                          run("Field changed", {
-                            type: "widget.setEncoding",
-                            payload: {
-                              id,
-                              channel,
-                              value: bindSettings(binding, settings, fieldInfo),
-                            },
-                          });
-                      }}
-                    />
-                  </div>
+                    doc={doc}
+                    id={id}
+                    channel={channel}
+                    spec={spec}
+                    datasets={datasets}
+                    run={run}
+                    canEdit={canEdit}
+                  />
                 ))}
               {state?.status === "error" && (
                 <p className="tauler-error">{state.errors[0]?.message}</p>
@@ -369,23 +251,6 @@ function WidgetInspector({
   );
 }
 
-const AGGREGATES = {
-  sum: "Sum",
-  avg: "Average",
-  min: "Lowest",
-  max: "Highest",
-  count: "Count",
-  countDistinct: "Count distinct",
-  first: "First",
-  last: "Last",
-} as const;
-
-/** Both settings, each as it is or removed. */
-interface BindingChoice {
-  timeUnit: EncodingChannel["timeUnit"] | undefined;
-  aggregate: EncodingChannel["aggregate"] | undefined;
-}
-
 /** Variable type for the values of a field. */
 const VARIABLE_TYPES: Partial<Record<LogicalType, "number" | "boolean" | "date">> = {
   integer: "number",
@@ -394,66 +259,6 @@ const VARIABLE_TYPES: Partial<Record<LogicalType, "number" | "boolean" | "date">
   date: "date",
   timestamp: "date",
 };
-
-/** How a bound field is grouped: dates by period, measures by an aggregation. */
-function BindingSettings({
-  spec,
-  binding,
-  type,
-  onChange,
-}: {
-  spec: ChannelDefinition;
-  binding: EncodingChannel | undefined;
-  type: LogicalType | undefined;
-  onChange: (settings: BindingChoice) => void;
-}) {
-  if (!binding) return null;
-  const isDate = type !== undefined && encodingTypeOf(type) === "temporal";
-  return (
-    <>
-      {spec.timeUnit && (isDate || binding.timeUnit) && (
-        <select
-          className="tauler-well-setting"
-          aria-label={`${spec.label}: group dates by`}
-          value={binding.timeUnit ?? ""}
-          onChange={(e) =>
-            onChange({
-              timeUnit: (e.target.value || undefined) as TimeUnit | undefined,
-              aggregate: binding.aggregate,
-            })
-          }
-        >
-          <option value="">Each date</option>
-          {TIME_UNITS.map((unit) => (
-            <option key={unit} value={unit}>
-              By {unit}
-            </option>
-          ))}
-        </select>
-      )}
-      {spec.aggregate && (
-        <select
-          className="tauler-well-setting"
-          aria-label={`${spec.label}: summarise by`}
-          value={binding.aggregate ?? "sum"}
-          onChange={(e) =>
-            onChange({
-              timeUnit: binding.timeUnit,
-              aggregate:
-                e.target.value === "sum" ? undefined : (e.target.value as keyof typeof AGGREGATES),
-            })
-          }
-        >
-          {Object.entries(AGGREGATES).map(([operation, name]) => (
-            <option key={operation} value={operation}>
-              {name}
-            </option>
-          ))}
-        </select>
-      )}
-    </>
-  );
-}
 
 /** "On click, set variable V from channel C": Power BI-style cross-filtering. */
 function ClickInteraction({
@@ -530,7 +335,7 @@ function ClickInteraction({
         </>
       )}
       {variables.length === 0 ? (
-        <p className="tauler-muted">Clicking can also set a variable: add one in the left panel.</p>
+        <p className="tauler-muted">Clicking can also set a variable: add one in the data panel.</p>
       ) : (
         <>
           <div className="tauler-row">
@@ -580,32 +385,6 @@ function ClickInteraction({
         </>
       )}
     </fieldset>
-  );
-}
-
-function TitleInput({
-  id,
-  value,
-  onCommit,
-}: {
-  id: string;
-  value: string;
-  onCommit: (v: string) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  const [last, setLast] = useState(value);
-  if (value !== last) {
-    setLast(value);
-    setDraft(value);
-  }
-  return (
-    <input
-      id={id}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== value && onCommit(draft)}
-      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-    />
   );
 }
 

@@ -123,7 +123,7 @@ if (edit.changed) edit.cancel(); // Cancel: back to the document as it was (undo
 
 In the editor, new visuals get a title built from their fields, e.g. "Revenue by region". It
 follows the fields as they change until someone types a title of their own. Visuals can be
-clicked in the palette or dragged onto the canvas.
+clicked in the Insert tab or dragged from it onto the canvas.
 
 ### Save on its own
 
@@ -171,8 +171,9 @@ interface: check on your server who may store a document.
 ### Change the ribbon
 
 The ribbon under the toolbar has three tabs: Home formats the selected visual, Insert adds pages
-and visuals, and Design sets the theme. `ribbon={false}` hides it. Pass your own tabs to replace
-it, starting from `defaultRibbonTabs` or from single `ribbonItems`:
+and visuals, each with its picture, and Design sets the theme. A fourth one, Visual, shows while a
+visual is selected and changes its type, title and fields. `ribbon={false}` hides the ribbon. Pass
+your own tabs to replace it, starting from `defaultRibbonTabs` or from single `ribbonItems`:
 
 ```tsx
 import {
@@ -213,5 +214,19 @@ const tabs = [...defaultRibbonTabs, review]; // outside the component
 ```
 
 A group has one or two rows. For anything other than a button, give an item `render(context)`
-instead of `onClick`. `run` takes the same [commands](./documents) as the SDK, so undo and
-validation work as everywhere else.
+instead of `onClick`; `RibbonDropdown` is a large button that opens a panel of yours. A tab with
+`when(context)` shows only while that returns true. `run` takes the same [commands](./documents) as
+the SDK, so undo and validation work as everywhere else.
+
+### Open the side panels
+
+Two buttons on the ribbon, Data and Settings, open panels beside the canvas: one with the sources,
+datasets and variables, the other with every setting of the selected visual or of the report. They
+start closed. `panels` starts with both open and also lists the visuals in the first one:
+
+```tsx
+<DashboardEditor dashboard={dashboard} provider={provider} panels />;
+```
+
+In an editor of up to 900 pixels wide the panels float over the canvas, one at a time, and start
+closed in any case. Without a ribbon both always show.

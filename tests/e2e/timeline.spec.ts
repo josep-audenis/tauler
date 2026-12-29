@@ -11,6 +11,7 @@ test("timeline: leaves most of the width to the dates and keeps its colours in h
     buffer: Buffer.from("contract,starts,ends\nLease,2026-01-01,2026-03-31\nCleaning,2026-02-01,"),
   });
   await expect(page.getByText(/Imported contracts.csv/)).toBeVisible();
+  await page.getByRole("tab", { name: "Insert" }).click();
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
   const widget = page.locator('[data-widget-id="timeline-1"]');
   const bar = widget.locator("tbody .tauler-timeline-bar").first();
@@ -34,6 +35,7 @@ test("timeline: moves through thousands of rows from the keyboard, under its axi
     buffer: Buffer.from(`contract,starts,ends\n${rows.join("\n")}`),
   });
   await expect(page.getByText(/Imported contracts.csv/)).toBeVisible();
+  await page.getByRole("tab", { name: "Insert" }).click();
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
   const grid = page.getByRole("grid");
   const focused = grid.locator("tr:focus th");

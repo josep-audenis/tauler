@@ -1,5 +1,5 @@
+import { VisualIcon } from "@tauler/react/editor";
 import { StudioArt } from "./StudioArt.js";
-import { VisualIcon } from "./VisualIcon.js";
 
 const paths = {
   upload: "M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",
@@ -31,53 +31,6 @@ export function Icon({ name }: { name: keyof typeof paths }) {
   );
 }
 
-const shortNames: Record<string, string> = {
-  "line-chart": "Line",
-  "area-chart": "Area",
-  "bar-chart": "Bar",
-  "combo-chart": "Combo",
-  "scatter-chart": "Scatter",
-  "pie-chart": "Pie",
-  "funnel-chart": "Funnel",
-  "waterfall-chart": "Waterfall",
-  "radar-chart": "Radar",
-  "candlestick-chart": "Candles",
-  kpi: "KPI",
-  text: "Text",
-};
-
-export function visualLabel(type: string, name: string) {
-  return (
-    <>
-      <VisualIcon type={type} />
-      <span>{shortNames[type] ?? name}</span>
-    </>
-  );
-}
-
-export function EditorPanels({
-  panel,
-  setPanel,
-}: {
-  panel: string;
-  setPanel: (panel: string) => void;
-}) {
-  return (
-    <fieldset className="editor-panels" aria-label="Editor panels">
-      {["Visuals", "Canvas", "Settings"].map((name) => (
-        <button
-          key={name}
-          type="button"
-          aria-pressed={name === panel}
-          onClick={() => setPanel(name)}
-        >
-          {name}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
-
 interface StartProps {
   hasData: boolean;
   onImport: () => void;
@@ -95,8 +48,8 @@ export function CanvasStart({ hasData, onImport, onSample, add }: StartProps) {
             Choose a <em>visual.</em>
           </h1>
           <p>
-            Pick a starting point or drag a visual onto the canvas. You can change its fields in the
-            inspector.
+            Pick a starting point, or any other from the Insert tab. The Visual tab changes its type
+            and fields.
           </p>
           {add && (
             <div className="studio-choices">

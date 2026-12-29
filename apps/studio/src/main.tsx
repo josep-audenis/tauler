@@ -13,7 +13,7 @@ import { Demo } from "./DemoPage.js";
 import { demoConnection } from "./demo.js";
 import { files, resolveFile } from "./files.js";
 import { disconnected, type GatewayConnection, GatewayControl, isFileRef } from "./gateway.js";
-import { CanvasStart, EditorPanels, Icon, visualLabel } from "./StudioControls.js";
+import { CanvasStart, Icon } from "./StudioControls.js";
 import { samples } from "./samples.js";
 import "./studio.css";
 
@@ -72,7 +72,6 @@ const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
 function Studio() {
   const [dashboard] = useState(loadInitial);
   const doc = useDashboardDocument(dashboard);
-  const [panel, setPanel] = useState("Canvas");
   const [saveState, setSaveState] = useState("Local workspace");
   const [notice, setNotice] = useState("");
   const [dropping, setDropping] = useState(false);
@@ -293,7 +292,6 @@ function Studio() {
           )
             return;
           const result = dashboard.replace(blankDashboard().document);
-          setPanel("Canvas");
           setNotice(result.ok ? "New dashboard" : "Could not reset");
         }}
       >
@@ -335,21 +333,17 @@ function Studio() {
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping a file is a shortcut; the Import data button does the same from the keyboard.
     <div
       className="studio editor-shell"
-      data-panel={panel}
       onDragEnter={onDragOver}
       onDragOver={onDragOver}
       // Without a related target the drag left the window or was cancelled.
       onDragLeave={(e) => !e.relatedTarget && setDropping(false)}
       onDrop={onDrop}
     >
-      <EditorPanels panel={panel} setPanel={setPanel} />
       <DashboardEditor
         className="studio-editor"
         dashboard={dashboard}
         provider={provider}
         toolbar={toolbar}
-        onDatasetOpen={() => setPanel("Canvas")}
-        renderVisualLabel={visualLabel}
         emptyCanvas={(add) => (
           <CanvasStart
             hasData={Object.keys(doc.datasets).length > 0}

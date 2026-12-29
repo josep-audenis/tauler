@@ -16,10 +16,13 @@ export { DataPreview, PREVIEW_ROWS } from "./DataPreview.js";
 export { Inspector, type InspectorProps } from "./Inspector.js";
 export { PageBar, type PageBarProps } from "./PageBar.js";
 export {
+  type EditorPanel,
   Ribbon,
   type RibbonButton,
   type RibbonContext,
   type RibbonControl,
+  RibbonDropdown,
+  type RibbonDropdownProps,
   type RibbonGroup,
   type RibbonItem,
   type RibbonProps,
@@ -29,3 +32,4 @@ export { defaultRibbonTabs, ribbonItems } from "./ribbonItems.js";
 export { defaultFor, type JsonSchema, SchemaForm, type SchemaFormProps } from "./SchemaForm.js";
 export { encodingTypeOf, suggestEncoding } from "./suggest.js";
 export { parseValue, TransformBuilder } from "./TransformBuilder.js";
+export { VisualIcon } from "./VisualIcon.js";

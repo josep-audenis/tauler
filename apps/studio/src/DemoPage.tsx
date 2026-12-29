@@ -5,7 +5,6 @@ import { useState } from "react";
 import { docs, sections } from "../../../docs/brand/navigation.js";
 import logo from "../../../docs/brand/tauler-lockup.svg";
 import { createDemoDashboard } from "./demo.js";
-import { EditorPanels, visualLabel } from "./StudioControls.js";
 import "./demo.css";
 
 const site = import.meta.env.BASE_URL === "/playground/" ? "" : "https://tauler.josepaudenis.com";
@@ -18,13 +17,11 @@ interface DemoProps {
 export function Demo({ provider, download }: DemoProps) {
   const [dashboard, setDashboard] = useState(createDemoDashboard);
   const [editing, setEditing] = useState(false);
-  const [panel, setPanel] = useState("Canvas");
   const [generation, setGeneration] = useState(0);
 
   function reset() {
     setDashboard(createDemoDashboard());
     setEditing(false);
-    setPanel("Canvas");
     setGeneration((n) => n + 1);
   }
 
@@ -88,14 +85,7 @@ export function Demo({ provider, download }: DemoProps) {
             </svg>
             Reset demo
           </button>
-          <button
-            className="demo-edit"
-            type="button"
-            onClick={() => {
-              setPanel("Canvas");
-              setEditing(!editing);
-            }}
-          >
+          <button className="demo-edit" type="button" onClick={() => setEditing(!editing)}>
             <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true">
               {editing ? (
                 <>
@@ -111,11 +101,8 @@ export function Demo({ provider, download }: DemoProps) {
         </div>
       </div>
       {editing ? (
-        <div className="demo-editor editor-shell" data-panel={panel}>
-          <EditorPanels panel={panel} setPanel={setPanel} />
+        <div className="demo-editor editor-shell">
           <DashboardEditor
-            renderVisualLabel={visualLabel}
-            onDatasetOpen={() => setPanel("Canvas")}
             dashboard={dashboard}
             provider={provider}
             toolbar={

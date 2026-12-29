@@ -1,8 +1,18 @@
 import { mergePatch, styleJsonSchema, themeJsonSchema, type WidgetStyle } from "@tauler/core";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { addPage } from "./PageBar.js";
-import type { RibbonButton, RibbonContext, RibbonControl, RibbonTab } from "./Ribbon.js";
+import {
+  type RibbonButton,
+  type RibbonContext,
+  type RibbonControl,
+  RibbonDropdown,
+  type RibbonTab,
+} from "./Ribbon.js";
 import { Field, type JsonSchema } from "./SchemaForm.js";
+import { ThemeGallery } from "./themes.js";
+import { VisualIcon } from "./VisualIcon.js";
+import { VisualButton, VisualGallery, visualFamilies, visualName } from "./visuals.js";
+import { DatasetSelect, FieldWell, TitleInput } from "./wells.js";
 
 const icon = (d: string) => (
   <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -96,6 +106,45 @@ const themeField = (label: string, ...path: string[]): RibbonControl => ({
   ),
 });
 
+/** The selected visual's title or description. */
+function VisualText({
+  label,
+  name,
+  id,
+  doc,
+  run,
+}: Pick<RibbonContext, "doc" | "run"> & {
+  label: string;
+  name: "title" | "description";
+  id: string;
+}) {
+  const uid = useId();
+  return (
+    <div className="tauler-row tauler-ribbon-text">
+      <label htmlFor={uid}>{label}</label>
+      <TitleInput
+        id={uid}
+        value={doc.widgets[id]?.[name] ?? ""}
+        onCommit={(text) =>
+          run(`Changed ${name}`, {
+            type: "widget.update",
+            payload: { id, changes: { [name]: text === "" ? null : text } },
+          })
+        }
+      />
+    </div>
+  );
+}
+
+const textField = (label: string, name: "title" | "description"): RibbonControl => ({
+  key: `text-${name}`,
+  render: ({ doc, selected, run }) =>
+    // Keyed by visual, as the values above.
+    selected !== null && (
+      <VisualText key={selected} id={selected} label={label} name={name} doc={doc} run={run} />
+    ),
+});
+
 const align = (value: "left" | "center" | "right", d: string): RibbonButton => ({
   key: `align-${value}`,
   label: `Align title ${value}`,
@@ -181,20 +230,114 @@ export const ribbonItems = {
     key: "visuals",
     render: ({ widgets, addVisual, renderVisualLabel }) => (
       <div className="tauler-ribbon-visuals">
-        {[...widgets.values()].map((def) => (
-          <button
-            key={def.type}
-            type="button"
-            aria-label={def.displayName}
-            title={def.description}
-            onClick={() => addVisual(def.type)}
-          >
-            {renderVisualLabel?.(def.type, def.displayName) ?? def.displayName}
-          </button>
-        ))}
+        <div className="tauler-ribbon-strip">
+          {visualFamilies(widgets).map(([name, defs]) => (
+            // biome-ignore lint/a11y/useSemanticElements: a fieldset here would be a second group in the ribbon's own.
+            <div key={name} role="group" aria-label={name} className="tauler-ribbon-family">
+              <div className="tauler-ribbon-row">
+                {defs.map((def) => (
+                  <VisualButton
+                    key={def.type}
+                    def={def}
+                    renderVisualLabel={renderVisualLabel}
+                    onPick={addVisual}
+                    draggable
+                  />
+                ))}
+              </div>
+              <span className="tauler-ribbon-caption" aria-hidden="true">
+                {name}
+              </span>
+            </div>
+          ))}
+        </div>
+        <RibbonDropdown
+          label="All visuals"
+          icon={icon("M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z")}
+        >
+          {(close) => (
+            <VisualGallery
+              widgets={widgets}
+              renderVisualLabel={renderVisualLabel}
+              draggable
+              onPick={(type) => {
+                close();
+                addVisual(type);
+              }}
+            />
+          )}
+        </RibbonDropdown>
       </div>
     ),
   },
+  changeType: {
+    key: "change-type",
+    render: ({ doc, selected, widgets, renderVisualLabel, run }) => {
+      const current = selected === null ? undefined : doc.widgets[selected]?.type;
+      if (current === undefined) return null;
+      const def = widgets.get(current);
+      return (
+        <RibbonDropdown
+          label={def ? visualName(def) : current}
+          icon={<VisualIcon type={current} />}
+        >
+          {(close) => (
+            <VisualGallery
+              widgets={widgets}
+              current={current}
+              renderVisualLabel={renderVisualLabel}
+              onPick={(type) => {
+                close();
+                if (type !== current)
+                  run("Changed visual", {
+                    type: "widget.changeType",
+                    payload: { id: selected, type },
+                  });
+              }}
+            />
+          )}
+        </RibbonDropdown>
+      );
+    },
+  },
+  titleText: textField("Title", "title"),
+  description: textField("Description", "description"),
+  fields: {
+    key: "fields",
+    render: ({ doc, selected, widgets, datasets, run, can }) => {
+      const def = selected === null ? undefined : widgets.get(doc.widgets[selected]?.type ?? "");
+      if (selected === null || !def) return null;
+      const channels = Object.entries(def.channels);
+      if (channels.length === 0 && !def.requiresDataset)
+        return <span className="tauler-muted">This visual shows no data.</span>;
+      return (
+        <div className="tauler-ribbon-fields">
+          <DatasetSelect doc={doc} id={selected} run={run} />
+          {channels.map(([channel, spec]) => (
+            <FieldWell
+              key={channel}
+              doc={doc}
+              id={selected}
+              channel={channel}
+              spec={spec}
+              datasets={datasets}
+              run={run}
+              canEdit={can.editWidgets}
+            />
+          ))}
+        </div>
+      );
+    },
+  },
+  settings: {
+    key: "settings",
+    label: "All settings",
+    icon: icon("M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"),
+    large: true,
+    pressed: ({ panels }) => panels.inspector,
+    onClick: ({ togglePanel }) => togglePanel("inspector"),
+  },
+  themes: { key: "themes", render: (context) => <ThemeGallery {...context} /> },
   newPage: {
     key: "new-page",
     label: "Blank page",
@@ -253,8 +396,8 @@ export const defaultRibbonTabs: readonly RibbonTab[] = [
     key: "design",
     label: "Design",
     groups: [
-      { label: "Theme", enabled: canTheme, rows: [[t.themeMode]] },
-      { label: "Text", enabled: canTheme, rows: [[t.fontFamily], [t.fontSize]] },
+      { label: "Themes", enabled: canTheme, rows: [[t.themes]] },
+      { label: "Text", enabled: canTheme, rows: [[t.fontFamily], [t.fontSize, t.themeMode]] },
       {
         label: "Colors",
         enabled: canTheme,
@@ -264,6 +407,17 @@ export const defaultRibbonTabs: readonly RibbonTab[] = [
         ],
       },
       { label: "Layout", enabled: canTheme, rows: [[t.widgetGap], [t.widgetRadius]] },
+    ],
+  },
+  {
+    key: "visual",
+    label: "Visual",
+    when: hasSelection,
+    groups: [
+      { label: "Type", enabled: canFormat, rows: [[t.changeType]] },
+      { label: "Text", enabled: canFormat, rows: [[t.titleText], [t.description]] },
+      { label: "Fields", enabled: canFormat, rows: [[t.fields]] },
+      { label: "More", rows: [[t.settings]] },
     ],
   },
 ];

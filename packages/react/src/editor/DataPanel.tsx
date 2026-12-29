@@ -5,6 +5,7 @@ import {
   type Dashboard,
   type DashboardDocument,
   friendlyId,
+  generateId,
   RelativeDateSchema,
   type Variable,
   type WidgetRegistry,
@@ -12,8 +13,9 @@ import {
 import type { DatasetProvider, SourceDescription } from "@tauler/data";
 import { type ReactNode, useId, useState } from "react";
 import type { DatasetState } from "../useDatasets.js";
-import { FIELD_MIME, VISUAL_MIME } from "./drag.js";
+import { FIELD_MIME } from "./drag.js";
 import { groupFields, suggestEncoding } from "./suggest.js";
+import { VisualButton } from "./visuals.js";
 
 export interface DataPanelProps {
   doc: DashboardDocument;
@@ -27,6 +29,7 @@ export interface DataPanelProps {
   onActiveDataset: (id: string | null) => void;
   run: (label: string, command: Command | Command[]) => boolean;
   setStatus: (message: string, error?: boolean) => void;
+  /** With `addWidgets`, the panel starts with the visuals to add. */
   can: { addWidgets: boolean; editData: boolean };
   /** Page new visuals go on. */
   page?: string | undefined;
@@ -64,27 +67,30 @@ export function addVisual(
     state?.status === "ready" ? state.frame : undefined,
     dataset ? doc.datasets[dataset]?.fieldInfo : undefined,
   );
-  const before = new Set(Object.keys(dashboard.document.widgets));
-  const ok = ctx.run(`Added ${def.displayName}`, {
+  const id = generateId(type, Object.keys(dashboard.document.widgets));
+  const add: Command = {
     type: "widget.add",
     payload: {
+      id,
       type,
       title: autoTitle({ type, encoding, ...(dataset ? { dataset } : {}) }) ?? def.displayName,
       ...(dataset ? { dataset } : {}),
       ...(Object.keys(encoding).length ? { encoding } : {}),
       ...(type === "text" ? { options: { content: "Text" } } : {}),
       ...(ctx.page ? { page: ctx.page } : {}),
-      ...(position ? { position: placed(position, def.defaultSize, doc.layout.columns) } : {}),
+    },
+  };
+  // Dropped on another visual, it pushes that one down, as moving it there does.
+  const move = ({ x, y }: { x: number; y: number }): Command => ({
+    type: "layout.move",
+    payload: {
+      widgetId: id,
+      x: Math.max(0, Math.min(x, doc.layout.columns - def.defaultSize.w)),
+      y: Math.max(0, y),
+      collision: "push",
     },
   });
-  if (ok)
-    ctx.onSelect(Object.keys(dashboard.document.widgets).find((id) => !before.has(id)) ?? null);
-}
-
-/** A default-size box at a grid cell, kept inside the grid's columns. */
-function placed(at: { x: number; y: number }, size: { w: number; h: number }, columns: number) {
-  const w = Math.min(size.w, columns);
-  return { x: Math.max(0, Math.min(at.x, columns - w)), y: Math.max(0, at.y), w, h: size.h };
+  if (ctx.run(`Added ${def.displayName}`, position ? [add, move(position)] : add)) ctx.onSelect(id);
 }
 
 /** Left panel: visuals to add, then the data model (sources → datasets), like a fields pane. */
@@ -92,26 +98,19 @@ export function DataPanel(props: DataPanelProps) {
   const { doc, datasets, widgets, run, can } = props;
 
   return (
-    <nav className="tauler-sidebar" aria-label="Visuals and data">
+    <nav className="tauler-sidebar" aria-label={can.addWidgets ? "Visuals and data" : "Data"}>
       {can.addWidgets && (
         <section>
           <h3 className="tauler-panel-title">Visuals</h3>
           <div className="tauler-palette">
             {[...widgets.values()].map((def) => (
-              <button
+              <VisualButton
                 key={def.type}
-                type="button"
-                aria-label={def.displayName}
-                title={`${def.description} Click to add, or drag onto the canvas.`}
+                def={def}
+                renderVisualLabel={props.renderVisualLabel}
+                onPick={props.addVisual}
                 draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(VISUAL_MIME, def.type);
-                  e.dataTransfer.effectAllowed = "copy";
-                }}
-                onClick={() => props.addVisual(def.type)}
-              >
-                {props.renderVisualLabel?.(def.type, def.displayName) ?? def.displayName}
-              </button>
+              />
             ))}
           </div>
         </section>
@@ -158,7 +157,7 @@ export function DataPanel(props: DataPanelProps) {
                             title={[
                               label && f.name,
                               hint,
-                              "Drag onto a field well in the inspector",
+                              "Drag onto a field of the selected visual",
                             ]
                               .filter(Boolean)
                               .join("\n")}

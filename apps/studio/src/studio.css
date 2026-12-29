@@ -9,14 +9,10 @@ body,
 }
 .studio {
   --bar-height: 68px;
-  --switch-height: 0px;
   position: relative;
 }
 .studio .studio-editor {
-  grid-template-rows: calc(var(--bar-height) + var(--switch-height)) minmax(0, 1fr) 32px;
-}
-.studio .studio-editor[data-preview] {
-  --switch-height: 0px;
+  grid-template-rows: var(--bar-height) minmax(0, 1fr) 32px;
 }
 .studio .tauler-toolbar {
   height: var(--bar-height);
@@ -359,15 +355,6 @@ body,
   }
 }
 @media (max-width: 64rem) {
-  .studio {
-    --switch-height: 46px;
-  }
-  .studio .editor-panels {
-    position: absolute;
-    inset: var(--bar-height) 0 auto;
-    height: var(--switch-height);
-    z-index: 1;
-  }
   .studio .tauler-toolbar .studio-import span {
     display: none;
   }

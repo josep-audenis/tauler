@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 
-/** Tiny chart glyphs for Studio's palette. They inherit editor colours, including the active accent. */
+/**
+ * What a visual type looks like, in small. Drawn in the report's first two data colours, which the
+ * editor sets as `--te-visual` and `--te-visual-2`; unknown types get a generic chart.
+ */
 export function VisualIcon({ type }: { type: string }) {
   const common = {
     fill: "none",
@@ -9,7 +12,8 @@ export function VisualIcon({ type }: { type: string }) {
     strokeLinejoin: "round" as const,
     strokeWidth: 1.35,
   };
-  const accent = "var(--te-accent)";
+  const accent = "var(--te-visual, currentColor)";
+  const second = "var(--te-visual-2, currentColor)";
   let drawing: ReactNode;
 
   switch (type) {
@@ -38,7 +42,7 @@ export function VisualIcon({ type }: { type: string }) {
       drawing = (
         <>
           <path {...common} d="M3 19h24" />
-          <path d="M6 18v-5h4v5Zm7 0V8h4v10Zm7 0v-7h4v7Z" fill="currentColor" opacity={0.24} />
+          <path d="M6 18v-5h4v5Zm7 0V8h4v10Zm7 0v-7h4v7Z" fill={second} opacity={0.75} />
           <path {...common} d="M5 12l5-3 5 3 4-6 5 3" stroke={accent} strokeWidth={1.7} />
         </>
       );
@@ -59,7 +63,7 @@ export function VisualIcon({ type }: { type: string }) {
     case "pie-chart":
       drawing = (
         <>
-          <path d="M15 4a10 10 0 1 1-9.5 13.1L15 14Z" fill="currentColor" opacity={0.16} />
+          <path d="M15 4a10 10 0 1 1-9.5 13.1L15 14Z" fill={second} opacity={0.75} />
           <path d="M15 4v10h10A10 10 0 0 0 15 4" fill={accent} />
           <path {...common} d="M15 4a10 10 0 1 1-9.5 13.1L15 14V4Z" />
         </>
@@ -87,7 +91,7 @@ export function VisualIcon({ type }: { type: string }) {
         <>
           <path d="M3 4h24l-4 5H7Z" fill={accent} />
           <path d="M8 10.5h14L19.5 15h-9Z" fill={accent} opacity={0.55} />
-          <path d="M11 16.5h8L17.5 20h-5Z" fill="currentColor" opacity={0.3} />
+          <path d="M11 16.5h8L17.5 20h-5Z" fill={second} opacity={0.75} />
         </>
       );
       break;
@@ -97,7 +101,7 @@ export function VisualIcon({ type }: { type: string }) {
           <path {...common} d="M3 20h24" />
           <path {...common} d="M5 19V6h4v13" stroke={accent} strokeWidth={1.6} />
           <path d="M11 5h4v6h-4Zm6 6h4v4h-4Z" fill={accent} />
-          <path d="M23 15h4v4h-4Z" fill="currentColor" opacity={0.35} />
+          <path d="M23 15h4v4h-4Z" fill={second} opacity={0.75} />
         </>
       );
       break;
@@ -106,7 +110,7 @@ export function VisualIcon({ type }: { type: string }) {
         <>
           <path d="M4 4h12v16H4Z" fill={accent} />
           <path d="M17.5 4H26v9h-8.5Z" fill={accent} opacity={0.5} />
-          <path d="M17.5 14.5H26V20h-8.5Z" fill="currentColor" opacity={0.28} />
+          <path d="M17.5 14.5H26V20h-8.5Z" fill={second} opacity={0.75} />
         </>
       );
       break;
@@ -133,7 +137,7 @@ export function VisualIcon({ type }: { type: string }) {
         <>
           <path d="M4 4h6v7H4Zm14 0h6v7h-6ZM11 13h6v7h-6Z" fill={accent} opacity={0.35} />
           <path d="M11 4h6v7h-6Zm7 9h6v7h-6Z" fill={accent} />
-          <path d="M4 13h6v7H4Z" fill="currentColor" opacity={0.2} />
+          <path d="M4 13h6v7H4Z" fill={second} opacity={0.75} />
         </>
       );
       break;
@@ -160,7 +164,7 @@ export function VisualIcon({ type }: { type: string }) {
         <>
           <path {...common} d="M20 3v18" />
           <path d="M4 5h12v3.5H4Zm5 6h15v3.5H9Z" fill={accent} />
-          <path d="M6 17h10v3.5H6Z" fill="currentColor" opacity={0.28} />
+          <path d="M6 17h10v3.5H6Z" fill={second} opacity={0.75} />
         </>
       );
       break;
@@ -223,7 +227,7 @@ export function VisualIcon({ type }: { type: string }) {
             fill={accent}
             opacity={0.36}
           />
-          <path d="M12 15h6v4h-6Z" fill="currentColor" opacity={0.23} />
+          <path d="M12 15h6v4h-6Z" fill={second} opacity={0.75} />
         </>
       );
       break;
@@ -255,7 +259,7 @@ export function VisualIcon({ type }: { type: string }) {
   }
 
   return (
-    <svg aria-hidden="true" width="30" height="24" viewBox="0 0 30 24">
+    <svg className="tauler-visual-icon" aria-hidden="true" viewBox="0 0 30 24">
       {drawing}
     </svg>
   );
