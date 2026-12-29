@@ -16,9 +16,11 @@ import { changedEntries } from "./changed.js";
 import { checkDashboard } from "./check.js";
 import { inspectDashboard } from "./inspect.js";
 import { instructions } from "./instructions.js";
+import { type Picture, type PictureRequest, viewDashboard } from "./picture.js";
 import { type AgentPolicy, permits } from "./policy.js";
 import { MAX_PREVIEW_ROWS, previewDataset } from "./preview.js";
 import { optionsShape, shape, sharedShapes } from "./shape.js";
+import { readDashboard } from "./values.js";
 
 export type AuditEntry = Record<string, unknown>;
 /** Who is calling, added to audit entries (e.g. a transport and a client address). */
@@ -28,6 +30,8 @@ export type CallContext = Record<string, string | undefined>;
 export interface ToolAnswer {
   ok: boolean;
   value: unknown;
+  /** Shown to the model next to the value: base64 and its MIME type. */
+  image?: { data: string; mimeType: string };
 }
 
 export interface AgentTool {
@@ -60,6 +64,11 @@ export interface AgentSessionOptions {
   provider?: Required<DatasetProvider> | undefined;
   /** The connections a new source may name; without it `list_connections` is not offered. */
   connections?: ((options: { signal: AbortSignal }) => Promise<ConnectionList>) | undefined;
+  /**
+   * Draws a page or a widget, for `view_dashboard`: `createPictures` of `@tauler/picture`, say.
+   * Without it, or without a provider, that tool is not offered.
+   */
+  picture?: ((request: PictureRequest) => Promise<Picture>) | undefined;
   /** Receives one entry per change attempt, refusal and dry run. */
   audit?: (entry: AuditEntry) => void;
   /**
@@ -488,6 +497,49 @@ Example: {"commands":[{"type":"widget.add","payload":{"id":"by_region","type":"b
         answer(await checkDashboard(provider, dashboard, variables ? { variables } : {})),
       "preview_dataset",
     );
+    tool(
+      {
+        name: "read_dashboard",
+        title: "Read the numbers shown",
+        description: `The numbers each visual of a page shows (the first page unless you name one), as rows: a KPI's value, every bar, slice or cell, with the totals a visual adds. Not rounded as on screen; null where nothing is drawn. First rows of each (limit: default 20, max ${MAX_PREVIEW_ROWS}); rowCount tells how many there are. Pass widget for one visual, variables to read it as a slicer would filter it.`,
+        annotations: DATA,
+        input: {
+          page: z.string().min(1).optional(),
+          widget: z.string().min(1).optional(),
+          variables: z.record(z.string(), z.json()).optional(),
+          limit: z.int().min(1).max(MAX_PREVIEW_ROWS).optional(),
+        },
+      },
+      async (args) => {
+        const result = await readDashboard(provider, dashboard, args);
+        return result.ok ? answer(result.value) : failure(result.errors);
+      },
+      "preview_dataset",
+    );
+    const draw = options.picture;
+    if (draw)
+      tool(
+        {
+          name: "view_dashboard",
+          title: "See the dashboard",
+          description:
+            "A picture of a page (the first unless you name one) as a viewer sees it, 1200 pixels wide, or of one widget at the size it has there. Shows what data checks cannot: text that is cut off or overlaps, legends that crowd a chart, visuals too small to read. Pass variables to see it filtered.",
+          annotations: DATA,
+          input: {
+            page: z.string().min(1).optional(),
+            widget: z.string().min(1).optional(),
+            variables: z.record(z.string(), z.json()).optional(),
+            theme: z.enum(["light", "dark"]).optional(),
+          },
+        },
+        async (args) => {
+          const result = await viewDashboard(provider, draw, dashboard.document, args);
+          if (!result.ok) return failure(result.errors);
+          const { data, mimeType, ...size } = result.picture;
+          return { ...answer(size), image: { data, mimeType } };
+        },
+        "preview_dataset",
+      );
   }
 
   const offered = new Set(tools.map((t) => t.name));
@@ -503,6 +555,8 @@ Example: {"commands":[{"type":"widget.add","payload":{"id":"by_region","type":"b
       describe: offered.has("describe_source"),
       connections: offered.has("list_connections"),
       check: offered.has("check_dashboard"),
+      read: offered.has("read_dashboard"),
+      view: offered.has("view_dashboard"),
     }),
     read: (fn) =>
       enqueue(async () => {
@@ -539,6 +593,8 @@ function authoringPrompts(can: {
   describe: boolean;
   connections: boolean;
   check: boolean;
+  read: boolean;
+  view: boolean;
 }): AgentPrompt[] {
   const steps = (lines: (string | false)[]) =>
     lines
@@ -570,6 +626,8 @@ function authoringPrompts(can: {
             can.check
               ? "Finish with check_dashboard and fix the problems it reports."
               : can.inspect && "Finish with inspect_document and resolve its warnings.",
+            can.view &&
+              "Look at each page with view_dashboard. Fix text that is cut off or overlaps and visuals too small to read, and look again.",
           ],
         )}\n\nNever put credentials, hosts or connection strings in the document: sources name a connectionRef that the gateway resolves.`,
     });
@@ -585,8 +643,12 @@ function authoringPrompts(can: {
           "Check that every dataset is used, every widget has the data its encoding needs, and no widget is too small to read.",
           can.check &&
             "Call check_dashboard: failing queries, missing fields and empty results come first.",
-          can.preview &&
-            "Call preview_dataset for the datasets widgets use; flag values that look wrong.",
+          can.read
+            ? "Call read_dashboard for each page; flag numbers that look wrong."
+            : can.preview &&
+              "Call preview_dataset for the datasets widgets use; flag values that look wrong.",
+          can.view &&
+            "Look at each page with view_dashboard; flag text that is cut off or overlaps and visuals too small to read.",
           "Check titles, number formats and colours for clarity and consistency.",
           can.dryRun
             ? "For each problem, propose the commands that fix it and validate them with execute and dryRun: true. Do not apply them unless asked."

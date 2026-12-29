@@ -1,5 +1,6 @@
 export { checkDashboard, type DashboardCheck } from "./check.js";
 export { inspectDashboard } from "./inspect.js";
+export { type Picture, type PictureRequest, viewDashboard } from "./picture.js";
 export {
   type AgentPolicy,
   AgentPolicySchema,
@@ -25,3 +26,4 @@ export {
   openAgentSession,
   type ToolAnswer,
 } from "./session.js";
+export { type DashboardValues, readDashboard, type WidgetValues } from "./values.js";

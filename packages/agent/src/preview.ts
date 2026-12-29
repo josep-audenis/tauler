@@ -1,5 +1,6 @@
-import { type DashboardDocument, issue, type TaulerIssue } from "@tauler/core";
+import type { DashboardDocument, TaulerIssue } from "@tauler/core";
 import type { DatasetProvider } from "@tauler/data";
+import { runDataset } from "./run.js";
 
 export const MAX_PREVIEW_ROWS = 1000;
 
@@ -30,15 +31,10 @@ export async function previewDataset(
 ): Promise<Preview> {
   const limit = Math.min(Math.max(1, options.limit ?? 50), MAX_PREVIEW_ROWS);
   const signal = AbortSignal.timeout(options.timeoutMs ?? 30_000);
-  const result = await provider
-    .runDataset(doc, datasetId, {
-      signal,
-      ...(options.variables ? { variables: options.variables } : {}),
-    })
-    .catch((e: unknown) => ({
-      ok: false as const,
-      errors: [issue("PROVIDER_ERROR", e instanceof Error ? e.message : String(e), "")],
-    }));
+  const result = await runDataset(provider, doc, datasetId, {
+    signal,
+    ...(options.variables ? { variables: options.variables } : {}),
+  });
   if (!result.ok) return result;
   const { frame } = result;
   const rows = Array.from({ length: Math.min(limit, frame.rowCount) }, (_, i) =>

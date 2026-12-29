@@ -15,6 +15,8 @@ export const TOOL_NAMES = [
   "describe_source",
   "preview_dataset",
   "check_dashboard",
+  "read_dashboard",
+  "view_dashboard",
 ] as const;
 
 const Rule = z.strictObject({

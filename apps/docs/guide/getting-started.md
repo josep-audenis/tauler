@@ -53,6 +53,7 @@ Tauler is in early development. APIs may change between minor versions.
 | `@tauler/gateway`                     | HTTP server that runs datasets so credentials never reach browsers.                    |
 | `@tauler/agent`                       | Agent tools over a dashboard, with policies and audit entries. No DOM, no Node APIs.   |
 | `@tauler/mcp`                         | MCP server (`tauler-mcp`) over stdio or HTTP. No third-party runtime dependencies.     |
+| `@tauler/picture`                     | Pictures of a dashboard for agents, drawn by an installed Chrome, Edge or Chromium.    |
 | `@tauler/cli`                         | The `tauler` command line.                                                             |
 
 ## Change a dashboard from code

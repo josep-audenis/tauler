@@ -1,12 +1,10 @@
 import {
+  currentVariables,
   type Dashboard,
   type DashboardDocument,
-  isUnset,
   type JsonValue,
   pageOf,
-  type VariableValues,
-  variableDefault,
-  variableValueProblem,
+  widgetDataKey,
 } from "@tauler/core";
 import type { DatasetProvider } from "@tauler/data";
 import {
@@ -19,7 +17,7 @@ import {
 } from "react";
 import { type ResolvedTheme, resolveTheme, themeVariables } from "./format.js";
 import { builtinRenderers, type WidgetRenderers } from "./renderers.js";
-import { useDatasets, widgetDataKey } from "./useDatasets.js";
+import { useDatasets } from "./useDatasets.js";
 import { WidgetFrame } from "./widgetFrame.js";
 
 export interface DashboardViewerProps {
@@ -41,24 +39,6 @@ export interface DashboardViewerProps {
   defaultVariables?: Record<string, JsonValue>;
   /** Called with all runtime values whenever a slicer or click changes one. */
   onVariablesChange?: (values: Record<string, JsonValue>) => void;
-}
-
-/**
- * Current value of every variable: valid runtime values over document defaults. Unset
- * multi-value variables become [] so widgets can tell them apart. Invalid runtime values (from a
- * URL, say) are ignored rather than breaking the report.
- */
-export function currentVariables(
-  doc: DashboardDocument,
-  runtime: Record<string, JsonValue> = {},
-): VariableValues {
-  const values: VariableValues = {};
-  for (const [id, def] of Object.entries(doc.variables ?? {})) {
-    const own = runtime[id];
-    const value = own !== undefined && !variableValueProblem(def, own) ? own : variableDefault(def);
-    values[id] = def.multiple && isUnset(value) ? [] : value;
-  }
-  return values;
 }
 
 /** Controlled-or-uncontrolled state, the usual React pattern. */

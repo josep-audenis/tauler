@@ -26,6 +26,8 @@ jobs:
       # Integration tests for the PostgreSQL/MongoDB adapters and the gateway run only when set.
       TAULER_PG_URL: postgres://tauler:tauler@localhost:5432/tauler
       TAULER_MONGO_URL: mongodb://localhost:27017
+      # Pictures are drawn by the runner's own Chrome.
+      TAULER_BROWSER: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

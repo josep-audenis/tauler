@@ -195,6 +195,15 @@ From the feedback of a product that embeds Tauler (issue 68).
   documentation whose example is tested.
 - Left out: fiscal years, periods in a KPI or a table, and picking several periods with clicks.
 
+### Phase 25: agents that see
+
+- **`read_dashboard`:** the numbers each visual shows, grouped, combined and filtered as people see them.
+- **`view_dashboard`:** a picture of a page or of one visual, filtered and in either theme, for agents of the
+  MCP server (`--browser`) and of your own assistant (`picture`).
+- **`@tauler/picture`:** draws it with an installed Chrome, Edge or Chromium that has no network
+  ([ADR-0015](docs/adr/0015-dashboard-picture.md)).
+- Left out: images or PDF for people, and comparing pictures.
+
 ### Phase 24: an editor with more canvas
 
 - **Ribbon:** every visual with its picture, grouped by what it is for; a Visual tab with the type, title and
@@ -366,8 +375,7 @@ Report features left for later:
 
 ## Later phases (summary)
 
-- **Agent interfaces, later:** a picture of the dashboard for agents
-  ([proposed design](docs/adr/0015-dashboard-picture.md)), OAuth and per-client identities and policies for MCP over HTTP,
+- **Agent interfaces, later:** OAuth and per-client identities and policies for MCP over HTTP,
   SSE streaming and change notifications, audit log rotation, MCP for several documents per
   server.
 

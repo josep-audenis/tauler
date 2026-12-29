@@ -15,10 +15,13 @@ const session = openAgentSession(dashboard, {
   policy: { commands: { allow: ["widget.*", "layout.*"] } },
   save: async (doc) => store(doc),
   audit: (entry) => log(entry),
+  provider, // data tools, with a DatasetProvider
+  picture: await createPictures({ browser }), // view_dashboard, with @tauler/picture
 });
 const system = session.instructions; // how to work with the tools, for the system prompt
 for (const tool of session.tools) register(tool.name, tool.description, tool.inputSchema);
 const answer = await session.tools.find((t) => t.name === "inspect_document")!.call({});
+// answer.value is JSON for the model; a picture comes in answer.image, as base64
 ```
 
 See the [repository](https://github.com/josep-audenis/tauler) and

@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   bindVariables,
   createDashboard,
+  currentVariables,
+  datasetRuns,
   datasetVariables,
   pageOf,
   resolveVariables,
   scaleColor,
   variableRefs,
+  widgetDataKey,
 } from "./index.js";
 
 /** Errors of a command result ([] on success), for readable assertions. */
@@ -101,6 +104,61 @@ describe("variables", () => {
       payload: { id: "year", changes: { default: "x" } },
     });
     expect(!badDefault.ok && badDefault.errors[0]?.code).toBe("INVALID_VARIABLE_VALUE");
+  });
+});
+
+describe("dataset runs", () => {
+  it("runs a dataset once for its widgets, and again for a slicer it filters itself", () => {
+    const dash = report();
+    const add = (id: string, more: object) => ({
+      type: "widget.add" as const,
+      payload: { id, type: "table", ...more },
+    });
+    expect(
+      errorsOf(
+        dash.transaction([
+          { type: "page.add", payload: { id: "one", title: "One" } },
+          { type: "page.add", payload: { id: "two", title: "Two" } },
+          { type: "dataset.add", payload: { id: "other", source: "db", query: {} } },
+          { type: "dataset.add", payload: { id: "unused", source: "db", query: {} } },
+          add("again", { dataset: "sales" }),
+          add("second", { dataset: "other", page: "two" }),
+          {
+            type: "widget.update",
+            payload: {
+              id: "pick",
+              changes: { dataset: "sales", encoding: { field: { field: "region" } } },
+            },
+          },
+        ]),
+      ),
+    ).toEqual([]);
+    const doc = dash.document;
+    const sales = { key: "sales", dataset: "sales", unset: {} };
+    const slicer = { key: '["sales",["region"]]', dataset: "sales", unset: { region: null } };
+    const other = { key: "other", dataset: "other", unset: {} };
+    expect(datasetRuns(doc, { page: "one" })).toEqual([slicer, sales]);
+    expect(datasetRuns(doc, { page: "two" })).toEqual([other]);
+    expect(datasetRuns(doc)).toEqual([slicer, other, sales]);
+    expect(datasetRuns(doc, { all: true }).map((r) => r.key)).toEqual([
+      slicer.key,
+      "other",
+      "sales",
+      "unused",
+    ]);
+    const keyOf = (id: string) => widgetDataKey(doc, doc.widgets[id] ?? { type: "none" });
+    expect([keyOf("kpi"), keyOf("pick"), keyOf("nothing")]).toEqual([
+      "sales",
+      slicer.key,
+      undefined,
+    ]);
+  });
+
+  it("gives the values a viewer uses, the same when they are given back", () => {
+    const doc = report().document;
+    const values = currentVariables(doc, { region: "not-a-list", gone: 1 });
+    expect(values).toEqual({ region: [], year: 2026 });
+    expect(currentVariables(doc, { ...values, year: null })).toEqual({ region: [], year: null });
   });
 });
 

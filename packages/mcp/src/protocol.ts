@@ -111,7 +111,10 @@ export function createMcpHandler(session: AgentSession, info: ServerInfo) {
         throw new ProtocolError(ERRORS.invalidParams, `Unknown tool: ${String(params.name)}`);
       const answer = await tool.call(params.arguments ?? {}, context);
       return {
-        content: [{ type: "text", text: JSON.stringify(answer.value) }],
+        content: [
+          { type: "text", text: JSON.stringify(answer.value) },
+          ...(answer.image ? [{ type: "image", ...answer.image }] : []),
+        ],
         ...(answer.ok ? {} : { isError: true }),
       };
     },

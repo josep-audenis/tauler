@@ -8,7 +8,13 @@ import {
   scaleColor,
   type Widget,
 } from "@tauler/core";
-import { aggregateValues, applyTransforms, type DataFrame, type LogicalType } from "@tauler/data";
+import {
+  aggregateValues,
+  boxes,
+  type DataFrame,
+  histogramRanges,
+  type LogicalType,
+} from "@tauler/data";
 import { dateFormatter, readDate } from "./dates.js";
 import {
   formatNumber,
@@ -420,40 +426,6 @@ interface HistogramOptions {
   yAxis?: Axis;
   dataLabels?: CartesianOptions["dataLabels"];
   tooltip?: boolean;
-}
-
-/**
- * Ranges of a histogram from the `bin` transform, and the number of rows that are in none.
- * Throws a BinWidthError when the width of the ranges is too small for the values.
- */
-export function histogramRanges(widget: Widget, frame: DataFrame) {
-  const { bins, width, aggregate } = (widget.options ?? {}) as HistogramOptions;
-  const field = widget.encoding?.value?.field ?? "";
-  const measure = widget.encoding?.measure?.field;
-  const { columns, rowCount } = applyTransforms(frame, [
-    {
-      type: "bin",
-      field,
-      ...(bins ? { bins } : {}),
-      ...(width ? { width } : {}),
-      measures: [
-        { operation: "count", as: "rows" },
-        measure
-          ? { field: measure, operation: aggregate ?? "sum", as: "value" }
-          : { operation: "count", as: "value" },
-      ],
-    },
-  ]);
-  const ranges: { from: number; to: number; value: unknown }[] = [];
-  let outside = 0;
-  for (let i = 0; i < rowCount; i++) {
-    const from = columns[`${field}_from`]?.[i];
-    const to = columns[`${field}_to`]?.[i];
-    if (typeof from === "number" && typeof to === "number")
-      ranges.push({ from, to, value: columns.value?.[i] });
-    else outside = columns.rows?.[i] as number;
-  }
-  return { ranges, outside };
 }
 
 /** Decimals it takes to write a number in full, up to the 20 that every browser can show. */
@@ -1087,63 +1059,6 @@ export function waterfallOption(
   };
 }
 
-interface Box {
-  name: string;
-  /** Undefined when no row of the category has a number. */
-  spread?: {
-    count: number;
-    /** Ends of the whiskers and the quartiles between them: low, Q1, median, Q3, high. */
-    ends: [number, number, number, number, number];
-    /** Lowest first. */
-    outliers: number[];
-  };
-}
-
-/**
- * Spread of `value` per category. Quartiles interpolate between the two nearest values, as
- * percentile_cont in SQL and QUARTILE.INC in spreadsheets do. Whiskers reach the furthest values
- * within 1.5 times the height of the box from it (Tukey); values beyond them are outliers.
- */
-function boxes(widget: Widget, frame: DataFrame, labels: ValueLabels): Box[] {
-  const values = frame.columns[widget.encoding?.value?.field ?? ""] ?? [];
-  const groups = new Map<string, number[]>();
-  (frame.columns[widget.encoding?.category?.field ?? ""] ?? []).forEach((category, i) => {
-    const name = valueText(category, labels);
-    const group = groups.get(name) ?? [];
-    groups.set(name, group);
-    const v = values[i];
-    if (isNumber(v)) group.push(v);
-  });
-  return [...groups].slice(0, MAX_DRAWN).map(([name, group]) => {
-    if (group.length === 0) return { name };
-    const sorted = group.sort((a, b) => a - b);
-    const at = (i: number) => sorted[i] as number;
-    const quantile = (share: number) => {
-      const position = (sorted.length - 1) * share;
-      const below = Math.floor(position);
-      const low = at(below);
-      return low + (at(Math.ceil(position)) - low) * (position - below);
-    };
-    const [q1, median, q3] = [quantile(0.25), quantile(0.5), quantile(0.75)];
-    const reach = 1.5 * (q3 - q1);
-    // In decimals, a value exactly at the limit can come out just beyond it.
-    const slack = 1e-13 * Math.max(Math.abs(q1), Math.abs(q3));
-    const isInside = (v: number) => v >= q1 - reach - slack && v <= q3 + reach + slack;
-    const inside = sorted.filter(isInside);
-    // With few values the furthest one inside may be within the box: the whisker then has no length.
-    const low = Math.min(inside[0] ?? q1, q1);
-    const high = Math.max(inside.at(-1) ?? q3, q3);
-    return {
-      name,
-      spread: {
-        count: sorted.length,
-        ends: [low, q1, median, q3, high],
-        outliers: sorted.filter((v) => !isInside(v)),
-      },
-    };
-  });
-}
-
 /** Heights at which the dots of one box are told apart: closer ones cover each other anyway. */
 const OUTLIER_STEPS = 200;
 
@@ -1162,7 +1077,7 @@ export function boxPlotOption(
   selection?: ChartSelection,
 ): Record<string, unknown> {
   const options = (widget.options ?? {}) as BoxPlotOptions;
-  const all = boxes(widget, frame, theme.labels);
+  const all = boxes(widget, frame, (v) => valueText(v, theme.labels)).slice(0, MAX_DRAWN);
   const color = options.color ?? theme.palette[0] ?? "#bf452a";
   const fill = scaleColor(0.15, { min: theme.surface, max: color }, { min: 0, max: 1 }) ?? color;
   const format = (v: number) => formatNumber(v, options.yAxis?.format);
@@ -1179,7 +1094,7 @@ export function boxPlotOption(
   const [bottom = min, top = max] = [options.yAxis?.min ?? min, options.yAxis?.max ?? max].sort(
     (a, b) => a - b,
   );
-  const items = all.map(({ name, spread }) => ({
+  const items = all.map(({ category: name, spread }) => ({
     name,
     spread,
     channels: { category: name },
@@ -1196,7 +1111,7 @@ export function boxPlotOption(
         typeof v === "number" && !Number.isNaN(v) ? format(v) : typeof v === "string" ? v : "",
     },
     xAxis: axisOption(
-      { type: "category", data: all.map((b) => b.name) },
+      { type: "category", data: all.map((b) => b.category) },
       options.xAxis,
       false,
       theme,

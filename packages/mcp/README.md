@@ -16,6 +16,9 @@ Data access: `--data <folder>` (its CSV and JSON files; needs nothing else), `--
 `--config gateway.json` to run one in this process, which needs `@tauler/gateway` (and
 `@tauler/postgres` / `@tauler/mongodb` for databases) installed next to it.
 
+`--browser <path>` lets the agent see the dashboard: a Chrome, Edge or Chromium on the machine draws it.
+Needs [`@tauler/picture`](../picture/README.md) installed next to it.
+
 See the [agents guide](https://tauler.josepaudenis.com/guide/agents),
 [ADR-0012](https://github.com/josep-audenis/tauler/blob/main/docs/adr/0012-agent-interfaces.md) and
 [ADR-0013](https://github.com/josep-audenis/tauler/blob/main/docs/adr/0013-agent-and-mcp-packages.md).

@@ -9,6 +9,7 @@ import {
   type WidgetDefinition,
 } from "@tauler/core";
 import type { DataFrame, DatasetProvider, Field } from "@tauler/data";
+import { runDataset } from "./run.js";
 
 export interface DashboardCheck {
   /** True when nothing would keep a widget from showing its data. */
@@ -37,15 +38,10 @@ export async function checkDashboard(
   const results = new Map(
     await Promise.all(
       Object.keys(doc.datasets).map(async (id) => {
-        const result = await provider
-          .runDataset(doc, id, {
-            signal,
-            ...(options.variables ? { variables: options.variables } : {}),
-          })
-          .catch((e: unknown) => ({
-            ok: false as const,
-            errors: [issue("PROVIDER_ERROR", e instanceof Error ? e.message : String(e), "")],
-          }));
+        const result = await runDataset(provider, doc, id, {
+          signal,
+          ...(options.variables ? { variables: options.variables } : {}),
+        });
         // One limit for every dataset, where a viewer runs a page at a time: not the query's fault.
         if (!result.ok && signal.aborted)
           result.errors = [

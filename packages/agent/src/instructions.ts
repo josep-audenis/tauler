@@ -17,6 +17,10 @@ export function instructions(offered: ReadonlySet<string>, readOnly: boolean): s
         : "execute, with related commands together and ids you choose. An error means nothing changed: fix it and resend. The answer lists what changed: do not read again to check."),
     can("check_dashboard") &&
       "check_dashboard when done: it runs the data as a viewer would. Fix what it reports.",
+    can("read_dashboard") &&
+      "read_dashboard for the numbers each visual shows: to check them, or to answer a question.",
+    can("view_dashboard") &&
+      "view_dashboard for each page you changed: fix text that is cut off or overlaps, and visuals too small to read.",
   ].filter((step) => step !== false);
   return `These tools work on one Tauler dashboard: sources (named connections) feed datasets (a query plus transforms), which feed widgets (a type, with fields bound to its channels) on a grid, on pages if there are several. Changes are validated commands: atomic, saved at once, undoable.
 

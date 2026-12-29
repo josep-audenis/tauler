@@ -14,7 +14,7 @@ developer gets. This file describes what exists; planned parts are marked _(plan
         │   @tauler/data (adapters, engine, HTTP client) ◀──────┘
         │      │
         └── @tauler/core ── zod      @tauler/cli ── @tauler/mcp ── @tauler/agent
-                                                       ┆ (optional) gateway
+                                                       ┆ (optional) gateway, @tauler/picture
 ```
 
 | Package                               | Depends on                                                                             | Must not depend on                                  |
@@ -25,7 +25,8 @@ developer gets. This file describes what exists; planned parts are marked _(plan
 | `@tauler/postgres`, `@tauler/mongodb` | core + data (peers), the driver, `zod`                                                 | DOM, React                                          |
 | `@tauler/gateway`                     | core, data, `fastify`, `zod`; postgres and mongodb as optional peers, loaded on demand | DOM, React; never imported by browser code          |
 | `@tauler/agent`                       | core + data (peers), `zod`                                                             | DOM, Node APIs; own mutation or query logic         |
-| `@tauler/mcp`                         | agent, core, data; gateway as optional peer (`--config`)                               | DOM, React; the MCP SDK at runtime                  |
+| `@tauler/mcp`                         | agent, core, data; gateway (`--config`) and picture (`--browser`) as optional peers    | DOM, React; the MCP SDK at runtime                  |
+| `@tauler/picture`                     | agent (peer, types only); holds the viewer built into one page                         | Third-party packages at runtime                     |
 | `@tauler/cli`                         | agent, mcp, core, data                                                                 | DOM, React; own mutation or query logic             |
 
 No circular dependencies. Packages import each other by name; the `@tauler/source` export
@@ -262,12 +263,21 @@ not refetch; superseded runs are aborted and their late results ignored.
 | CLI (`@tauler/cli`, `tauler`)                            | Implemented |
 | Agent tools (`@tauler/agent`)                            | Implemented |
 | MCP server (`@tauler/mcp`, `tauler-mcp`, stdio and HTTP) | Implemented |
+| Pictures for agents (`@tauler/picture`)                  | Implemented |
 
 All interfaces wrap the same `Dashboard` engine and data engine. None may implement its own
 mutation logic. The CLI and MCP server reach databases and APIs only through a gateway (remote, or
 started in-process from its config), so they inherit its guarantees ([ADR-0010](docs/adr/0010-cli-and-mcp.md),
 [ADR-0013](docs/adr/0013-agent-and-mcp-packages.md)). The MCP server also reads the CSV and JSON
 files of one folder when started with `--data` ([ADR-0014](docs/adr/0014-agent-parity.md)).
+
+Agents read the numbers of a visual through `visualValues` in `@tauler/data`. KPIs, histograms, box plots and the
+grouping of rows use one function for both; for the rest, `packages/react/src/values.test.tsx` holds it to what each
+renderer draws, so a new visual, or a change to how one adds up, belongs in both.
+
+A picture shows what the viewer shows: `@tauler/agent` reads the data of the page's `datasetRuns`, the same
+function the viewer's `useDatasets` uses, and `@tauler/picture` hands document and data to the viewer in
+an installed browser that has no network ([ADR-0015](docs/adr/0015-dashboard-picture.md)).
 
 ## Security boundaries
 

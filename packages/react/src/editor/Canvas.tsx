@@ -7,6 +7,7 @@ import {
   pageOf,
   type VariableValues,
   type WidgetRegistry,
+  widgetDataKey,
 } from "@tauler/core";
 import {
   type KeyboardEvent,
@@ -19,7 +20,7 @@ import {
 import { dashboardRootProps } from "../DashboardViewer.js";
 import type { ResolvedTheme } from "../format.js";
 import type { WidgetRenderers } from "../renderers.js";
-import { type DatasetState, widgetDataKey } from "../useDatasets.js";
+import type { DatasetState } from "../useDatasets.js";
 import { WidgetFrame } from "../widgetFrame.js";
 import { VISUAL_MIME } from "./drag.js";
 

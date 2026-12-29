@@ -27,6 +27,9 @@ structural changes and [ROADMAP.md](ROADMAP.md) for what is next.
   never its own mutation or query logic.
 - `packages/mcp`: Node only. The MCP protocol is written here (no MCP SDK at runtime; the SDK's
   client is the test). Transports and the file host only; tools come from `@tauler/agent`.
+- `packages/picture`: Node only, no dependency at runtime. `page/` is the viewer, built into
+  `dist/page.html`: it may load nothing. Never turn off the browser's sandbox. Its tests start a
+  browser only with `TAULER_BROWSER=<path of a Chrome, Edge or Chromium>`.
 - `packages/cli`: Node only. Wraps the engines; `tauler mcp` is `@tauler/mcp`. Exit codes and
   `--json` output are public API.
 - No new third-party runtime dependency without a decision record.

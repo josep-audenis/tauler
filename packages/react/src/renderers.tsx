@@ -3,7 +3,6 @@ import {
   type ColorScale,
   DATE_PRESETS,
   type DatePreset,
-  isoDate,
   isUnset,
   type JsonValue,
   MAX_BINS,
@@ -15,7 +14,14 @@ import {
   type VariableValues,
   type Widget,
 } from "@tauler/core";
-import { aggregateValues, BinWidthError, type DataFrame } from "@tauler/data";
+import {
+  aggregateValues,
+  BinWidthError,
+  type ComparisonPeriod,
+  type DataFrame,
+  headline,
+  histogramRanges,
+} from "@tauler/data";
 import {
   type ComponentType,
   type CSSProperties,
@@ -41,7 +47,6 @@ import {
   gaugeOption,
   heatmapOption,
   histogramOption,
-  histogramRanges,
   locatePins,
   MAX_DRAWN,
   matchRegions,
@@ -724,32 +729,6 @@ interface KpiOptions {
   comparison?: { period?: ComparisonPeriod; target?: number; higherIsBetter?: boolean };
 }
 
-export type ComparisonPeriod = "month" | "quarter" | "year";
-const MONTHS: Record<ComparisonPeriod, number> = { month: 1, quarter: 3, year: 12 };
-
-/**
- * Date windows [start, end) for "this period so far" and the same span of the previous period,
- * in the viewer's local calendar. The previous window never runs past the current period's start.
- */
-export function periodWindows(
-  period: ComparisonPeriod,
-  today = new Date(),
-): { current: [string, string]; previous: [string, string] } {
-  const y = today.getFullYear();
-  const m = today.getMonth();
-  const startMonth = period === "year" ? 0 : period === "quarter" ? m - (m % 3) : m;
-  const start = new Date(y, startMonth, 1);
-  const prevStart = new Date(y, startMonth - MONTHS[period], 1);
-  const midnight = new Date(y, m, today.getDate());
-  const elapsed = Math.round((midnight.getTime() - start.getTime()) / 86_400_000);
-  const prevEnd = new Date(prevStart.getFullYear(), prevStart.getMonth(), 1 + elapsed + 1);
-  const iso = (d: Date) => isoDate(d.getFullYear(), d.getMonth(), d.getDate());
-  return {
-    current: [iso(start), isoDate(y, m, today.getDate() + 1)],
-    previous: [iso(prevStart), iso(prevEnd < start ? prevEnd : start)],
-  };
-}
-
 /** "▲ 12.5% vs last quarter": percent change, or the plain difference when the base is 0. */
 function KpiChange(props: {
   value: unknown;
@@ -781,17 +760,8 @@ export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
   const values = frame?.columns[field] ?? [];
   const dateField = widget.encoding?.date?.field;
   const dates = dateField ? frame?.columns[dateField] : undefined;
-  const period = dateField ? options.comparison?.period : undefined;
-  const windows = period ? periodWindows(period) : undefined;
-  const within = ([start, end]: [string, string]) => {
-    return values.filter((_, i) => {
-      const d = dates?.[i];
-      if (typeof d !== "string") return false;
-      const day = d.slice(0, 10);
-      return day >= start && day < end;
-    });
-  };
-  const value = aggregateValues(windows ? within(windows.current) : values, aggregate);
+  const period = options.comparison?.period;
+  const { value, previous, windows } = headline(widget, frame);
   const higherIsBetter = options.comparison?.higherIsBetter !== false;
   const target = options.comparison?.target;
   const colour = matchColorRule(value, options.conditionalColors) ?? options.value?.color;
@@ -823,7 +793,7 @@ export const KpiRenderer: WidgetRenderer = ({ widget, frame }) => {
         {period && windows && (
           <KpiChange
             value={value}
-            base={aggregateValues(within(windows.previous), aggregate)}
+            base={previous}
             versus={`vs last ${period}`}
             higherIsBetter={higherIsBetter}
             format={options.value?.format}

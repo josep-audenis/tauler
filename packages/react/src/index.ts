@@ -1,5 +1,12 @@
-export { DATE_PRESETS, type DatePreset, relativeRange } from "@tauler/core";
-export { groupRows, withFieldFormats } from "./bindings.js";
+export {
+  currentVariables,
+  DATE_PRESETS,
+  type DatePreset,
+  relativeRange,
+  widgetDataKey,
+} from "@tauler/core";
+export { groupRows, periodWindows } from "@tauler/data";
+export { withFieldFormats } from "./bindings.js";
 export {
   boxPlotOption,
   type ChartSelection,
@@ -27,7 +34,6 @@ export {
   waterfallOption,
 } from "./chartOptions.js";
 export {
-  currentVariables,
   DashboardViewer,
   type DashboardViewerProps,
   dashboardRootProps,
@@ -67,7 +73,6 @@ export {
   mapRenderers,
   PieChartRenderer,
   type Pivot,
-  periodWindows,
   pivot,
   RadarChartRenderer,
   SankeyRenderer,
@@ -90,7 +95,6 @@ export {
   type DatasetState,
   type UseDatasetsOptions,
   useDatasets,
-  widgetDataKey,
 } from "./useDatasets.js";
 export {
   Problem,
