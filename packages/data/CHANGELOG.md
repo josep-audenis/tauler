@@ -1,5 +1,22 @@
 # @tauler/data
 
+## 0.14.0
+
+### Minor Changes
+
+- 4ffdd81: Agents can read the numbers a dashboard shows. `read_dashboard` gives, for each visual of a page, the values it draws: a
+  KPI with the period before and its target, every bar, slice and cell, the ranges of a histogram, the quartiles of a
+  box plot, and the totals a matrix or a waterfall adds. It needs no browser, takes the same `page`, `widget` and
+  `variables` as `view_dashboard`, and says why a visual shows nothing. Denying `preview_dataset` in a policy denies it.
+
+  `visualValues` in `@tauler/data` does the same for one widget in your own code. `groupRows` and `periodWindows` moved
+  there; `@tauler/react` still exports both.
+
+### Patch Changes
+
+- Updated dependencies [4ffdd81]
+  - @tauler/core@0.14.0
+
 ## 0.13.1
 
 ### Patch Changes

@@ -42,7 +42,8 @@ await writeFile(
   `${root}/dist/page.html`,
   `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>Tauler</title><style>${css}</style><body><script>${js}</script>\n`,
 );
+// Not named after licenses: pnpm would take it for the package's own and leave out LICENSE.
 await writeFile(
-  `${root}/dist/THIRD_PARTY_LICENSES.md`,
+  `${root}/dist/THIRD_PARTY_NOTICES.md`,
   `dist/page.html contains the software below.\n\n${licenses}\n\n## echarts NOTICE\n\n${notice}\n`,
 );

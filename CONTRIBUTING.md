@@ -43,10 +43,13 @@ One-time setup, by a maintainer:
 3. For each package on npmjs.com, add a trusted publisher: GitHub Actions, repository
    `josep-audenis/tauler`, workflow `release.yml`, no environment, permission "npm publish" only.
 
-Adding a package: its first version has to be published by hand, the same way (`npm login`, then
-`pnpm publish --access public` in the built package; never `npm publish`), before it can get a
-trusted publisher. Merge the version pull request, publish the new package, configure it, then run
-the Release workflow for the rest.
+Adding a package: npm adds a trusted publisher only to a package that exists, and drops one that has
+not published anything within 2 days. So, once the version pull request is merged:
+
+1. Publish an empty `0.0.0` by hand: `npm login`, then `npm publish --access public` in a folder
+   outside this repository that holds only a `package.json` with `name`, `version` and `description`.
+2. Add the trusted publisher to it, as in step 3 above.
+3. Run the Release workflow within 2 days. It publishes the real version with the other packages.
 
 When a release looks stuck:
 
