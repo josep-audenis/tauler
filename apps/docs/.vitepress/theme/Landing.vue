@@ -134,7 +134,8 @@ onUnmounted(() => observer?.disconnect());
             <div class="eyebrow"><i /> 04 <span>/</span> AI agents &amp; MCP</div>
             <h2 id="agent-title">Preview the edit.<br /><em>Then apply it.</em></h2>
             <p>Connect an AI agent through MCP. It can inspect your dashboard, discover widget types and propose the same commands you use in Studio.</p>
-              <p>Preview the command to see a dashed line over the original bars. Apply it to replace the bars with a line, then undo the edit in one step.</p>
+            <p>Give it access to your data and it reads the numbers each visual shows. Give it a browser too and it sees the page as a picture, so it can check its own work.</p>
+            <p>Preview the command to see a dashed line over the original bars. Apply it to replace the bars with a line, then undo the edit in one step.</p>
             <a class="chapter-link" href="/guide/agents">Connect an agent <span aria-hidden="true">→</span></a>
           </div>
           <CommandFigure />
