@@ -201,7 +201,7 @@ describe("editor data drawer and field drag", () => {
         },
       }),
     });
-    render(<DashboardEditor dashboard={dash} provider={provider} />);
+    render(<DashboardEditor dashboard={dash} provider={provider} panels />);
     return dash;
   }
 

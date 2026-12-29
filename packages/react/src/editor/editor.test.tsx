@@ -2,6 +2,7 @@
 import {
   barChartWidget,
   boxPlotWidget,
+  builtinWidgets,
   candlestickChartWidget,
   createDashboard,
   funnelChartWidget,
@@ -20,16 +21,32 @@ import {
   waterfallChartWidget,
 } from "@tauler/core";
 import { createDataEngine, fromRows, memoryAdapter } from "@tauler/data";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   DashboardEditor,
+  type DashboardEditorProps,
   defaultRibbonTabs,
   type JsonSchema,
   ribbonItems,
   SchemaForm,
   suggestEncoding,
 } from "./index.js";
+import { themePresets } from "./themes.js";
+import { visualFamilies } from "./visuals.js";
+
+/** jsdom has no layout: gives the editor a width, as panels float over a narrow one. */
+const width = (px: number) =>
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(px);
 
 beforeAll(async () => {
   // The first chart loads ECharts, which can take seconds: not on the time limit of some test.
@@ -40,14 +57,18 @@ beforeAll(async () => {
     disconnect() {}
   };
 }, 60_000);
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const rows = [
   { month: "2026-01-01", region: "north", revenue: 100 },
   { month: "2026-02-01", region: "south", revenue: 150 },
 ];
 
-function setup() {
+/** With the side panels open, unless told otherwise. */
+function setup(props: Partial<DashboardEditorProps> = { panels: true }) {
   const dash = createDashboard({ title: "Edit me" });
   const res = dash.transaction([
     { type: "source.add", payload: { id: "mem", adapter: "memory", connectionRef: "main" } },
@@ -68,7 +89,7 @@ function setup() {
     adapters: [memoryAdapter],
     connections: () => ({ tables: { sales: rows } }),
   });
-  render(<DashboardEditor dashboard={dash} provider={provider} />);
+  render(<DashboardEditor dashboard={dash} provider={provider} {...props} />);
   return dash;
 }
 
@@ -229,7 +250,7 @@ describe("DashboardEditor", () => {
   it("uses the standard empty canvas message when no content is supplied", () => {
     const { dash, provider } = emptySetup();
     render(<DashboardEditor dashboard={dash} provider={provider} />);
-    expect(screen.getByText("Add a visual from the left panel to start.")).toBeTruthy();
+    expect(screen.getByText("Add a visual to start.")).toBeTruthy();
   });
 
   it("renders custom empty canvas and palette labels without changing visual names", () => {
@@ -238,6 +259,7 @@ describe("DashboardEditor", () => {
       <DashboardEditor
         dashboard={dash}
         provider={provider}
+        panels
         emptyCanvas={<strong>Start with your data</strong>}
         renderVisualLabel={(type, name) => <span data-type={type}>Draw {name}</span>}
       />,
@@ -395,7 +417,7 @@ describe("the ribbon", () => {
     fireEvent.click(button(group("Visuals"), "Text box"));
     expect(dash.document.layout.items.find((i) => i.widgetId === "text-1")?.page).toBe("page2");
     fireEvent.click(screen.getByRole("tab", { name: "Design" }));
-    fireEvent.change(group("Theme").getByLabelText("Mode"), { target: { value: "dark" } });
+    fireEvent.change(group("Text").getByLabelText("Mode"), { target: { value: "dark" } });
     expect(dash.document.theme?.mode).toBe("dark");
   });
 
@@ -415,14 +437,14 @@ describe("the ribbon", () => {
     });
     const { provider } = emptySetup();
     const editor = (permissions: object) => (
-      <DashboardEditor dashboard={dash} provider={provider} permissions={permissions} />
+      <DashboardEditor dashboard={dash} provider={provider} permissions={permissions} panels />
     );
     const off = (el: Element) => el.matches(":disabled");
     const { rerender } = render(
       editor({ canAddWidgets: false, canEditWidgets: false, canEditData: false }),
     );
     fireEvent.click(screen.getByRole("tab", { name: "Design" }));
-    expect(off(group("Theme").getByLabelText("Mode"))).toBe(true);
+    expect(off(group("Text").getByLabelText("Mode"))).toBe(true);
     fireEvent.focus(screen.getByRole("region", { name: "Note" }));
     fireEvent.click(screen.getByRole("tab", { name: "Home" }));
     expect(off(button(group("Title"), "Bold title"))).toBe(true);
@@ -458,6 +480,193 @@ describe("the ribbon", () => {
 
     rerender(editor({ ribbon: false }));
     expect(screen.queryByRole("tablist", { name: "Ribbon" })).toBeNull();
+  });
+});
+
+describe("galleries and panels", () => {
+  const ribbon = () => within(screen.getByRole("tabpanel"));
+  const open = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const select = (name: string) => fireEvent.focus(screen.getByRole("region", { name }));
+  const dataPanel = () => screen.queryByRole("navigation", { name: /data$/i });
+  const inspector = () => screen.queryByRole("complementary", { name: "Inspector" });
+
+  it("puts each visual in one family, and the host's own last", () => {
+    const own = { ...kpiWidget, type: "own", displayName: "Own" };
+    const widgets = new Map([["own", own], ...builtinWidgets]);
+    const families = visualFamilies(widgets);
+    expect(families.flatMap(([, defs]) => defs.map((d) => d.type)).sort()).toEqual(
+      [...widgets.keys()].sort(),
+    );
+    expect(families.at(-1)).toEqual(["More", [own]]);
+    expect(visualFamilies(builtinWidgets).map(([name]) => name)).not.toContain("More");
+  });
+
+  it("pictures every visual on the Insert tab and in its dropdown", () => {
+    const dash = setup({});
+    open("Insert");
+    for (const { displayName } of builtinWidgets.values()) {
+      const button = ribbon().getByRole("button", { name: displayName });
+      expect(button.querySelector(".tauler-visual-icon"), displayName).toBeTruthy();
+    }
+    const all = screen.getByRole("button", { name: "All visuals" });
+    fireEvent.click(all);
+    const time = within(screen.getByRole("region", { name: "Over time" }));
+    fireEvent.click(time.getByRole("button", { name: "Line chart" }));
+    expect(Object.values(dash.document.widgets).map((w) => w.type)).toContain("line-chart");
+    expect(all.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(all);
+  });
+
+  it("closes the dropdown on Escape, a click elsewhere, when focus leaves and after a drag", () => {
+    setup({});
+    open("Insert");
+    const all = screen.getByRole("button", { name: "All visuals" });
+    const popup = () => document.querySelector(".tauler-ribbon-popup");
+    const show = () => {
+      if (!popup()) fireEvent.click(all);
+      const tile = popup()?.querySelector("button");
+      if (!tile) throw new Error("no popup");
+      return tile;
+    };
+    fireEvent.keyDown(show(), { key: "Escape" });
+    expect(popup()).toBeNull();
+    expect(document.activeElement).toBe(all);
+    fireEvent.pointerDown(show());
+    expect(popup()).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(popup()).toBeNull();
+    fireEvent.blur(show(), { relatedTarget: document.body });
+    expect(popup()).toBeNull();
+    const dataTransfer = { setData: vi.fn() };
+    fireEvent.dragStart(show(), { dataTransfer });
+    // Removed during the drag, it would end there.
+    expect(popup()).toBeTruthy();
+    expect(dataTransfer.setData).toHaveBeenCalled();
+    fireEvent.dragEnd(show());
+    expect(popup()).toBeNull();
+  });
+
+  it("pushes down what a visual is dropped on, in one undo step", () => {
+    width(1200);
+    const dash = setup({});
+    const target = screen.getByRole("region", { name: "Total" });
+    const at = () => Object.fromEntries(dash.document.layout.items.map((i) => [i.widgetId, i.y]));
+    const drop = createEvent.drop(target, { dataTransfer: { getData: () => "text" } });
+    // jsdom's drag events have no coordinates.
+    fireEvent(target, Object.assign(drop, { clientX: 0, clientY: 0 }));
+    expect(at()["text-1"]).toBe(0);
+    expect(at().total).toBeGreaterThan(0);
+    act(() => void dash.undo());
+    expect(at()).toEqual({ total: 0 });
+  });
+
+  it("changes type, text and fields on the tab of the selected visual", async () => {
+    const dash = setup({});
+    expect(screen.queryByRole("tab", { name: "Visual" })).toBeNull();
+    await screen.findByText("250");
+    select("Total");
+    open("Visual");
+    const total = () => dash.document.widgets.total;
+    click("KPI");
+    const basics = within(screen.getByRole("region", { name: "Basics" }));
+    expect(basics.getByRole("button", { name: "KPI card" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(basics.getByRole("button", { name: "Gauge" }));
+    expect(total()).toMatchObject({ type: "gauge", encoding: { value: { field: "revenue" } } });
+
+    const title = ribbon().getByLabelText("Title");
+    fireEvent.change(title, { target: { value: "Goal" } });
+    fireEvent.blur(title);
+    const description = ribbon().getByLabelText("Description");
+    fireEvent.change(description, { target: { value: "This year" } });
+    fireEvent.blur(description);
+    expect(total()).toMatchObject({ title: "Goal", description: "This year" });
+    fireEvent.change(ribbon().getByLabelText("Value"), { target: { value: "month" } });
+    expect(total()?.encoding?.value?.field).toBe("month");
+
+    act(() => void dash.execute({ type: "widget.remove", payload: { id: "total" } }));
+    expect(screen.queryByRole("tab", { name: "Visual" })).toBeNull();
+  });
+
+  it("applies a theme's colours, keeps the rest and goes back to the default", () => {
+    const dash = setup({});
+    act(() => void dash.execute({ type: "theme.update", payload: { fontFamily: "Georgia" } }));
+    open("Design");
+    const pressed = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("aria-pressed");
+    expect(pressed("Default theme")).toBe("true");
+    click("Night theme");
+    expect(dash.document.theme).toEqual({ ...themePresets.Night, fontFamily: "Georgia" });
+    expect([pressed("Default theme"), pressed("Night theme")]).toEqual(["false", "true"]);
+    click("Default theme");
+    expect(dash.document.theme).toEqual({ mode: "light", fontFamily: "Georgia" });
+    act(() => void dash.undo());
+    expect(pressed("Night theme")).toBe("true");
+  });
+
+  it("has themes that can be read", () => {
+    const luminance = (hex: string) => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => {
+        const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [dark = 0, light = 0] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+      return (light + 0.05) / (dark + 0.05);
+    };
+    for (const [name, t] of Object.entries(themePresets)) {
+      for (const text of [t.text, t.mutedText])
+        for (const on of [t.surface, t.background])
+          expect(contrast(text, on), `${name}: ${text} on ${on}`).toBeGreaterThan(4.5);
+      for (const color of t.palette)
+        expect(contrast(color, t.surface), `${name}: ${color}`).toBeGreaterThan(3);
+    }
+  });
+
+  it("opens the side panels from the ribbon, without a second list of visuals", () => {
+    width(1400);
+    setup({});
+    expect([dataPanel(), inspector()]).toEqual([null, null]);
+    click("Data panel");
+    click("Settings panel");
+    expect(dataPanel()).toBeTruthy();
+    expect(inspector()).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bar chart" })).toBeNull();
+    click("Data panel");
+    expect([dataPanel(), !!inspector()]).toEqual([null, true]);
+    select("Total");
+    open("Visual");
+    click("All settings");
+    expect(inspector()).toBeNull();
+  });
+
+  it("shows one floating panel at a time in a narrow editor, and none over opened data", async () => {
+    width(700);
+    const onDatasetOpen = vi.fn();
+    setup({ panels: true, onDatasetOpen });
+    expect([dataPanel(), inspector()]).toEqual([null, null]);
+    click("Settings panel");
+    click("Data panel");
+    expect([!!dataPanel(), inspector()]).toEqual([true, null]);
+    fireEvent.click(screen.getByRole("button", { name: /^sales/ }));
+    expect(await screen.findByRole("region", { name: "Dataset sales" })).toBeTruthy();
+    expect(dataPanel()).toBeNull();
+    expect(onDatasetOpen).toHaveBeenCalledWith("sales");
+  });
+
+  it("keeps the panels without a ribbon, and the visuals where only a panel has them", () => {
+    width(700);
+    setup({ ribbon: false });
+    expect([!!dataPanel(), !!inspector()]).toEqual([true, true]);
+    expect(screen.getByRole("button", { name: "Bar chart" })).toBeTruthy();
+    cleanup();
+    setup({ ribbon: defaultRibbonTabs.filter((t) => t.key !== "insert") });
+    click("Data panel");
+    expect(screen.getByRole("button", { name: "Bar chart" })).toBeTruthy();
   });
 });
 
@@ -598,7 +807,7 @@ describe("report features in the editor", () => {
       adapters: [memoryAdapter],
       connections: () => ({ tables: { sales: rows } }),
     });
-    render(<DashboardEditor dashboard={dash} provider={provider} />);
+    render(<DashboardEditor dashboard={dash} provider={provider} panels />);
     fireEvent.click(screen.getByRole("button", { name: "Table" }));
     const filter = await screen.findByRole("button", { name: "Filter other visuals" });
     expect(filter.matches(":disabled")).toBe(true);

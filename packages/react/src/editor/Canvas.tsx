@@ -257,9 +257,7 @@ export function Canvas({
         );
       })}
       {items.length === 0 && (
-        <div className="tauler-canvas-empty">
-          {emptyCanvas ?? "Add a visual from the left panel to start."}
-        </div>
+        <div className="tauler-canvas-empty">{emptyCanvas ?? "Add a visual to start."}</div>
       )}
     </div>
   );

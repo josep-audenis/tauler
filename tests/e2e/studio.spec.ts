@@ -30,9 +30,11 @@ test("browser-only workflow: import CSV, build, rearrange, undo, export, reload,
   await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
 
   // Add a line chart: fields are auto-bound (time on x, the measure on y).
+  await page.getByRole("tab", { name: "Insert" }).click();
   await page.getByRole("button", { name: "Line chart", exact: true }).click();
   const chart = page.locator('[data-widget-id="line-chart-1"]');
   await expect(chart.locator("svg")).toBeVisible();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await expect(page.getByLabel("X-axis", { exact: true })).toHaveValue("month");
   await expect(page.getByLabel("Y-axis", { exact: true })).toHaveValue("revenue");
 
@@ -43,11 +45,13 @@ test("browser-only workflow: import CSV, build, rearrange, undo, export, reload,
   await expect(chart.getByText("South")).toBeVisible();
 
   // Add a KPI card: comma decimals were parsed as numbers (100.5 + 150 + … = 720.5).
+  await page.getByRole("tab", { name: "Insert" }).click();
   await page.getByRole("button", { name: "KPI card", exact: true }).click();
   const kpi = page.locator('[data-widget-id="kpi-1"]');
   await expect(kpi.locator(".tauler-kpi-value")).toHaveText(/720[.,]5/);
 
   // Format pane: currency format on the KPI value.
+  await page.getByRole("button", { name: "Settings panel" }).click();
   await page.getByRole("tab", { name: "Format" }).click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.locator("summary", { hasText: "Callout value" }).click();
@@ -124,9 +128,10 @@ test("browser-only workflow: import CSV, build, rearrange, undo, export, reload,
 
 test("ribbon formats the clicked visual, keeps typed values and focus", async ({ page }) => {
   await page.goto("/playground/");
-  const palette = page.getByRole("navigation", { name: "Visuals and data" });
-  await palette.getByRole("button", { name: "Text box", exact: true }).click();
-  await palette.getByRole("button", { name: "Text box", exact: true }).click();
+  await page.getByRole("tab", { name: "Insert" }).click();
+  await page.getByRole("button", { name: "Text box", exact: true }).click();
+  await page.getByRole("button", { name: "Text box", exact: true }).click();
+  await page.getByRole("tab", { name: "Home" }).click();
   const first = page.locator('[data-widget-id="text-1"]');
   const second = page.locator('[data-widget-id="text-2"]');
   const title = page.getByRole("group", { name: "Title", exact: true });
@@ -161,6 +166,50 @@ test("ribbon formats the clicked visual, keeps typed values and focus", async ({
   await expect(page.getByRole("tab", { name: "Design" })).toHaveAttribute("aria-selected", "true");
 });
 
+test("visuals are dropped from the gallery, changed on their tab, and themes repaint them", async ({
+  page,
+}) => {
+  await page.goto("/playground/?demo");
+  await page.getByRole("button", { name: "Edit dashboard" }).click();
+  await page.getByRole("tab", { name: "Insert" }).click();
+  const gallery = page.locator(".tauler-ribbon-popup");
+  const editor = page.locator(".tauler-editor");
+
+  // The gallery covers the canvas, and leaves it while something is dragged out of it.
+  await page.getByRole("button", { name: "All visuals" }).click();
+  await gallery.getByRole("button", { name: "Pie / doughnut" }).hover();
+  await page.mouse.down();
+  const box = await page.locator(".tauler-canvas").boundingBox();
+  if (!box) throw new Error("no canvas");
+  await page.mouse.move(box.x + box.width * 0.6, box.y + 220, { steps: 4 });
+  await expect(gallery).toHaveCSS("opacity", "0");
+  await page.mouse.move(box.x + box.width * 0.7, box.y + 230, { steps: 4 });
+  await page.mouse.up();
+  await expect(gallery).toHaveCount(0);
+  await expect(page.locator(".tauler-widget")).toHaveCount(7);
+  const added = page.locator('[data-widget-id="pie-chart-1"]');
+  await expect(added.locator("svg").first()).toBeVisible();
+
+  // Escape closes the gallery only: the visual stays selected.
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
+  const type = page.getByRole("group", { name: "Type" }).getByRole("button").first();
+  await type.click();
+  await page.keyboard.press("Escape");
+  await expect(gallery).toHaveCount(0);
+  await type.click();
+  await gallery.getByRole("button", { name: "Bar chart" }).click();
+  await expect(page.getByLabel("Y-axis", { exact: true })).toBeVisible();
+  await page.getByLabel("Title", { exact: true }).fill("Dropped");
+  await page.getByLabel("Title", { exact: true }).press("Enter");
+  await expect(added.locator(".tauler-widget-title")).toHaveText("Dropped");
+
+  await page.getByRole("tab", { name: "Design" }).click();
+  await page.getByRole("button", { name: "Night theme" }).click();
+  await expect(editor).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(editor).toHaveAttribute("data-theme", "light");
+});
+
 test("invalid imports are rejected with a structured message and change nothing", async ({
   page,
 }) => {
@@ -191,17 +240,19 @@ test("quick start, mobile panels, preview and local persistence work together", 
   await button("Add Line to page").click();
   const visual = page.locator('[data-widget-id="line-chart-1"] svg');
   await expect(visual).toBeVisible();
-  await button("Settings").click();
+  await button("Settings panel").click();
   await expect(page.getByLabel("Y-axis", { exact: true })).toHaveValue("revenue");
   await page.getByLabel("Legend (optional)").selectOption("region");
-  await button("Visuals").click();
+  // Panels float here: one at a time, and out of the way of the data they open.
+  await button("Data panel").click();
+  await expect(button("Settings panel")).toHaveAttribute("aria-pressed", "false");
   await page.locator(".tauler-list-main").first().click();
-  await expect(button("Canvas")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Data panel")).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("region", { name: "Dataset sales" })).toBeVisible();
   await button("Close").click();
   await button("Preview").click();
   await expect(page.getByText("South")).toBeVisible();
-  await expect(button("Settings")).toBeHidden();
+  await expect(button("Settings panel")).toBeHidden();
   await button("Edit").click();
   await expect(visual).toBeVisible();
   await button("Undo").click();
@@ -214,6 +265,7 @@ test("quick start, mobile panels, preview and local persistence work together", 
 
 test("studio preserves custom themes and lets users dismiss import errors", async ({ page }) => {
   await page.goto("/playground/");
+  await page.getByRole("tab", { name: "Design" }).click();
   await page.getByLabel("Mode", { exact: true }).selectOption("dark");
   await expect(page.locator(".tauler-editor")).toHaveAttribute("data-theme", "dark");
   await expect.poll(async () => (await storedDocument(page))?.theme.mode).toBe("dark");
@@ -299,6 +351,7 @@ test("dragging a visual onto the canvas still places it", async ({ page }) => {
     .setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
   await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
 
+  await page.getByRole("tab", { name: "Insert" }).click();
   await page.getByRole("button", { name: "Line chart", exact: true }).hover();
   await page.mouse.down();
   await page.mouse.move(700, 440, { steps: 4 });
@@ -337,18 +390,22 @@ test("a document with a UUID, weekly rows and field labels opens and builds a la
   });
   await expect.poll(async () => (await storedDocument(page))?.id).toBe(id);
 
+  await page.getByRole("button", { name: "Data panel" }).click();
   await page.getByRole("button", { name: /^sales/ }).click();
   const fields = page.getByRole("list", { name: "Fields of sales" });
   await expect(fields.getByText("Net sales")).toBeVisible();
+  await page.getByRole("tab", { name: "Insert" }).click();
   await page.getByRole("button", { name: "Line chart", exact: true }).click();
   const chart = page.locator('[data-widget-id="line-chart-1"]');
   await expect(chart.locator("svg")).toBeVisible();
   await expect(chart.getByText("Net sales by week")).toBeVisible();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await expect(page.getByLabel("Y-axis", { exact: true })).toHaveValue("rev_eur");
   await expect(page.getByLabel("Y-axis", { exact: true }).locator("option:checked")).toHaveText(
     /^Net sales · /,
   );
   // 1 January 2026 is a Thursday: its week starts in December.
+  await page.getByRole("tab", { name: "Insert" }).click();
   await page.getByRole("button", { name: "Table", exact: true }).click();
   await expect(page.locator('[data-widget-id="table-1"]').getByText(/2025/)).toBeVisible();
 });
@@ -382,15 +439,19 @@ test("dates are grouped on the chart, and a click on a period filters another da
   await table.getByRole("button", { name: "Next" }).click();
   await expect(table.getByText("5–6 of 6")).toBeVisible();
 
+  await page.getByRole("button", { name: "Data panel" }).click();
   await page.getByRole("button", { name: /^sales/ }).click();
+  await page.getByRole("tab", { name: "Insert" }).click();
   await page.getByRole("button", { name: "Bar chart", exact: true }).click();
   const chart = page.locator('[data-widget-id="bar-chart-1"]');
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await page.getByLabel("X-axis", { exact: true }).selectOption("month");
   await page.getByLabel("X-axis: group dates by").selectOption("month");
   await page.getByLabel("Y-axis: summarise by").selectOption("avg");
   await expect(chart.getByText("Average revenue by month (month)")).toBeVisible();
   await expect(chart.locator("svg").getByText("2026-02")).toBeVisible();
 
+  await page.getByRole("button", { name: "All settings" }).click();
   await page.getByRole("button", { name: "Filter other visuals" }).click();
   await expect(page.getByLabel("Set end variable")).toHaveValue("month_to");
   await expect.poll(() => storedDocument(page)).toHaveProperty("variables.month_from");
@@ -423,6 +484,7 @@ test("a range filter and a date default are set without writing JSON", async ({ 
     .getByTestId("import-data")
     .setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
   await expect(page.getByText("Imported sales.csv: 6 rows, 3 fields")).toBeVisible();
+  await page.getByRole("button", { name: "Data panel" }).click();
   await page.getByRole("button", { name: "+ Variable" }).click();
   await page.getByLabel("Variable name").fill("since");
   await page.getByLabel("Variable type").selectOption("date");

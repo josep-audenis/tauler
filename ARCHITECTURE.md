@@ -184,8 +184,14 @@ callback lets narrow layouts reveal the preview drawer when a dataset is selecte
 
 The ribbon under the toolbar is data: tabs of captioned groups of items, each a button or a
 rendered control that gets a `RibbonContext` and changes the document through `run`. Its value
-controls come from the same JSON Schema as the format pane. Hosts pass `ribbon={false}` to hide it
-or their own tabs, built from `defaultRibbonTabs` and `ribbonItems`, to replace it.
+controls come from the same JSON Schema as the format pane, and its field wells are the inspector's.
+A tab with `when` shows only while that holds, as Visual does for the selected visual. Hosts pass
+`ribbon={false}` to hide it or their own tabs, built from `defaultRibbonTabs` and `ribbonItems`, to
+replace it.
+
+The data panel and the inspector are closed until the ribbon's buttons open them, or start open with
+`panels`. In a narrow editor (a container query, so a host's own sidebar counts) they float over the
+canvas, one at a time. Without a ribbon nothing could open them, so both stay.
 
 ## Data layer (`@tauler/data`)
 

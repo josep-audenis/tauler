@@ -57,10 +57,10 @@ Each phase ends with a working, tested vertical slice. Status as of v0.1 (unrele
   (pointer layer over the CSS grid, keyboard move/resize/delete/duplicate), field wells, a format
   pane generated from each widget's JSON Schema, theme editor, dataset browser and data preview
   with query/transform editing, undo/redo, preview mode, permissions. A ribbon (Home, Insert,
-  Design) formats the selected visual and the theme; hosts can hide it or supply their own tabs.
+  Design, Visual) formats the selected visual and the theme; hosts can hide it or supply their own tabs.
 - **`apps/studio`**: browser-only app: CSV/JSON import (files kept in IndexedDB, documents only
   hold a `file:` connection ref), localStorage autosave, open/export/new. Studio and the demo
-  share an illustrated visual picker and switchable editor panels on narrow screens.
+  share the editor's illustrated visual picker and its floating panels on narrow screens.
   Studio includes quick actions for importing data and adding the first visual on each page.
   Dropping a CSV or JSON file anywhere on the window imports it.
 - Built-in visuals share responsive styling, chart transitions with reduced motion support,
@@ -194,6 +194,13 @@ From the feedback of a product that embeds Tauler (issue 68).
 - **Adapters:** schemas of any library with the Standard Schema interface, a guide for agents and a page of
   documentation whose example is tested.
 - Left out: fiscal years, periods in a KPI or a table, and picking several periods with clicks.
+
+### Phase 24: an editor with more canvas
+
+- **Ribbon:** every visual with its picture, grouped by what it is for; a Visual tab with the type, title and
+  fields of the selected visual; themes to choose from.
+- **Side panels:** closed until the ribbon opens them, floating over the canvas in a narrow editor; `panels`
+  starts with them open.
 
 ### Phase 22: time
 
@@ -359,7 +366,8 @@ Report features left for later:
 
 ## Later phases (summary)
 
-- **Agent interfaces, later:** a picture of the dashboard for agents, OAuth and per-client identities and policies for MCP over HTTP,
+- **Agent interfaces, later:** a picture of the dashboard for agents
+  ([proposed design](docs/adr/0015-dashboard-picture.md)), OAuth and per-client identities and policies for MCP over HTTP,
   SSE streaming and change notifications, audit log rotation, MCP for several documents per
   server.
 

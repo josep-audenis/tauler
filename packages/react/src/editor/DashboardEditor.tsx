@@ -6,7 +6,16 @@ import {
   type WidgetRegistry,
 } from "@tauler/core";
 import type { DatasetProvider } from "@tauler/data";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   DashboardViewer,
   useDashboardDocument,
@@ -20,8 +29,8 @@ import { addVisual, DataPanel } from "./DataPanel.js";
 import { DataPreview } from "./DataPreview.js";
 import { Inspector } from "./Inspector.js";
 import { PageBar } from "./PageBar.js";
-import { Ribbon, type RibbonTab } from "./Ribbon.js";
-import { defaultRibbonTabs } from "./ribbonItems.js";
+import { type EditorPanel, Ribbon, type RibbonTab } from "./Ribbon.js";
+import { defaultRibbonTabs, ribbonItems } from "./ribbonItems.js";
 import { followAutoTitle } from "./suggest.js";
 
 export interface EditorPermissions {
@@ -49,6 +58,11 @@ export interface DashboardEditorProps {
   brand?: ReactNode;
   /** Formatting and insert tabs under the toolbar: `false` hides them, an array replaces them. */
   ribbon?: boolean | readonly RibbonTab[];
+  /**
+   * Start with the data panel and the inspector beside the canvas, where there is room. By default
+   * they stay closed until the ribbon's buttons open them; without a ribbon they always show.
+   */
+  panels?: boolean;
   /** Replaces the standard empty-canvas message. The optional callback adds a visual when allowed. */
   emptyCanvas?: ReactNode | ((add: ((type: string) => void) | undefined) => ReactNode);
   /** Renders a visual's palette label while retaining its accessible name. */
@@ -63,6 +77,9 @@ interface Status {
   error: boolean;
 }
 
+/** Up to this width of the editor, panels float over the canvas: the same as in editor.css. */
+const NARROW = 900;
+
 /**
  * Embeddable visual editor. Every change goes through `dashboard.execute`, the same validated
  * commands the SDK, CLI and agents use, so edits from anywhere show up here and vice versa.
@@ -76,6 +93,7 @@ export function DashboardEditor({
   toolbar,
   brand,
   ribbon = true,
+  panels = false,
   emptyCanvas,
   renderVisualLabel,
   onDatasetOpen,
@@ -149,6 +167,30 @@ export function DashboardEditor({
       : emptyCanvas;
 
   const ribbonTabs = ribbon === true ? defaultRibbonTabs : ribbon || [];
+  const [opened, setOpened] = useState({ data: panels, inspector: panels });
+  const body = useRef<HTMLDivElement>(null);
+  const isNarrow = () => {
+    const width = body.current?.clientWidth ?? 0;
+    return width > 0 && width <= NARROW;
+  };
+  // Nothing could open them without a ribbon.
+  const docked = ribbonTabs.length === 0;
+  const open = docked ? { data: true, inspector: true } : opened;
+  // Floating panels cover the canvas, so there is one at a time.
+  const togglePanel = (panel: EditorPanel) =>
+    setOpened((o) => ({
+      data: false,
+      inspector: false,
+      ...(isNarrow() ? {} : o),
+      [panel]: !o[panel],
+    }));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only for how the editor starts.
+  useLayoutEffect(() => {
+    if (panels && isNarrow()) setOpened({ data: false, inspector: false });
+  }, []);
+  const ribbonAddsVisuals = ribbonTabs.some((tab) =>
+    tab.groups.some((group) => group.rows.flat().includes(ribbonItems.visuals)),
+  );
 
   // Selection may point at a widget removed by undo, an import or another client.
   useEffect(() => {
@@ -192,6 +234,9 @@ export function DashboardEditor({
       className={`tauler-editor${className ? ` ${className}` : ""}`}
       data-theme={theme.dark ? "dark" : "light"}
       data-preview={preview ? "" : undefined}
+      style={
+        { "--te-visual": theme.palette[0], "--te-visual-2": theme.palette[1] } as CSSProperties
+      }
     >
       <header className="tauler-toolbar">
         {brand}
@@ -233,9 +278,12 @@ export function DashboardEditor({
             doc,
             dashboard,
             widgets,
+            datasets,
             selected,
             page,
             can,
+            panels: open,
+            togglePanel,
             run,
             onSelect: select,
             onPage: setPage,
@@ -255,27 +303,36 @@ export function DashboardEditor({
             />
           </main>
         ) : (
-          <div className="tauler-editor-body">
-            <DataPanel
-              doc={doc}
-              dashboard={dashboard}
-              provider={provider}
-              datasets={datasets}
-              widgets={widgets}
-              selected={selected}
-              onSelect={select}
-              activeDataset={activeDataset}
-              onActiveDataset={(id) => {
-                setActiveDataset(id);
-                if (id !== null) onDatasetOpen?.(id);
-              }}
-              run={run}
-              setStatus={setStatus}
-              can={{ addWidgets: can.addWidgets, editData: can.editData }}
-              page={page}
-              addVisual={addVisualToPage}
-              renderVisualLabel={renderVisualLabel}
-            />
+          <div ref={body} className="tauler-editor-body" data-docked={docked ? "" : undefined}>
+            {open.data && (
+              <DataPanel
+                doc={doc}
+                dashboard={dashboard}
+                provider={provider}
+                datasets={datasets}
+                widgets={widgets}
+                selected={selected}
+                onSelect={select}
+                activeDataset={activeDataset}
+                onActiveDataset={(id) => {
+                  setActiveDataset(id);
+                  if (id === null) return;
+                  // Its rows open beside the canvas, where a floating panel would cover them.
+                  if (!docked && isNarrow()) setOpened((o) => ({ ...o, data: false }));
+                  onDatasetOpen?.(id);
+                }}
+                run={run}
+                setStatus={setStatus}
+                can={{
+                  // Once is enough, unless the host wants the panels as well.
+                  addWidgets: can.addWidgets && (panels || !ribbonAddsVisuals),
+                  editData: can.editData,
+                }}
+                page={page}
+                addVisual={addVisualToPage}
+                renderVisualLabel={renderVisualLabel}
+              />
+            )}
             <main className="tauler-editor-main">
               <PageBar
                 doc={doc}
@@ -319,19 +376,21 @@ export function DashboardEditor({
                 />
               )}
             </main>
-            <Inspector
-              doc={doc}
-              selected={selected}
-              datasets={datasets}
-              widgets={widgets}
-              run={run}
-              onSelect={select}
-              canDelete={can.deleteWidgets}
-              canAdd={can.addWidgets}
-              canEdit={can.editWidgets}
-              canEditLayout={can.editLayout}
-              canEditData={can.editData}
-            />
+            {open.inspector && (
+              <Inspector
+                doc={doc}
+                selected={selected}
+                datasets={datasets}
+                widgets={widgets}
+                run={run}
+                onSelect={select}
+                canDelete={can.deleteWidgets}
+                canAdd={can.addWidgets}
+                canEdit={can.editWidgets}
+                canEditLayout={can.editLayout}
+                canEditData={can.editData}
+              />
+            )}
           </div>
         )}
       </div>
