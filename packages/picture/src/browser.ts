@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 
 /** Sends a DevTools command to the tab and resolves to its result. */
 export type Send = <T = unknown>(method: string, params?: object) => Promise<T>;
@@ -19,6 +20,7 @@ const FLAGS = [
   "--disable-background-networking",
   "--disable-breakpad",
   "--disable-component-update",
+  "--disable-crash-reporter",
   "--disable-extensions",
   "--disable-sync",
 ];
@@ -55,6 +57,8 @@ async function run<T>(
     env: withoutSecrets(process.env),
     stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
     windowsHide: true,
+    // A process group of its own, to stop it together with its helpers.
+    detached: process.platform !== "win32",
   });
   const [, , log, input, output] = child.stdio as [null, null, Readable, Writable, Readable];
   const pipes = [log, input, output];
@@ -65,9 +69,6 @@ async function run<T>(
     said = (said + text).slice(-2000);
   });
 
-  const gone = new Promise<void>((resolve) => {
-    child.once("error", () => resolve()).once("exit", () => resolve());
-  });
   let timer: NodeJS.Timeout | undefined;
   const stopped = new Promise<Error>((resolve) => {
     child.once("error", (error) => resolve(new Error(`Cannot start ${path}: ${error.message}`)));
@@ -85,11 +86,20 @@ async function run<T>(
     ]);
   } finally {
     clearTimeout(timer);
-    child.kill("SIGKILL");
-    await gone;
-    // Not left to close by themselves: a helper that outlives the browser can hold them open.
+    kill(child);
+    // Its pipes close with the last of its processes. Not waited for without end: calls queue up.
+    await Promise.race([stopped, sleep(2000, undefined, { ref: false })]);
     for (const pipe of pipes) pipe.destroy();
   }
+}
+
+/** Stops the browser and its helpers: one left behind could write to the profile once it is gone. */
+function kill(child: ChildProcess) {
+  if (process.platform === "win32" || child.pid === undefined) child.kill("SIGKILL");
+  else
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {} // none of them is left
 }
 
 /** The DevTools protocol, as much as is needed: JSON messages, each ended by a zero byte. */

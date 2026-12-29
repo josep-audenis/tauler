@@ -93,6 +93,21 @@ it("refuses to start without a browser, and says so when it is not one", async (
   expect(left()).toEqual([]);
 });
 
+it.skipIf(process.platform === "win32")("stops the browser's helpers with it", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "tauler-test-"));
+  const file = join(folder, "browser.sh");
+  // A helper that writes to the profile a little after the browser was told to stop.
+  await writeFile(
+    file,
+    '#!/bin/sh\nfor a; do dir=$(echo "$a" | cut -d= -f2); done\n(sleep 1; mkdir -p "$dir/late") &\nsleep 20\n',
+    { mode: 0o755 },
+  );
+  await expect(withBrowser(file, 200, () => new Promise(() => {}))).rejects.toThrow("No picture");
+  await new Promise((done) => setTimeout(done, 1500));
+  expect(left()).toEqual([]);
+  await rm(folder, { recursive: true });
+});
+
 it("starts the browser without the server's tokens and connection strings", () => {
   const { PATH, SystemRoot, LC_ALL } = { PATH: "/bin", SystemRoot: "C:", LC_ALL: "ca" };
   const secrets = { TAULER_GATEWAY_TOKEN: "x", PG_URL: "x", AWS_SECRET_ACCESS_KEY: "x" };
