@@ -197,6 +197,7 @@ From the feedback of a product that embeds Tauler (issue 68).
 
 ### Phase 25: agents that see
 
+- **`read_dashboard`:** the numbers each visual shows, grouped, combined and filtered as people see them.
 - **`view_dashboard`:** a picture of a page or of one visual, filtered and in either theme, for agents of the
   MCP server (`--browser`) and of your own assistant (`picture`).
 - **`@tauler/picture`:** draws it with an installed Chrome, Edge or Chromium that has no network

@@ -26,3 +26,4 @@ export {
   openAgentSession,
   type ToolAnswer,
 } from "./session.js";
+export { type DashboardValues, readDashboard, type WidgetValues } from "./values.js";

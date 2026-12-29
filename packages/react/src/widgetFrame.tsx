@@ -11,7 +11,7 @@ import {
   type WidgetRegistry,
   type WidgetStyle,
 } from "@tauler/core";
-import type { DataFrame } from "@tauler/data";
+import { type DataFrame, groupRows } from "@tauler/data";
 import {
   Component,
   type CSSProperties,
@@ -23,7 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type FieldInfo, groupRows, withFieldFormats } from "./bindings.js";
+import { type FieldInfo, withFieldFormats } from "./bindings.js";
 import type { ResolvedTheme } from "./format.js";
 import type { WidgetRenderer, WidgetRendererProps, WidgetRenderers } from "./renderers.js";
 import type { DatasetState } from "./useDatasets.js";

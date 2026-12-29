@@ -5,7 +5,8 @@ export {
   relativeRange,
   widgetDataKey,
 } from "@tauler/core";
-export { groupRows, withFieldFormats } from "./bindings.js";
+export { groupRows, periodWindows } from "@tauler/data";
+export { withFieldFormats } from "./bindings.js";
 export {
   boxPlotOption,
   type ChartSelection,
@@ -72,7 +73,6 @@ export {
   mapRenderers,
   PieChartRenderer,
   type Pivot,
-  periodWindows,
   pivot,
   RadarChartRenderer,
   SankeyRenderer,

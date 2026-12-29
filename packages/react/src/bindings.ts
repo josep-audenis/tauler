@@ -1,85 +1,12 @@
 import {
-  bindingName,
   type DashboardDocument,
-  type EncodingChannel,
   type NumberFormat,
   optionsJsonSchema,
-  periodName,
-  type Transform,
-  truncateDate,
   type Widget,
   type WidgetDefinition,
 } from "@tauler/core";
-import { applyTransforms, type DataFrame } from "@tauler/data";
 
 export type FieldInfo = NonNullable<DashboardDocument["datasets"][string]["fieldInfo"]>;
-
-/** Visuals with x on a time axis unless their document says it holds categories. */
-const TIME_AXIS = new Set(["line-chart", "area-chart"]);
-
-/**
- * Apply what a widget's bindings say about its rows: dates become the periods of their `timeUnit`,
- * and rows that share every category are combined with each measure's `aggregate`. The result binds
- * to the new columns, so renderers need to know nothing about it. Unchanged without such settings.
- */
-export function groupRows(
-  widget: Widget,
-  frame: DataFrame,
-  def: WidgetDefinition | undefined,
-): { widget: Widget; frame: DataFrame } {
-  const bindings = Object.entries(widget.encoding ?? {});
-  const using = (setting: "timeUnit" | "aggregate") =>
-    bindings.filter(([channel, b]) => b[setting] && def?.channels[channel]?.[setting]);
-  const periods = using("timeUnit");
-  if (!def || periods.length + using("aggregate").length === 0) return { widget, frame };
-
-  const bound: Record<string, EncodingChannel> = { ...widget.encoding };
-  const free = (name: string, taken: { name: string }[]): string =>
-    taken.some((f) => f.name === name) ? free(`${name} `, taken) : name;
-  /** Bind a channel to a column of the result, still named after the field it comes from. */
-  const rebind = (channel: string, b: EncodingChannel, field: string) => {
-    bound[channel] = { ...b, field, title: b.title ?? bindingName(b.field, b) };
-    return field;
-  };
-
-  const fields = [...frame.fields];
-  const columns: Record<string, readonly unknown[]> = { ...frame.columns };
-  for (const [channel, b] of periods) {
-    const unit = b.timeUnit;
-    if (!unit) continue;
-    const onAxis = channel === "x" && (b.type ? b.type === "temporal" : TIME_AXIS.has(widget.type));
-    const name = rebind(channel, b, free(`${b.field} (${unit})`, fields));
-    fields.push({ name, type: onAxis ? "date" : "string", nullable: true });
-    columns[name] = (frame.columns[b.field] ?? []).map((v) =>
-      onAxis ? truncateDate(unit, v) : periodName(unit, v),
-    );
-  }
-
-  const steps: Transform[] = [];
-  const isMeasure = (channel: string) => def.channels[channel]?.aggregate === true;
-  if (bindings.some(([channel]) => isMeasure(channel))) {
-    const groupBy = Object.entries(bound).flatMap(([c, b]) => (isMeasure(c) ? [] : [b.field]));
-    const taken = groupBy.map((name) => ({ name }));
-    steps.push({
-      type: "aggregate",
-      groupBy: [...new Set(groupBy)],
-      measures: bindings
-        .filter(([channel]) => isMeasure(channel))
-        .map(([channel, b]) => {
-          const as = rebind(channel, b, free(bindingName(b.field, b), taken));
-          taken.push({ name: as });
-          return { field: b.field, operation: b.aggregate ?? "sum", as };
-        }),
-    });
-  }
-  const by = periods.map(([channel]) => ({ field: bound[channel]?.field ?? "" }));
-  if (by.length > 0) steps.push({ type: "sort", by });
-  const grouped = applyTransforms({ ...frame, fields, columns } as DataFrame, steps);
-  return {
-    widget: { ...widget, encoding: bound },
-    frame: frame.metadata ? { ...grouped, metadata: frame.metadata } : grouped,
-  };
-}
 
 /** Channel whose values the value axis, or its labels, show. */
 const VALUE_AXIS: Record<string, string> = {

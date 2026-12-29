@@ -1,16 +1,6 @@
-import {
-  currentVariables,
-  type DashboardDocument,
-  datasetRuns,
-  issue,
-  pageOf,
-  resolveVariables,
-  type TaulerIssue,
-  type VariableValues,
-  widgetDataKey,
-} from "@tauler/core";
+import { type DashboardDocument, issue, type TaulerIssue, type VariableValues } from "@tauler/core";
 import type { DatasetProvider, DatasetResult } from "@tauler/data";
-import { runDataset } from "./run.js";
+import { type PageOptions, readPage } from "./page.js";
 
 /** What to draw, with its data: whoever draws it needs no access to a source. */
 export interface PictureRequest {
@@ -47,70 +37,23 @@ export async function viewDashboard(
   provider: DatasetProvider,
   draw: (request: PictureRequest) => Promise<Picture>,
   document: DashboardDocument,
-  options: {
-    page?: string | undefined;
-    widget?: string | undefined;
-    theme?: "light" | "dark" | undefined;
-    variables?: Record<string, unknown> | undefined;
-  } = {},
+  options: PageOptions & { theme?: "light" | "dark" | undefined } = {},
 ): Promise<{ ok: true; picture: Picture } | { ok: false; errors: TaulerIssue[] }> {
-  const fail = (...errors: TaulerIssue[]) => ({ ok: false as const, errors });
-  const resolved = resolveVariables(document, options.variables);
-  if (!resolved.ok) return resolved;
-  const variables = currentVariables(document, resolved.value);
-
-  const shown = document.layout.items.find((item) => item.widgetId === options.widget);
-  const widget = shown && document.widgets[shown.widgetId];
-  if (options.widget !== undefined && !widget)
-    return fail(
-      issue("UNKNOWN_WIDGET", `There is no widget "${options.widget}".`, "/widget", {
-        availableWidgets: document.layout.items.map((item) => item.widgetId),
-      }),
-    );
-  const pages = document.pages?.map((p) => p.id);
-  const page = options.page ?? (shown ? pageOf(document, shown) : pages?.[0]);
-  if (page !== undefined && !pages?.includes(page))
-    return fail(
-      issue("UNKNOWN_PAGE", `There is no page "${page}".`, "/page", {
-        availablePages: pages ?? [],
-      }),
-    );
-  const items = document.layout.items.filter((item) => pageOf(document, item) === page);
-  if (shown && !items.includes(shown))
-    return fail(
-      issue(
-        "UNKNOWN_WIDGET",
-        `Widget "${options.widget}" is on page "${pageOf(document, shown)}", not on "${page}".`,
-        "/widget",
-      ),
-    );
-  if (items.length === 0)
-    return fail(issue("NOT_FOUND", "The page has no widgets to show.", "/page"));
-
-  const only = widget && widgetDataKey(document, widget);
-  const signal = AbortSignal.timeout(30_000);
-  const results = await Promise.all(
-    datasetRuns(document, { page })
-      .filter((run) => !widget || run.key === only)
-      .map(async ({ dataset, unset }) => {
-        const values = { ...variables, ...unset };
-        const result = await runDataset(provider, document, dataset, { signal, variables: values });
-        return { dataset, variables: values, result };
-      }),
-  );
+  const read = await readPage(provider, document, options);
+  if (!read.ok) return read;
+  const { page, variables, results } = read.value;
   try {
     const picture = await draw({
       document,
       variables,
-      results,
+      results: [...results.values()],
       ...(page === undefined ? {} : { page }),
       ...(options.widget === undefined ? {} : { widget: options.widget }),
       ...(options.theme ? { theme: options.theme } : {}),
     });
     return { ok: true, picture };
   } catch (error) {
-    return fail(
-      issue("PICTURE_FAILED", error instanceof Error ? error.message : String(error), ""),
-    );
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, errors: [issue("PICTURE_FAILED", message, "")] };
   }
 }

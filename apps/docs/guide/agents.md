@@ -51,6 +51,7 @@ Tools:
 | `list_connections`, `describe_source` | Find data: connections, then their tables, fields and starter queries. |
 | `preview_dataset`                    | A dataset's first rows, filtered by variables if given. |
 | `check_dashboard`                    | Run the data as a viewer would and report what would not show. |
+| `read_dashboard`                     | The numbers each visual shows, filtered by variables if given. |
 | `view_dashboard`                     | A picture of a page or a visual, with `--browser`.  |
 
 The server tells the model how to work with them when it connects; `session.instructions` in
@@ -78,12 +79,37 @@ clients that show MCP prompts.
 | Import a CSV or JSON file                                   | `--data`: `list_connections`, `source.add`                      |
 | Add a gateway connection as a source                        | `list_connections`, `source.add`                                |
 | See rows and fields, try a slicer                           | `preview_dataset` with `variables`                              |
+| Read the numbers on a visual                                | `read_dashboard`                                                |
 | See failing datasets and "Invalid field" on a visual        | `check_dashboard`                                               |
 | Undo, redo                                                  | `undo`, `redo`                                                  |
 | New, open a document                                        | `--create`, `replace_document`                                  |
 | Export                                                      | Not needed: the file is saved after every change                |
 | Connect to a gateway                                        | The operator's: `--gateway`, `--config`                         |
 | See how the dashboard looks                                 | `--browser`: `view_dashboard`                                   |
+
+### Numbers
+
+`read_dashboard` gives an agent the values people see, without a picture or a browser: enough to answer "why is
+revenue down in the South?" or to check its own work.
+
+```json
+{
+  "page": "overview",
+  "variables": { "region": [] },
+  "widgets": [
+    { "id": "revenue", "type": "kpi", "title": "Revenue", "rows": [{ "value": 1098305 }], "rowCount": 1 },
+    { "id": "regions", "type": "bar-chart", "rows": [{ "region": "North", "revenue": 474235 }], "rowCount": 3 }
+  ]
+}
+```
+
+- Rows are grouped and combined as the visual does it. Numbers are not rounded or formatted: a KPI that shows
+  "1.1M" gives 1098305.
+- A region map that finds one region under two names, such as "ES" and "Spain", gives a row for each name.
+- `totals` has what a matrix or a waterfall adds, and `errors` why a visual shows no data.
+- It reads one page, or one `widget`, and the first 20 rows of each visual unless `limit` asks for more.
+- The server does not know what a person has open or selected. Pass their `page` and `variables` to read what
+  they see.
 
 ### Pictures
 
@@ -139,7 +165,7 @@ replay a step that contains one, or an edit made outside the server. Patterns ar
 `prefix.*` or `*`; `deny` wins over `allow`; `"readOnly": true` is the same as `--read-only`.
 Names that match no tool or command type are rejected at startup. Under a `commands` rule
 `replace_document` is not offered, as a whole document cannot be held to it; denying `execute`
-denies it too, and denying `preview_dataset` denies `check_dashboard` and `view_dashboard`. `list_connections` gives names
+denies it too, and denying `preview_dataset` denies `check_dashboard`, `read_dashboard` and `view_dashboard`. `list_connections` gives names
 and adapters, never data; deny it to hide those too.
 
 ### Queries only agents write

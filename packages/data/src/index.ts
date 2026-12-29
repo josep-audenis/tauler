@@ -64,3 +64,13 @@ export {
   type TransformContext,
   TransformError,
 } from "./transforms.js";
+export {
+  boxes,
+  type ComparisonPeriod,
+  groupRows,
+  headline,
+  histogramRanges,
+  periodWindows,
+  type VisualValues,
+  visualValues,
+} from "./visual.js";

@@ -20,6 +20,7 @@ import { type Picture, type PictureRequest, viewDashboard } from "./picture.js";
 import { type AgentPolicy, permits } from "./policy.js";
 import { MAX_PREVIEW_ROWS, previewDataset } from "./preview.js";
 import { optionsShape, shape, sharedShapes } from "./shape.js";
+import { readDashboard } from "./values.js";
 
 export type AuditEntry = Record<string, unknown>;
 /** Who is calling, added to audit entries (e.g. a transport and a client address). */
@@ -496,6 +497,25 @@ Example: {"commands":[{"type":"widget.add","payload":{"id":"by_region","type":"b
         answer(await checkDashboard(provider, dashboard, variables ? { variables } : {})),
       "preview_dataset",
     );
+    tool(
+      {
+        name: "read_dashboard",
+        title: "Read the numbers shown",
+        description: `The numbers each visual of a page shows (the first page unless you name one), as rows: a KPI's value, every bar, slice or cell, with the totals a visual adds. Not rounded as on screen; null where nothing is drawn. First rows of each (limit: default 20, max ${MAX_PREVIEW_ROWS}); rowCount tells how many there are. Pass widget for one visual, variables to read it as a slicer would filter it.`,
+        annotations: DATA,
+        input: {
+          page: z.string().min(1).optional(),
+          widget: z.string().min(1).optional(),
+          variables: z.record(z.string(), z.json()).optional(),
+          limit: z.int().min(1).max(MAX_PREVIEW_ROWS).optional(),
+        },
+      },
+      async (args) => {
+        const result = await readDashboard(provider, dashboard, args);
+        return result.ok ? answer(result.value) : failure(result.errors);
+      },
+      "preview_dataset",
+    );
     const draw = options.picture;
     if (draw)
       tool(
@@ -535,6 +555,7 @@ Example: {"commands":[{"type":"widget.add","payload":{"id":"by_region","type":"b
       describe: offered.has("describe_source"),
       connections: offered.has("list_connections"),
       check: offered.has("check_dashboard"),
+      read: offered.has("read_dashboard"),
       view: offered.has("view_dashboard"),
     }),
     read: (fn) =>
@@ -572,6 +593,7 @@ function authoringPrompts(can: {
   describe: boolean;
   connections: boolean;
   check: boolean;
+  read: boolean;
   view: boolean;
 }): AgentPrompt[] {
   const steps = (lines: (string | false)[]) =>
@@ -621,8 +643,10 @@ function authoringPrompts(can: {
           "Check that every dataset is used, every widget has the data its encoding needs, and no widget is too small to read.",
           can.check &&
             "Call check_dashboard: failing queries, missing fields and empty results come first.",
-          can.preview &&
-            "Call preview_dataset for the datasets widgets use; flag values that look wrong.",
+          can.read
+            ? "Call read_dashboard for each page; flag numbers that look wrong."
+            : can.preview &&
+              "Call preview_dataset for the datasets widgets use; flag values that look wrong.",
           can.view &&
             "Look at each page with view_dashboard; flag text that is cut off or overlaps and visuals too small to read.",
           "Check titles, number formats and colours for clarity and consistency.",

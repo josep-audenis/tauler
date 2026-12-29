@@ -411,11 +411,107 @@ describe("agent session", () => {
     expect(await codes({ theme: "dark" })).toEqual([["PICTURE_FAILED", ""]]);
   });
 
+  it("reads the numbers each visual shows, filtered, and says why one shows none", async () => {
+    const { call } = open({ provider: engine() });
+    const add = (id: string, type: string, more: object) => ({
+      type: "widget.add",
+      payload: { id, type, dataset: "rows", page: "one", ...more },
+    });
+    const done = await call("execute", {
+      commands: [
+        { type: "page.add", payload: { id: "one", title: "One" } },
+        { type: "page.add", payload: { id: "two", title: "Two" } },
+        { type: "variable.add", payload: { id: "region", type: "string", multiple: true } },
+        {
+          type: "dataset.update",
+          payload: {
+            id: "rows",
+            changes: {
+              transforms: [
+                { type: "filter", field: "region", operator: "in", value: { $var: "region" } },
+              ],
+            },
+          },
+        },
+        {
+          type: "dataset.add",
+          payload: { id: "gone", source: "mem", query: { table: "missing" } },
+        },
+        add("total", "kpi", { title: "Total", encoding: { value: { field: "revenue" } } }),
+        add("bars", "bar-chart", {
+          encoding: { x: { field: "region" }, y: { field: "revenue" } },
+        }),
+        add("pick", "slicer", {
+          encoding: { field: { field: "region" } },
+          options: { variable: "region" },
+        }),
+        add("unbound", "pie-chart", {}),
+        add("typo", "kpi", { encoding: { value: { field: "revenu" } } }),
+        add("broken", "table", { dataset: "gone" }),
+        add("narrow", "histogram", {
+          encoding: { value: { field: "revenue" } },
+          options: { width: 1e-9 },
+        }),
+        add("later", "matrix", {
+          page: "two",
+          encoding: { rows: { field: "region" }, values: { field: "revenue" } },
+        }),
+      ],
+    });
+    expect(done.value.errors).toBeUndefined();
+
+    const read = (await call("read_dashboard")).value;
+    expect(read).toMatchObject({ page: "one", variables: { region: [] } });
+    const [total, bars, pick, ...failed] = read.widgets;
+    expect(total).toEqual({
+      id: "total",
+      type: "kpi",
+      title: "Total",
+      rows: [{ value: 3 }],
+      rowCount: 1,
+    });
+    expect(bars.rows).toEqual([
+      { region: "North", revenue: 1 },
+      { region: "South", revenue: 2 },
+    ]);
+    expect(pick).toEqual({ id: "pick", type: "slicer" });
+    expect(
+      failed.map((w: { id: string; errors: TaulerIssue[] }) => [w.id, w.errors[0]?.code]),
+    ).toEqual([
+      ["unbound", "MISSING_CHANNEL"],
+      ["typo", "INVALID_FIELD_REFERENCE"],
+      ["broken", expect.any(String)],
+      ["narrow", "BIN_WIDTH_TOO_SMALL"],
+    ]);
+
+    const args = { widget: "bars", variables: { region: ["South"] }, limit: 1 };
+    expect((await call("read_dashboard", args)).value).toEqual({
+      page: "one",
+      variables: { region: ["South"] },
+      widgets: [
+        { id: "bars", type: "bar-chart", rows: [{ region: "South", revenue: 2 }], rowCount: 1 },
+      ],
+    });
+    const cut = (await call("read_dashboard", { widget: "bars", limit: 1 })).value.widgets[0];
+    expect([cut.rows.length, cut.rowCount]).toEqual([1, 2]);
+    const [later] = (await call("read_dashboard", { page: "two", limit: 1 })).value.widgets;
+    expect(later).toMatchObject({ rowCount: 2, totals: [{ revenue: 3 }], totalsCount: 1 });
+    expect((await call("read_dashboard", { page: "none" })).value.errors[0].code).toBe(
+      "UNKNOWN_PAGE",
+    );
+    const { session } = open({
+      provider: engine(),
+      policy: { tools: { deny: ["preview_dataset"] } },
+    });
+    expect(session.tools.map((t) => t.name)).not.toContain("read_dashboard");
+  });
+
   it("offers pictures only with someone to draw them, data, and leave to see it", () => {
     const provider = engine();
     const picture = async () => ({ data: "", mimeType: "image/png", width: 1, height: 1 });
+    const connections = async () => ({ ok: true as const, connections: [] });
     const offers = (options: AgentSessionOptions) => {
-      const { session } = open(options);
+      const { session } = open({ connections, ...options });
       const offered = session.tools.some((t) => t.name === "view_dashboard");
       const named = [session.instructions, ...session.prompts.map((p) => p.text({ goal: "x" }))];
       expect(named.map((text) => text.includes("view_dashboard"))).toEqual(
