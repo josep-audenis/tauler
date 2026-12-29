@@ -1,0 +1,62 @@
+{
+  "name": "@tauler/picture",
+  "version": "0.13.1",
+  "description": "Pictures of Tauler dashboards: draws a page or a widget as a PNG with a Chrome, Edge or Chromium already installed. Lets agents see their work. Node only; no third-party runtime dependencies.",
+  "license": "MIT",
+  "author": "Josep Audenis",
+  "keywords": [
+    "dashboard",
+    "bi",
+    "agent",
+    "mcp",
+    "screenshot"
+  ],
+  "homepage": "https://github.com/josep-audenis/tauler/tree/main/packages/picture#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git",
+    "directory": "packages/picture"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@tauler/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node scripts/build-page.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@tauler/agent": "workspace:^"
+  },
+  "devDependencies": {
+    "@tauler/agent": "workspace:*",
+    "@tauler/core": "workspace:*",
+    "@tauler/data": "workspace:*",
+    "@tauler/react": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  }
+}

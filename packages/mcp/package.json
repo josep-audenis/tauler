@@ -45,16 +45,21 @@
     "@tauler/data": "workspace:^"
   },
   "peerDependencies": {
-    "@tauler/gateway": "workspace:^"
+    "@tauler/gateway": "workspace:^",
+    "@tauler/picture": "workspace:^"
   },
   "peerDependenciesMeta": {
     "@tauler/gateway": {
+      "optional": true
+    },
+    "@tauler/picture": {
       "optional": true
     }
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "@tauler/gateway": "workspace:*"
+    "@tauler/gateway": "workspace:*",
+    "@tauler/picture": "workspace:*"
   },
   "engines": {
     "node": ">=20.19"

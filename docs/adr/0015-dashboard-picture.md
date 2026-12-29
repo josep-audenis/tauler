@@ -1,6 +1,6 @@
 # ADR-0015: A picture of the dashboard for agents, drawn by an installed browser
 
-Status: Proposed (2026-12-29). Nothing here is implemented.
+Status: Accepted (2026-12-29)
 
 ## Context
 
@@ -44,11 +44,14 @@ what it needs to see.
 
 ## Safety
 
-- The document is untrusted, so the page keeps the content security policy above, JSON is escaped
-  for HTML, and the browser's sandbox stays on. As root in a container Chrome refuses to start with
-  it; the tool then reports that instead of turning it off.
-- The page and the PNG hold data. They live in a private temporary folder with a browser profile of
-  their own, removed after every call, failed ones included. The user's profile is never opened.
+- The document is untrusted, so the page keeps the content security policy above, document and data
+  reach it as a JSON string that it parses, and the browser's sandbox stays on. As root in a container
+  Chrome refuses to start with it; the tool then reports that instead of turning it off.
+- The page, the data and the PNG pass through two pipes of the browser's process (the DevTools
+  protocol): no file holds them and no port is opened. The browser resolves no address and starts
+  without the server's environment variables, except those it needs, such as `PATH`.
+- The browser's profile is a temporary folder of its own, removed after every call, failed ones
+  included. The user's profile is never opened.
 - The browser is killed after 30 seconds. Calls are queued as they are now, so one runs at a time.
 - A policy that denies `preview_dataset` denies `view_dashboard`: a picture shows the same values.
 
@@ -57,10 +60,10 @@ what it needs to see.
 - The page is 1.5 MB (0.5 MB compressed), React and ECharts included. A security fix in either
   needs a release of `@tauler/picture`.
 - Machines without Chrome, Edge or Chromium get no pictures. Firefox and Safari are not supported.
-- Numbers and dates follow the browser's language, so the server passes one (`--lang`); a viewer in
-  another language sees other formats.
+- Numbers and dates are in the server's language; a viewer in another language sees other formats.
 - Fonts are the server's. A font only the host app loads is replaced by the next in the list.
 - Widgets with custom renderers cannot be drawn: they show as an unknown type.
+- A picture stops at 8,000 pixels of height, the most Claude accepts, and the answer says it was cut.
 - Claude reads an image of 1200 by 1000 pixels at full size on every model; taller pages are scaled
   down, and `widget` gives the detail back.
 
@@ -69,7 +72,7 @@ Reverse this (take A, for charts only) if agents mostly run where no browser can
 ## Work, in order
 
 1. Move the dataset runs to `@tauler/core`, with tests; the hook uses them.
-2. `@tauler/picture`: the page, the browser, clean-up and timeout. Tested with Chromium in CI.
+2. `@tauler/picture`: the page, the browser, clean-up and timeout. Tested with Chrome in CI.
 3. The tool, the policy rule, image content in MCP, `--browser`, and the agent guide.
 
 Left out: PDF or image export for people, comparing pictures, Playwright as a dependency, and

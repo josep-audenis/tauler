@@ -95,6 +95,8 @@ and with AI bolted on. Tauler starts from the document instead.
   with permission policies and audit entries) and an MCP server over stdio or HTTP, so AI agents
   can inspect and edit dashboards through validated, undoable commands and preview data through a
   gateway. The MCP server has no third-party runtime dependencies.
+- [`@tauler/picture`](packages/picture): shows an agent the dashboard as a picture, drawn by an
+  installed Chrome, Edge or Chromium.
   viewer, with SDK-driven add/undo/redo/theme/import/export.
 
 Install from npm, e.g. `npm install @tauler/core @tauler/data @tauler/react` for an app, or
@@ -228,7 +230,7 @@ serve data from its own backend without using Tauler's adapters at all.
   (`pnpm --filter @tauler/docs dev`) by `pnpm build:site`.
 - [docker/gateway.Dockerfile](docker/gateway.Dockerfile): the gateway as a container image.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
-- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics, 0012: agent interfaces, 0013: agent and MCP packages).
+- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics, 0012: agent interfaces, 0013: agent and MCP packages, 0015: pictures for agents).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md).
 - [docs/brand](docs/brand): the logo as SVG (lockup, mark, wordmark, app icon; light and dark).

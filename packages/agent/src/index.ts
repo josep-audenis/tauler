@@ -1,5 +1,6 @@
 export { checkDashboard, type DashboardCheck } from "./check.js";
 export { inspectDashboard } from "./inspect.js";
+export { type Picture, type PictureRequest, viewDashboard } from "./picture.js";
 export {
   type AgentPolicy,
   AgentPolicySchema,

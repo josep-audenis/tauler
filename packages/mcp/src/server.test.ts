@@ -407,6 +407,42 @@ describe("MCP server over stdio framing", () => {
     expect(JSON.parse(await readFile(fresh, "utf8")).metadata.title).toBe("fresh");
   });
 
+  it("sends a picture as image content, next to its size", async () => {
+    const provider = {
+      runDataset: async () => ({ ok: false as const, errors: [] }),
+      describeSource: async () => ({ ok: false as const, errors: [] }),
+    };
+    const picture = async () => ({ data: "AAAA", mimeType: "image/png", width: 12, height: 3 });
+    await connect({ provider, picture });
+    await call("execute", { commands: [addKpi] });
+    const result = await client.callTool({ name: "view_dashboard", arguments: {} });
+    expect(result.content).toEqual([
+      { type: "text", text: '{"width":12,"height":3}' },
+      { type: "image", data: "AAAA", mimeType: "image/png" },
+    ]);
+  });
+
+  it("refuses a browser that is not there, or one without data to draw", async () => {
+    const start = async (...options: string[]) => {
+      const errors: string[] = [];
+      const code = await runMcp([file, ...options], {
+        stdin: new PassThrough().end() as PassThrough,
+        stdout: new PassThrough(),
+        stderr: (t) => errors.push(t),
+        env: {},
+      });
+      return [code, errors.join("")];
+    };
+    expect(await start("--data", dir, "--browser", join(dir, "none"))).toEqual([
+      2,
+      `There is no browser at ${join(dir, "none")}.\n`,
+    ]);
+    expect(await start("--browser", process.execPath)).toEqual([
+      2,
+      "--browser needs data to draw: add --data, --gateway or --config.\n",
+    ]);
+  });
+
   it("creates an empty dashboard, never over an existing file", async () => {
     await createDocument(file);
     expect(JSON.parse(await readFile(file, "utf8")).id).toBe("sales");

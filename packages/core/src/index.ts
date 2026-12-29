@@ -75,6 +75,7 @@ export {
   type TaulerIssue,
 } from "./issues.js";
 export { migrate } from "./migrate.js";
+export { currentVariables, type DatasetRun, datasetRuns, widgetDataKey } from "./runs.js";
 export * from "./schema.js";
 export {
   checkDocument,

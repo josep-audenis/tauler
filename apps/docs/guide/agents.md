@@ -1,6 +1,6 @@
 # CLI and MCP for *agents*
 
-Three packages, from the inside out: `@tauler/agent` holds the agent tools (platform-free: use
+Packages, from the inside out: `@tauler/agent` holds the agent tools (platform-free: use
 them from your own assistant), `@tauler/mcp` serves them over the Model Context Protocol, and
 `@tauler/cli` provides the `tauler` command. It changes dashboards only through the same validated
 commands as the editor, and reaches databases and APIs only through a gateway, so agents inherit
@@ -37,6 +37,7 @@ claude mcp add tauler -- npx -y @tauler/mcp dashboard.json --create --data ./dat
   `file:<name>`, the name Studio gives a file it imports. Every such file directly in the folder
   can be read by the agent: keep configs and secrets out of it.
 - `--gateway <url>` or `--config <gateway.json>` adds databases and APIs.
+- `--browser <path>` lets the agent [see the dashboard](#pictures).
 
 Tools:
 
@@ -50,6 +51,7 @@ Tools:
 | `list_connections`, `describe_source` | Find data: connections, then their tables, fields and starter queries. |
 | `preview_dataset`                    | A dataset's first rows, filtered by variables if given. |
 | `check_dashboard`                    | Run the data as a viewer would and report what would not show. |
+| `view_dashboard`                     | A picture of a page or a visual, with `--browser`.  |
 
 The server tells the model how to work with them when it connects; `session.instructions` in
 `@tauler/agent` has the same text for your own assistant's system prompt.
@@ -81,7 +83,30 @@ clients that show MCP prompts.
 | New, open a document                                        | `--create`, `replace_document`                                  |
 | Export                                                      | Not needed: the file is saved after every change                |
 | Connect to a gateway                                        | The operator's: `--gateway`, `--config`                         |
-| See how the dashboard looks                                 | Not yet: no tool returns a picture                              |
+| See how the dashboard looks                                 | `--browser`: `view_dashboard`                                   |
+
+### Pictures
+
+With a picture an agent notices what data checks cannot: labels that overlap, a legend that crowds
+the chart, a table too narrow to read. Install `@tauler/picture` next to the server and give it the
+path of a Chrome, Edge or Chromium on the machine:
+
+```sh
+npm install @tauler/mcp @tauler/picture
+claude mcp add tauler -- npx tauler-mcp dashboard.json --data ./data --browser /usr/bin/google-chrome
+```
+
+`view_dashboard` then draws a page 1200 pixels wide and as tall as its rows, or one `widget` at the size
+it has there. `variables` filters it as a slicer would, and `theme` shows it light or dark. A picture
+takes a second or two.
+
+- Nothing is searched for or downloaded: without `--browser` the tool is not offered.
+- The server reads the data and hands it over. The browser runs with a temporary profile of its
+  own and no network, gets none of the server's credentials, and is stopped after every picture.
+- Its sandbox stays on, and as root Chrome refuses to start with it. In a container, run the server as
+  another user.
+- Numbers and dates follow the server's language, and fonts are the ones installed there. A visual your
+  app draws with its own renderer shows as an unknown type.
 
 ### Over HTTP
 
@@ -114,7 +139,7 @@ replay a step that contains one, or an edit made outside the server. Patterns ar
 `prefix.*` or `*`; `deny` wins over `allow`; `"readOnly": true` is the same as `--read-only`.
 Names that match no tool or command type are rejected at startup. Under a `commands` rule
 `replace_document` is not offered, as a whole document cannot be held to it; denying `execute`
-denies it too, and denying `preview_dataset` denies `check_dashboard`. `list_connections` gives names
+denies it too, and denying `preview_dataset` denies `check_dashboard` and `view_dashboard`. `list_connections` gives names
 and adapters, never data; deny it to hide those too.
 
 ### Queries only agents write

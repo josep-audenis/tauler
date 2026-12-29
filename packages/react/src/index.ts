@@ -1,4 +1,10 @@
-export { DATE_PRESETS, type DatePreset, relativeRange } from "@tauler/core";
+export {
+  currentVariables,
+  DATE_PRESETS,
+  type DatePreset,
+  relativeRange,
+  widgetDataKey,
+} from "@tauler/core";
 export { groupRows, withFieldFormats } from "./bindings.js";
 export {
   boxPlotOption,
@@ -27,7 +33,6 @@ export {
   waterfallOption,
 } from "./chartOptions.js";
 export {
-  currentVariables,
   DashboardViewer,
   type DashboardViewerProps,
   dashboardRootProps,
@@ -90,7 +95,6 @@ export {
   type DatasetState,
   type UseDatasetsOptions,
   useDatasets,
-  widgetDataKey,
 } from "./useDatasets.js";
 export {
   Problem,

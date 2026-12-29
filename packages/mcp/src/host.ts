@@ -22,6 +22,8 @@ export interface DocumentSessionOptions {
   provider?: Required<DatasetProvider> | undefined;
   /** The connections a new source may name (`provider.listConnections` of `connectData`). */
   connections?: AgentSessionOptions["connections"];
+  /** Draws the dashboard for `view_dashboard` (`createPictures` of `@tauler/picture`). */
+  picture?: AgentSessionOptions["picture"];
   /** Receives one entry per change attempt. Default: a JSON line on stderr. */
   audit?: (entry: AuditEntry) => void;
 }
@@ -63,6 +65,7 @@ export async function openDocumentSession(options: DocumentSessionOptions): Prom
     policy: options.policy,
     provider: options.provider,
     connections: options.connections,
+    picture: options.picture,
     audit: options.audit ?? ((entry) => process.stderr.write(`${JSON.stringify(entry)}\n`)),
     beforeCall: sync,
     save: async (document) => {

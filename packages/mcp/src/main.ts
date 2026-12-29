@@ -14,6 +14,8 @@ Serves a dashboard document to an AI agent over the Model Context Protocol (stdi
 
   --create                       Start with an empty dashboard if the file does not exist.
   --data <folder>                The folder's CSV and JSON files as data (nothing else to set up).
+  --browser <path>               Pictures of the dashboard for the agent, drawn by this Chrome, Edge
+                                 or Chromium (needs @tauler/picture, and data).
   --read-only                    Refuse changes (dry runs only).
   --policy <policy.json>         Limit the tools offered and the command types accepted.
   --audit-log <file.jsonl>       Append one JSON line per change attempt (default: stderr).
@@ -80,6 +82,9 @@ export async function runMcp(argv: readonly string[], io: McpIo = defaultIo): Pr
       readOnly: o["read-only"] === true || policy?.readOnly === true,
       ...(o.policy ? { policy: o.policy } : {}),
     });
+    if (o.browser && !(o.data || o.gateway || o.config))
+      throw new Error("--browser needs data to draw: add --data, --gateway or --config.");
+    const picture = o.browser ? await connectBrowser(o.browser) : undefined;
     const data = await connectData({
       gateway: o.gateway,
       token: io.env.TAULER_GATEWAY_TOKEN,
@@ -93,6 +98,7 @@ export async function runMcp(argv: readonly string[], io: McpIo = defaultIo): Pr
       policy,
       provider: data?.provider,
       connections: data?.provider.listConnections,
+      picture,
       ...(audit ? { audit } : {}),
     });
     const handle = createMcpHandler(session, {
@@ -118,6 +124,17 @@ export async function runMcp(argv: readonly string[], io: McpIo = defaultIo): Pr
   }
 }
 
+async function connectBrowser(browser: string) {
+  let picture: typeof import("@tauler/picture");
+  try {
+    picture = await import("@tauler/picture");
+  } catch (error) {
+    if ((error as { code?: string }).code !== "ERR_MODULE_NOT_FOUND") throw error;
+    throw new Error("--browser needs @tauler/picture: npm install @tauler/picture.");
+  }
+  return picture.createPictures({ browser });
+}
+
 function parse(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
@@ -126,6 +143,7 @@ function parse(argv: readonly string[]) {
       help: { type: "boolean", short: "h" },
       create: { type: "boolean" },
       data: { type: "string" },
+      browser: { type: "string" },
       "read-only": { type: "boolean" },
       policy: { type: "string" },
       "audit-log": { type: "string" },

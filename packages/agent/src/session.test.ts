@@ -13,6 +13,7 @@ import {
   type AuditEntry,
   checkDashboard,
   openAgentSession,
+  type PictureRequest,
   parsePolicy,
 } from "./index.js";
 
@@ -320,6 +321,115 @@ describe("agent session", () => {
       ["DATASET_FAILED", "/widgets/failing/dataset"],
     ]);
     expect(check.problems[1].details.fieldsThatFit).toEqual(["revenue"]);
+  });
+
+  it("has a page or a widget drawn with the data a viewer would get", async () => {
+    const requests: PictureRequest[] = [];
+    const picture = async (request: PictureRequest) => {
+      requests.push(request);
+      if (request.theme === "dark") throw new Error("The browser stopped.");
+      return { data: "AAAA", mimeType: "image/png", width: 1200, height: 300 };
+    };
+    const { call } = open({ provider: engine(), picture });
+    const empty = await call("view_dashboard");
+    expect(empty.value.errors[0].code).toBe("NOT_FOUND");
+    const table = (id: string, dataset: string, page: string) => ({
+      type: "widget.add",
+      payload: { id, type: "table", dataset, page },
+    });
+    const done = await call("execute", {
+      commands: [
+        { type: "page.add", payload: { id: "one", title: "One" } },
+        { type: "page.add", payload: { id: "two", title: "Two" } },
+        { type: "variable.add", payload: { id: "region", type: "string", multiple: true } },
+        {
+          type: "dataset.update",
+          payload: {
+            id: "rows",
+            changes: {
+              transforms: [
+                { type: "filter", field: "region", operator: "in", value: { $var: "region" } },
+              ],
+            },
+          },
+        },
+        {
+          type: "dataset.add",
+          payload: { id: "gone", source: "mem", query: { table: "missing" } },
+        },
+        table("list", "rows", "one"),
+        table("broken", "gone", "one"),
+        table("other", "gone", "two"),
+        {
+          type: "widget.add",
+          payload: {
+            id: "pick",
+            type: "slicer",
+            page: "one",
+            dataset: "rows",
+            encoding: { field: { field: "region" } },
+            options: { variable: "region" },
+          },
+        },
+      ],
+    });
+    expect(done.value.errors).toBeUndefined();
+
+    const seen = await call("view_dashboard", { variables: { region: ["North"] } });
+    expect(seen).toEqual({
+      ok: true,
+      value: { width: 1200, height: 300 },
+      image: { data: "AAAA", mimeType: "image/png" },
+    });
+    const [first] = requests;
+    expect(first).toMatchObject({ page: "one", variables: { region: ["North"] } });
+    expect(
+      first?.results.map((r) => [
+        r.dataset,
+        r.variables,
+        r.result.ok ? r.result.frame.rowCount : r.result.errors.length,
+      ]),
+    ).toEqual([
+      ["rows", { region: null }, 2], // the slicer still offers every region
+      ["gone", { region: ["North"] }, 1],
+      ["rows", { region: ["North"] }, 1],
+    ]);
+
+    await call("view_dashboard", { widget: "other" });
+    expect(requests[1]).toMatchObject({ page: "two", widget: "other" });
+    expect(requests[1]?.results.map((r) => r.dataset)).toEqual(["gone"]);
+
+    const codes = async (args: object) =>
+      (await call("view_dashboard", args)).value.errors.map((e: TaulerIssue) => [e.code, e.path]);
+    expect(await codes({ page: "three" })).toEqual([["UNKNOWN_PAGE", "/page"]]);
+    expect(await codes({ widget: "none" })).toEqual([["UNKNOWN_WIDGET", "/widget"]]);
+    expect(await codes({ page: "two", widget: "list" })).toEqual([["UNKNOWN_WIDGET", "/widget"]]);
+    expect(await codes({ variables: { nope: 1 } })).toEqual([
+      ["UNKNOWN_VARIABLE", "/variables/nope"],
+    ]);
+    expect(requests).toHaveLength(2);
+    expect(await codes({ theme: "dark" })).toEqual([["PICTURE_FAILED", ""]]);
+  });
+
+  it("offers pictures only with someone to draw them, data, and leave to see it", () => {
+    const provider = engine();
+    const picture = async () => ({ data: "", mimeType: "image/png", width: 1, height: 1 });
+    const offers = (options: AgentSessionOptions) => {
+      const { session } = open(options);
+      const offered = session.tools.some((t) => t.name === "view_dashboard");
+      const named = [session.instructions, ...session.prompts.map((p) => p.text({ goal: "x" }))];
+      expect(named.map((text) => text.includes("view_dashboard"))).toEqual(
+        named.map(() => offered),
+      );
+      expect(session.instructions.length).toBeLessThan(2000);
+      return offered;
+    };
+    expect(offers({ provider, picture })).toBe(true);
+    expect(offers({ provider, picture, readOnly: true })).toBe(true);
+    expect(offers({ provider })).toBe(false);
+    expect(offers({ picture })).toBe(false);
+    for (const deny of ["view_dashboard", "preview_dataset"])
+      expect(offers({ provider, picture, policy: { tools: { deny: [deny] } } })).toBe(false);
   });
 
   it("checks values, not only types: what draws is fine, what cannot draw is not", async () => {
