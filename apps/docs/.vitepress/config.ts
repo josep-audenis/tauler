@@ -39,6 +39,7 @@ export default defineConfig({
         items: [
           { text: "Gateway", link: "/guide/gateway" },
           { text: "Write an adapter", link: "/guide/adapters" },
+          { text: "Edit together", link: "/guide/collaboration" },
           { text: "CLI and MCP for agents", link: "/guide/agents" },
         ],
       },

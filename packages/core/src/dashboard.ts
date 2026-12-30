@@ -3,6 +3,7 @@ import {
   builtinCommands,
   type Command,
   type CommandDefinition,
+  generateId,
 } from "./commands.js";
 import { CommandError, fromZodError, issue, type Result, type TaulerIssue } from "./issues.js";
 import { type DashboardDocument, DashboardDocumentSchema, SCHEMA_VERSION } from "./schema.js";
@@ -16,6 +17,11 @@ export interface DashboardOptions {
   widgets?: WidgetRegistry;
   /** Extra commands from extensions; same names as built-ins replace them. */
   commands?: Iterable<CommandDefinition>;
+  /**
+   * Ids for what is added without one. Default `generateId`; must be deterministic. A dashboard
+   * several people edit at once (@tauler/collab) gives each of them ids of their own.
+   */
+  newId?: (base: string, taken: Iterable<string>) => string;
 }
 
 export interface ExecuteOptions {
@@ -48,6 +54,8 @@ export interface Dashboard {
   readonly revision: number;
   readonly widgets: WidgetRegistry;
   readonly commands: ReadonlyMap<string, CommandDefinition>;
+  /** An id not in `taken`, as commands make them: for code that needs the id before it adds. */
+  readonly newId: (base: string, taken: Iterable<string>) => string;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   execute(command: BuiltinCommand | Command, options?: ExecuteOptions): CommandResult;
@@ -94,6 +102,7 @@ export function openDashboard(input: unknown, options: DashboardOptions = {}): R
 
 function engine(initial: DashboardDocument, options: DashboardOptions): Dashboard {
   const widgets = options.widgets ?? builtinWidgets;
+  const newId = options.newId ?? generateId;
   const commands = new Map<string, CommandDefinition>(Object.entries(builtinCommands));
   for (const def of options.commands ?? []) commands.set(def.type, def);
 
@@ -176,7 +185,7 @@ function engine(initial: DashboardDocument, options: DashboardOptions): Dashboar
           errors: fromZodError(payload.error, `${prefix}/payload`, "INVALID_PAYLOAD"),
         };
       try {
-        results.push(def.apply(draft, payload.data, { widgets }) ?? null);
+        results.push(def.apply(draft, payload.data, { widgets, newId }) ?? null);
       } catch (e) {
         if (e instanceof CommandError) {
           return {
@@ -202,6 +211,7 @@ function engine(initial: DashboardDocument, options: DashboardOptions): Dashboar
     },
     widgets,
     commands,
+    newId,
     get canUndo() {
       return past.length > 0;
     },

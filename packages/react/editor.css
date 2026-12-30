@@ -803,6 +803,31 @@
   outline: 1px solid color-mix(in srgb, var(--te-accent) 50%, transparent);
 }
 
+/* What someone else has selected; one's own selection wins. */
+.tauler-editable[data-peer] {
+  outline: 2px solid var(--te-peer);
+}
+
+.tauler-peer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  max-width: 70%;
+  overflow: hidden;
+  padding: 1px 6px;
+  background: var(--tauler-surface);
+  border: solid var(--te-peer);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 4px;
+  color: var(--tauler-text);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .tauler-editable.tauler-selected {
   outline: 2px solid var(--te-accent);
   outline-offset: 0;

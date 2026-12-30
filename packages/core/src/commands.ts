@@ -18,6 +18,8 @@ import type { WidgetRegistry } from "./widgets.js";
 
 export interface CommandContext {
   widgets: WidgetRegistry;
+  /** An id not in `taken`, for what is added without one. */
+  newId: (base: string, taken: Iterable<string>) => string;
 }
 
 /**
@@ -284,7 +286,7 @@ export const builtinCommands = {
       page: IdSchema.optional(),
     }),
     apply(draft, { id: requestedId, position, page, ...widget }, ctx) {
-      const id = requestedId ?? generateId(widget.type, Object.keys(draft.widgets));
+      const id = requestedId ?? ctx.newId(widget.type, Object.keys(draft.widgets));
       requireAbsent(draft.widgets, id, "Widget", "widgets");
       draft.widgets[id] = widget;
       const size = ctx.widgets.get(widget.type)?.defaultSize ?? { w: 4, h: 3 };
@@ -325,10 +327,10 @@ export const builtinCommands = {
     type: "widget.duplicate",
     description: "Copy a widget; the copy is placed below existing widgets.",
     payload: z.strictObject({ id: IdSchema, newId: IdSchema.optional() }),
-    apply(draft, { id, newId }) {
+    apply(draft, { id, newId }, ctx) {
       const source = requireEntry(draft.widgets, id, "Widget", "widgets");
       const item = layoutItem(draft, id);
-      const copyId = newId ?? generateId(`${id}-copy`, Object.keys(draft.widgets));
+      const copyId = newId ?? ctx.newId(`${id}-copy`, Object.keys(draft.widgets));
       requireAbsent(draft.widgets, copyId, "Widget", "widgets");
       draft.widgets[copyId] = structuredClone(source);
       draft.layout.items.push({
@@ -450,11 +452,11 @@ export const builtinCommands = {
       title: PageSchema.shape.title,
       position: z.int().min(0).optional(),
     }),
-    apply(draft, { id: requestedId, title, position }) {
+    apply(draft, { id: requestedId, title, position }, ctx) {
       const pages = draft.pages ?? [];
       const id =
         requestedId ??
-        generateId(
+        ctx.newId(
           "page",
           pages.map((p) => p.id),
         );

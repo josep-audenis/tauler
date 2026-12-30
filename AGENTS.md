@@ -25,6 +25,8 @@ structural changes and [ROADMAP.md](ROADMAP.md) for what is next.
   gateway loads them on demand (optional peers): never import them statically from it.
 - `packages/agent`: no DOM, no Node built-ins (`"types": []`). Agent tools over the engines;
   never its own mutation or query logic.
+- `packages/collab`: no DOM, no Node built-ins (`"types": []`). No transport, login or storage, and
+  never its own mutation logic: changes go through the core engine. What reaches the hub is untrusted.
 - `packages/mcp`: Node only. The MCP protocol is written here (no MCP SDK at runtime; the SDK's
   client is the test). Transports and the file host only; tools come from `@tauler/agent`.
 - `packages/picture`: Node only, no dependency at runtime. `page/` is the viewer, built into

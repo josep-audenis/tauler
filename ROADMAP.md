@@ -195,6 +195,15 @@ From the feedback of a product that embeds Tauler (issue 68).
   documentation whose example is tested.
 - Left out: fiscal years, periods in a KPI or a table, and picking several periods with clicks.
 
+### Phase 26: editing together (first cut)
+
+- **`@tauler/collab`:** a hub on the host's server orders the changes of several people, and a shared dashboard in
+  each page follows it, through lost connections too ([ADR-0016](docs/adr/0016-collaboration.md)).
+- **Undo** takes back a person's own changes only, and leaves alone what others changed since.
+- **Editor:** what the others have selected is outlined, with their names (`peers`, `onSelectionChange`).
+- **`examples/collab`:** a page and a WebSocket server.
+- Left out: a Share button in Studio, mouse cursors, comments, and joining through the MCP server.
+
 ### Phase 25: agents that see
 
 - **`read_dashboard`:** the numbers each visual shows, grouped, combined and filtered as people see them.
@@ -381,7 +390,7 @@ Report features left for later:
 
 ## Deliberately deferred
 
-Power BI parity, DAX/Power Query, semantic modeling, real-time collaboration/CRDTs, marketplace,
+Power BI parity, DAX/Power Query, semantic modeling, CRDTs and editing without a server, marketplace,
 multi-tenant cloud, Kubernetes-first deployment, custom chart/database engines, arbitrary code
 execution in documents.
 
@@ -409,6 +418,8 @@ execution in documents.
 - E2E covers a few Chromium workflows; no cross-browser or touch-drag runs.
 - Markdown text boxes support CommonMark only (no tables or other GitHub extensions) and never
   show images.
+- Collaboration needs one server process per dashboard. Two people changing one setting: the later wins.
+  `replace` and `beginEdit(...).cancel()` put back a whole document, over what others did.
 - The MCP server edits one file per process. Over HTTP all clients share one bearer token, one
   policy and one undo history (`undo` reverts the latest change, whoever made it); there is no
   OAuth, no per-client identity and no audit log rotation.

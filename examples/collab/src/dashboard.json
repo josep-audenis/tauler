@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "together",
+  "metadata": { "title": "Sales, edited together" },
+  "sources": { "shop": { "adapter": "memory", "connectionRef": "shop" } },
+  "datasets": { "sales": { "source": "shop", "query": { "table": "sales" } } },
+  "widgets": {
+    "revenue": {
+      "type": "kpi",
+      "title": "Revenue",
+      "dataset": "sales",
+      "encoding": { "value": { "field": "revenue" } }
+    },
+    "orders": {
+      "type": "kpi",
+      "title": "Orders",
+      "dataset": "sales",
+      "encoding": { "value": { "field": "orders" } }
+    },
+    "regions": {
+      "type": "bar-chart",
+      "title": "Revenue by region",
+      "dataset": "sales",
+      "encoding": { "x": { "field": "region" }, "y": { "field": "revenue" } }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "columns": 12,
+    "rowHeight": 72,
+    "items": [
+      { "widgetId": "revenue", "x": 0, "y": 0, "w": 4, "h": 2 },
+      { "widgetId": "orders", "x": 0, "y": 2, "w": 4, "h": 2 },
+      { "widgetId": "regions", "x": 4, "y": 0, "w": 8, "h": 4 }
+    ]
+  }
+}

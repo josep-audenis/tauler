@@ -24,7 +24,7 @@ import {
 } from "../DashboardViewer.js";
 import { builtinRenderers, type WidgetRenderers } from "../renderers.js";
 import { useDatasets } from "../useDatasets.js";
-import { Canvas } from "./Canvas.js";
+import { Canvas, type EditorPeer } from "./Canvas.js";
 import { addVisual, DataPanel } from "./DataPanel.js";
 import { DataPreview } from "./DataPreview.js";
 import { Inspector } from "./Inspector.js";
@@ -69,6 +69,10 @@ export interface DashboardEditorProps {
   renderVisualLabel?: (type: string, displayName: string) => ReactNode;
   /** Lets hosts reveal the canvas when the data panel opens a dataset preview. */
   onDatasetOpen?: (id: string) => void;
+  /** The others editing this dashboard: what each has selected is outlined, with their name. */
+  peers?: readonly EditorPeer[];
+  /** Told which widget is selected, so the host can show it to the others. */
+  onSelectionChange?: (widgetId: string | null) => void;
   className?: string;
 }
 
@@ -97,6 +101,8 @@ export function DashboardEditor({
   emptyCanvas,
   renderVisualLabel,
   onDatasetOpen,
+  peers = [],
+  onSelectionChange,
   className,
 }: DashboardEditorProps) {
   const doc = useDashboardDocument(dashboard);
@@ -197,6 +203,11 @@ export function DashboardEditor({
     if (selected && !doc.widgets[selected]) setSelected(null);
     if (activeDataset && !doc.datasets[activeDataset]) setActiveDataset(null);
   }, [doc, selected, activeDataset]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tells of a new selection, not of a new callback.
+  useEffect(() => {
+    onSelectionChange?.(selected);
+  }, [selected]);
 
   // Undo/redo anywhere in the editor except while typing in a field.
   useEffect(() => {
@@ -362,6 +373,7 @@ export function DashboardEditor({
                   }}
                   onDropVisual={(type, at) => addVisual(visualContext, type, at)}
                   emptyCanvas={canvasEmpty}
+                  peers={peers}
                 />
               </div>
               {activeDataset && (

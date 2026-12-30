@@ -25,6 +25,7 @@ developer gets. This file describes what exists; planned parts are marked _(plan
 | `@tauler/postgres`, `@tauler/mongodb` | core + data (peers), the driver, `zod`                                                 | DOM, React                                          |
 | `@tauler/gateway`                     | core, data, `fastify`, `zod`; postgres and mongodb as optional peers, loaded on demand | DOM, React; never imported by browser code          |
 | `@tauler/agent`                       | core + data (peers), `zod`                                                             | DOM, Node APIs; own mutation or query logic         |
+| `@tauler/collab`                      | core (peer), `zod`                                                                     | DOM, Node APIs, a transport; own mutation logic     |
 | `@tauler/mcp`                         | agent, core, data; gateway (`--config`) and picture (`--browser`) as optional peers    | DOM, React; the MCP SDK at runtime                  |
 | `@tauler/picture`                     | agent (peer, types only); holds the viewer built into one page                         | Third-party packages at runtime                     |
 | `@tauler/cli`                         | agent, mcp, core, data                                                                 | DOM, React; own mutation or query logic             |
@@ -129,6 +130,23 @@ transaction(cmds):
 - `update` commands take an RFC 7386 JSON Merge Patch (`null` removes a key).
 - Generated ids are deterministic (`kpi-1`, `revenue-copy-1`), so replaying a command log
   reproduces the same document (property-tested).
+
+## Several people (`@tauler/collab`, [ADR-0016](docs/adr/0016-collaboration.md))
+
+```
+page: SharedDashboard = the hub's document + own changes not confirmed yet
+        │ change { version, change }        ▲ changes { version, changes } to everyone
+        ▼                                   │ refused { version, errors } to the sender
+server: createHub(dashboard) ── the engine makes the change ── dashboard.subscribe → the app stores it
+```
+
+- A version counts changes. The hub takes a change only at its own version; a client that is behind
+  catches up, puts its unconfirmed changes on top again and sends the first of them once more.
+- `SharedDashboard` is a `Dashboard`: same commands, validation and events. The others' changes come
+  as a `replace` event.
+- Undo and redo travel as `edits`: `{ path, was, value }` per entry that the person's change touched,
+  made only where the document still has `was`.
+- Ids made for new widgets and pages carry the client's number (`newId` in core).
 
 ## Widgets
 
@@ -264,6 +282,7 @@ not refetch; superseded runs are aborted and their late results ignored.
 | Agent tools (`@tauler/agent`)                            | Implemented |
 | MCP server (`@tauler/mcp`, `tauler-mcp`, stdio and HTTP) | Implemented |
 | Pictures for agents (`@tauler/picture`)                  | Implemented |
+| Collaboration (`@tauler/collab`)                         | Implemented |
 
 All interfaces wrap the same `Dashboard` engine and data engine. None may implement its own
 mutation logic. The CLI and MCP server reach databases and APIs only through a gateway (remote, or
@@ -317,3 +336,4 @@ See [docs/adr](docs/adr). Summary:
 9. Report variables are typed JSON values bound into native queries ([0009](docs/adr/0009-report-variables.md)).
 10. CLI and MCP server are thin wrappers; data goes through a gateway ([0010](docs/adr/0010-cli-and-mcp.md)).
 11. Calculated fields, joins and push-down without a second engine ([0011](docs/adr/0011-analytics.md)).
+12. A hub orders the changes of several people; not a CRDT ([0016](docs/adr/0016-collaboration.md)).

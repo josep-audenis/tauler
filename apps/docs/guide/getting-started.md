@@ -51,6 +51,7 @@ Tauler is in early development. APIs may change between minor versions.
 | `@tauler/react`                       | `<DashboardViewer>` and, from `@tauler/react/editor`, `<DashboardEditor>`.             |
 | `@tauler/postgres`, `@tauler/mongodb` | Database adapters with native queries; install the ones the gateway's connections use. |
 | `@tauler/gateway`                     | HTTP server that runs datasets so credentials never reach browsers.                    |
+| `@tauler/collab`                      | Several people edit one dashboard at once: a hub and a shared dashboard. No transport. |
 | `@tauler/agent`                       | Agent tools over a dashboard, with policies and audit entries. No DOM, no Node APIs.   |
 | `@tauler/mcp`                         | MCP server (`tauler-mcp`) over stdio or HTTP. No third-party runtime dependencies.     |
 | `@tauler/picture`                     | Pictures of a dashboard for agents, drawn by an installed Chrome, Edge or Chromium.    |
