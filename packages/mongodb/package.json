@@ -36,7 +36,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "mongodb": "^7.10.0",
+    "mongodb": "^8.0.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
