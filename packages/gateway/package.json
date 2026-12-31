@@ -74,7 +74,7 @@
     "@tauler/mongodb": "workspace:*",
     "@tauler/postgres": "workspace:*",
     "@types/pg": "^8.15.0",
-    "mongodb": "^7.10.0",
+    "mongodb": "^8.0.0",
     "pg": "^8.16.0"
   }
 }
