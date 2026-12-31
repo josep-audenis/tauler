@@ -1,5 +1,16 @@
 # @tauler/mcp
 
+## 0.15.0
+
+### Patch Changes
+
+- Updated dependencies [f86e84b]
+  - @tauler/core@0.15.0
+  - @tauler/agent@0.15.0
+  - @tauler/data@0.15.0
+  - @tauler/gateway@0.15.0
+  - @tauler/picture@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes
