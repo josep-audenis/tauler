@@ -1,6 +1,6 @@
 {
   "name": "@tauler/picture",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Pictures of Tauler dashboards: draws a page or a widget as a PNG with a Chrome, Edge or Chromium already installed. Lets agents see their work. Node only; no third-party runtime dependencies.",
   "license": "MIT",
   "author": "Josep Audenis",
