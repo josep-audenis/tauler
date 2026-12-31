@@ -102,6 +102,25 @@ function emptySetup() {
   return { dash, provider };
 }
 
+describe("several people", () => {
+  it("outlines what the others have selected, and tells the host what is selected here", () => {
+    const onSelectionChange = vi.fn();
+    const ben = { clientID: 2, name: "Ben", color: "#c2410c", selected: "total" };
+    const zoe = { clientID: 3, name: "Zoe", color: "#15803d", selected: null };
+    setup({ peers: [ben, zoe], onSelectionChange });
+    const total = screen.getByRole("region", { name: "Total" });
+    expect(within(total).getByText("Ben").title).toBe("Selected by Ben");
+    expect(total.style.getPropertyValue("--te-peer")).toBe("#c2410c");
+    expect(screen.queryByText("Zoe")).toBeNull();
+
+    expect(onSelectionChange).toHaveBeenLastCalledWith(null);
+    fireEvent.focus(total);
+    expect(onSelectionChange).toHaveBeenLastCalledWith("total");
+    fireEvent.keyDown(total, { key: "Escape" });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(null);
+  });
+});
+
 describe("SchemaForm", () => {
   it("emits merge patches: nested values, and null to reset", () => {
     const onChange = vi.fn();

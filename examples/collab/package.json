@@ -1,0 +1,19 @@
+{
+  "name": "collab-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "vite build && node server.mjs",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@tauler/collab": "workspace:*",
+    "@tauler/core": "workspace:*",
+    "@tauler/data": "workspace:*",
+    "@tauler/react": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.4"
+  }
+}

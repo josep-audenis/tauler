@@ -1,0 +1,60 @@
+{
+  "name": "@tauler/collab",
+  "version": "0.14.0",
+  "description": "Real-time collaboration for Tauler: a hub that orders everyone's changes to one dashboard, and a shared dashboard that follows it. Bring your own transport, login and storage. No DOM, no Node built-ins.",
+  "license": "MIT",
+  "author": "Josep Audenis",
+  "keywords": [
+    "dashboard",
+    "bi",
+    "collaboration",
+    "real-time",
+    "multiplayer",
+    "presence"
+  ],
+  "homepage": "https://github.com/josep-audenis/tauler/tree/main/packages/collab#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josep-audenis/tauler.git",
+    "directory": "packages/collab"
+  },
+  "bugs": "https://github.com/josep-audenis/tauler/issues",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@tauler/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@tauler/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@tauler/agent": "workspace:*",
+    "@tauler/core": "workspace:*",
+    "@tauler/data": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  }
+}

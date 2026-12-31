@@ -83,6 +83,8 @@ and with AI bolted on. Tauler starts from the document instead.
   redaction, CORS allowlist.
 - [`@tauler/cli`](packages/cli): the `tauler` command line (validate, inspect, apply commands,
   JSON Schemas, dataset previews; `--json`, stable exit codes; `tauler mcp`).
+- [`@tauler/collab`](packages/collab): several people edit one dashboard at once, each with their own
+  undo. Bring your own transport, login and storage.
 
 ### Apps and examples
 
@@ -90,6 +92,7 @@ and with AI bolted on. Tauler starts from the document instead.
   CSV/JSON, build and format visuals, autosave, export.
 - [`examples/gateway`](examples/gateway): a two-page report on PostgreSQL and MongoDB through the
   gateway, with a slicer that reaches SQL as a parameter, edited in the browser.
+- [`examples/collab`](examples/collab): a dashboard several people edit together over WebSockets.
 - [`examples/basic-dashboard`](examples/basic-dashboard): local JSON file → adapter → document →
 - [`@tauler/agent`](packages/agent) and [`@tauler/mcp`](packages/mcp): agent tools (platform-free,
   with permission policies and audit entries) and an MCP server over stdio or HTTP, so AI agents
@@ -230,7 +233,7 @@ serve data from its own backend without using Tauler's adapters at all.
   (`pnpm --filter @tauler/docs dev`) by `pnpm build:site`.
 - [docker/gateway.Dockerfile](docker/gateway.Dockerfile): the gateway as a container image.
 - [ROADMAP.md](ROADMAP.md): what is done, next, and deliberately deferred.
-- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics, 0012: agent interfaces, 0013: agent and MCP packages, 0015: pictures for agents).
+- [docs/adr](docs/adr): architecture decision records (0007: formatting model, 0008: gateway, 0009: report variables, 0010: CLI and MCP, 0011: analytics, 0012: agent interfaces, 0013: agent and MCP packages, 0015: pictures for agents, 0016: collaboration).
 - [AGENTS.md](AGENTS.md): conventions for contributors and coding agents.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md).
 - [docs/brand](docs/brand): the logo as SVG (lockup, mark, wordmark, app icon; light and dark).

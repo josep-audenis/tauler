@@ -5,7 +5,6 @@ import {
   type Dashboard,
   type DashboardDocument,
   friendlyId,
-  generateId,
   RelativeDateSchema,
   type Variable,
   type WidgetRegistry,
@@ -67,7 +66,7 @@ export function addVisual(
     state?.status === "ready" ? state.frame : undefined,
     dataset ? doc.datasets[dataset]?.fieldInfo : undefined,
   );
-  const id = generateId(type, Object.keys(dashboard.document.widgets));
+  const id = dashboard.newId(type, Object.keys(dashboard.document.widgets));
   const add: Command = {
     type: "widget.add",
     payload: {

@@ -5,7 +5,7 @@ export {
   type AutosaveState,
   createAutosave,
 } from "./autosave.js";
-export { Canvas, type CanvasProps } from "./Canvas.js";
+export { Canvas, type CanvasProps, type EditorPeer } from "./Canvas.js";
 export {
   DashboardEditor,
   type DashboardEditorProps,

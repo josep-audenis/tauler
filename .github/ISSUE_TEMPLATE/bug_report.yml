@@ -20,6 +20,7 @@ body:
         - "@tauler/mongodb"
         - "@tauler/cli"
         - "@tauler/agent"
+        - "@tauler/collab"
         - Tauler Studio / playground
         - Docs site
         - Gateway Docker image

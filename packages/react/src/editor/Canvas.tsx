@@ -10,6 +10,7 @@ import {
   widgetDataKey,
 } from "@tauler/core";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -35,6 +36,16 @@ interface Drag {
   current: LayoutItem;
 }
 
+/** Another person editing the dashboard: the `peers` of a shared dashboard (`@tauler/collab`). */
+export interface EditorPeer {
+  clientID: number;
+  name: string;
+  /** Hex colour of their outline. */
+  color: string;
+  /** The widget they have selected. */
+  selected: string | null;
+}
+
 export interface CanvasProps {
   doc: DashboardDocument;
   dashboard: Dashboard;
@@ -55,6 +66,8 @@ export interface CanvasProps {
   onDropVisual?: (type: string, at: { x: number; y: number }) => void;
   /** Replaces the standard empty-canvas message. */
   emptyCanvas?: ReactNode | undefined;
+  /** The others here: the widget each has selected is outlined, with their name. */
+  peers?: readonly EditorPeer[];
 }
 
 /** Grid metrics in pixels, read from the rendered grid so CSS stays the single source of truth. */
@@ -85,6 +98,7 @@ export function Canvas({
   setVariable,
   onDropVisual,
   emptyCanvas,
+  peers = [],
 }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -220,6 +234,8 @@ export function Canvas({
         if (!widget) return null;
         const item = drag?.id === stored.widgetId ? drag.current : stored;
         const isSelected = selected === stored.widgetId;
+        const here = peers.filter((peer) => peer.selected === stored.widgetId);
+        const names = here.map((peer) => peer.name).join(", ");
         return (
           <WidgetFrame
             key={stored.widgetId}
@@ -238,6 +254,8 @@ export function Canvas({
             }}
             tabIndex={0}
             aria-selected={isSelected}
+            data-peer={here.length > 0 ? "" : undefined}
+            style={here[0] ? ({ "--te-peer": here[0].color } as CSSProperties) : undefined}
             onPointerDown={(e) => {
               const target = e.target as HTMLElement;
               if (target.closest("input, select, textarea, button, a, .tauler-resize")) return;
@@ -246,6 +264,11 @@ export function Canvas({
             onFocus={() => onSelect(stored.widgetId)}
             onKeyDown={(e) => e.target === e.currentTarget && onKey(e, stored)}
           >
+            {here.length > 0 && (
+              <span className="tauler-peer" title={`Selected by ${names}`}>
+                {names}
+              </span>
+            )}
             {isSelected && editable.layout && (
               // Pointer-only affordance; Shift+arrows resize from the keyboard.
               <div
