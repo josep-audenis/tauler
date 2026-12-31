@@ -1,4 +1,10 @@
-import { type Dashboard, type DashboardDocument, issue, type TaulerIssue } from "@tauler/core";
+import {
+  type Dashboard,
+  type DashboardDocument,
+  generateId,
+  issue,
+  type TaulerIssue,
+} from "@tauler/core";
 import { applyChange, type Change } from "./change.js";
 import { ClientMessageSchema, type HubMessage, read } from "./messages.js";
 
@@ -19,7 +25,7 @@ export interface JoinOptions {
 /** One connection to the hub. */
 export interface HubClient {
   readonly clientID: number;
-  /** A message from this client. Never throws for what it holds. */
+  /** A message from this client. Never throws for what it holds, only what the dashboard's listeners throw. */
   receive(text: string): void;
   /** The connection closed. */
   leave(): void;
@@ -74,22 +80,33 @@ export function createHub(dashboard: Dashboard, options: HubOptions = {}): Hub {
   /** The dashboard's revision everyone knows of, and the client's change being made. */
   let revision = dashboard.revision;
   let making: Change | null = null;
-  function publish(now: number, document: DashboardDocument, change: Change) {
+  function publish(now: number, document: DashboardDocument, change: Change, byClient: boolean) {
     if (now <= revision) return;
-    // Another listener changed the document before this one was told: only the whole is exact.
-    const text = JSON.stringify(now === revision + 1 ? change : { document });
+    const changes: Change[] = [change];
+    // Another listener changed the document before this one was told: only the whole is exact. The
+    // client still gets its own change first, which is the answer it waits for.
+    if (now > revision + 1) changes.splice(byClient ? 1 : 0, 1, { document });
     revision = now;
-    log.push(text);
-    logged += text.length;
+    const texts = changes.map((made) => JSON.stringify(made));
+    for (const text of texts) {
+      log.push(text);
+      logged += text.length;
+    }
     while (logged > logSize) logged -= log.shift()?.length ?? 0;
-    broadcast(changesText(version++, [text]));
+    version += texts.length;
+    broadcast(changesText(version - texts.length, texts));
   }
   dashboard.subscribe((event) => {
+    const byClient = making !== null;
+    // Clients make ids as core does: with ids of another making, only the document is exact.
+    const replayable = event.commands.length > 0 && dashboard.newId === generateId;
     const change =
       making ??
-      (event.commands.length > 0 ? { commands: event.commands } : { document: event.document });
+      (replayable
+        ? { commands: event.commands.map(({ type, payload }) => ({ type, payload })) }
+        : { document: event.document });
     making = null;
-    publish(event.revision, event.document, change);
+    publish(event.revision, event.document, change, byClient);
   });
 
   /** Make a client's change; the problems when it cannot be made. */
@@ -104,7 +121,7 @@ export function createHub(dashboard: Dashboard, options: HubOptions = {}): Hub {
     } catch (error) {
       if (dashboard.revision !== before) {
         // The change is made; a listener of the app failed, before or after this hub's.
-        publish(dashboard.revision, dashboard.document, change);
+        publish(dashboard.revision, dashboard.document, change, true);
         throw error;
       }
       return [

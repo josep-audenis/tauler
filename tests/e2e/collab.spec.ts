@@ -69,4 +69,16 @@ test("two people edit one dashboard, each with their own undo, through a lost co
     await expect(visual("Orders")).toHaveCount(1);
   }
   await expect(anna.page.getByText("Anna (you), Ben")).toBeVisible();
+
+  // Someone whose change could not be kept is told.
+  await anna.drop();
+  await expect(anna.page.getByText("Offline")).toBeVisible();
+  await anna.visual("Orders").focus();
+  await anna.page.keyboard.press("Control+d");
+  await ben.visual("Orders").focus();
+  await ben.page.keyboard.press("Delete");
+  anna.back();
+  await expect(anna.page.getByText("Not kept")).toBeVisible();
+  await expect(anna.visual("Orders")).toHaveCount(0);
+  await expect(anna.page.getByText("Anna (you), Ben")).toBeVisible({ timeout: 10_000 });
 });

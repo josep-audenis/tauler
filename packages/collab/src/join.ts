@@ -282,7 +282,9 @@ export function joinDashboard(
           if (inFlight === pending.shift()) inFlight = null;
         } else others = true;
       }
-      if (others) rebase();
+      // With nothing pending, this person sees what the hub made of their change: an extension's
+      // command may have given it another id there.
+      if (others || pending.length === 0) rebase();
     }
     proceed();
   }

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { ChangeSchema } from "./change.js";
 
 const Version = z.int().min(0);
+/** Commands in one change of a client. The server's own changes have no limit. */
+const MAX_COMMANDS = 1000;
 const Presence = {
   name: z.string().max(100),
   color: ColorSchema,
@@ -19,7 +21,13 @@ const Issue = z.object({
 
 /** What a client sends. `version`: the one its document is at. */
 export const ClientMessageSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("change"), version: Version, change: ChangeSchema }),
+  z.strictObject({
+    type: z.literal("change"),
+    version: Version,
+    change: ChangeSchema.refine(
+      (change) => !("commands" in change) || change.commands.length <= MAX_COMMANDS,
+    ),
+  }),
   /** Asks for the changes since `version`. */
   z.strictObject({ type: z.literal("catchup"), version: Version }),
   z.strictObject({ type: z.literal("presence"), ...Presence }),

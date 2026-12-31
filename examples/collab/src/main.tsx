@@ -35,6 +35,7 @@ const say = (text: string) => {
 
 function connect() {
   socket = new WebSocket(`ws://${location.host}`);
+  socket.onopen = () => shared && say("");
   socket.onmessage = ({ data }) => {
     // Every connection starts with the document: the first one makes the shared dashboard, a later
     // one brings it up to date and sends what was changed meanwhile.
@@ -44,13 +45,21 @@ function connect() {
         send: (text) => socket.readyState === WebSocket.OPEN && socket.send(text),
         name,
         color: COLORS[Math.floor(Math.random() * COLORS.length)] as string,
-        onRejected: (errors) => say(`Not kept: ${errors.map((e) => e.message).join(" ")}`),
-        onStopped: () => say("This page is out of date. Reload it."),
+        onRejected: (errors) => {
+          const notice = `Not kept: ${errors.map((e) => e.message).join(" ")}`;
+          say(notice);
+          setTimeout(() => status === notice && say(""), 5000);
+        },
+        onStopped: () => {
+          socket.onclose = null;
+          socket.close();
+          say("This page is out of date. Reload it.");
+        },
       });
       if (!joined.ok) return say(joined.errors.map((e) => e.message).join(" "));
       shared = joined.value;
+      say("");
     }
-    if (status !== "") say("");
   };
   socket.onclose = () => {
     say("Offline: your changes are sent when you are back.");

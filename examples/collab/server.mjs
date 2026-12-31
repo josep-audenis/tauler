@@ -24,9 +24,14 @@ const dashboard = opened.value;
 
 if (file)
   dashboard.subscribe(({ document }) => {
-    // Written beside it and renamed over it: a crash never leaves half a file.
-    writeFileSync(`${file}.tmp`, `${JSON.stringify(document, null, 2)}\n`);
-    renameSync(`${file}.tmp`, file);
+    try {
+      // Written beside it and renamed over it: a crash never leaves half a file.
+      writeFileSync(`${file}.tmp`, `${JSON.stringify(document, null, 2)}\n`);
+      renameSync(`${file}.tmp`, file);
+    } catch (error) {
+      // The dashboard is still here, and the next change saves it whole.
+      console.error(`Not saved: ${error.message}`);
+    }
   });
 const hub = createHub(dashboard);
 

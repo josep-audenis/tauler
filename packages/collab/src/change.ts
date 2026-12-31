@@ -29,10 +29,7 @@ export type Change =
 
 export const ChangeSchema = z.union([
   z.strictObject({
-    commands: z
-      .array(z.strictObject({ type: z.string(), payload: z.unknown().optional() }))
-      .min(1)
-      .max(1000),
+    commands: z.array(z.strictObject({ type: z.string(), payload: z.unknown().optional() })).min(1),
   }),
   z.strictObject({
     edits: z

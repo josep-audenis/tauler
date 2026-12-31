@@ -1,6 +1,7 @@
 import { openAgentSession } from "@tauler/agent";
 import {
   type Command,
+  type CommandDefinition,
   createDashboard,
   type Dashboard,
   openDashboard,
@@ -8,6 +9,7 @@ import {
 } from "@tauler/core";
 import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import {
   createHub,
   type Hub,
@@ -58,13 +60,14 @@ class Net {
     this.hub = createHub(dashboard, options);
   }
 
-  join(options?: JoinOptions): Person {
+  join(options?: JoinOptions, commands: CommandDefinition[] = []): Person {
     const person = { up: [], down: [], rejected: [], stopped: [] } as unknown as Person;
     this.connect(person, options);
     const joined = joinDashboard(person.down.shift() as string, {
       send: (message) => person.up.push(message),
       name: `Person ${this.people.length + 1}`,
       color: "#1d4ed8",
+      commands,
       onRejected: (errors) => person.rejected.push(...errors.map((e) => e.code)),
       onStopped: (errors) => person.stopped.push(...errors.map((e) => e.code)),
     });
@@ -539,6 +542,54 @@ describe("the hub", () => {
     anna?.shared.execute(rename("a", "x"));
     net.agree();
     expect(title(net.dashboard, "b")).toBe("after x");
+    // Its own change was answered: the next one goes out too.
+    anna?.shared.execute(rename("c", "next"));
+    net.agree();
+    expect(title(net.dashboard, "c")).toBe("next");
+    expect(anna?.rejected).toEqual([]);
+  });
+
+  it("sends the server's own changes whatever their size, extra fields or ids", () => {
+    const dashboard = createDashboard(
+      {},
+      { newId: (base, taken) => `${base}-x${[...taken].length}` },
+    );
+    const net = new Net(dashboard);
+    net.join();
+    const add = { type: "page.add", payload: { title: "Page" }, note: "from a script" };
+    expect(dashboard.execute(add).ok).toBe(true);
+    net.agree();
+
+    const plain = new Net();
+    const { shared } = plain.join();
+    const many = Array.from({ length: 1001 }, (_, i) => rename("a", `${i}`));
+    expect(plain.dashboard.transaction(many).ok).toBe(true);
+    expect(plain.dashboard.execute({ ...rename("b", "x"), note: "y" } as Command).ok).toBe(true);
+    plain.agree();
+    // The limit is for clients.
+    expect(shared.transaction(many).ok).toBe(true);
+    plain.agree();
+    expect(plain.people[0]?.rejected).toEqual(["INVALID_MESSAGE"]);
+  });
+
+  it("shows the id the hub gave to what an extension command added", () => {
+    const note: CommandDefinition = {
+      type: "note.add",
+      description: "Add a page for notes.",
+      payload: z.object({}),
+      apply(draft, _payload, ctx) {
+        const pages = draft.pages ?? [];
+        const id = ctx.newId(
+          "note",
+          pages.map((page) => page.id),
+        );
+        draft.pages = [...pages, { id, title: "Notes" }];
+      },
+    };
+    const net = new Net(createDashboard({}, { commands: [note] }));
+    const anna = net.join(undefined, [note]);
+    expect(anna.shared.execute({ type: "note.add" }).ok).toBe(true);
+    net.agree();
   });
 
   it("tells everyone of a change even when the app fails to store it", () => {
